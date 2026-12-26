@@ -9,6 +9,7 @@ import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.menu.module.SlotSemantic;
 import com.lw.modularmachine.menu.module.UiBindingSource;
 import com.lw.modularmachine.menu.module.UiBindingValue;
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.machine.MachinePayloads;
 import com.lw.modularmachine.network.machine.MachinePayloads.FactoryAction;
 import com.lw.modularmachine.network.machine.MachinePayloads.FactoryStatusThread;
@@ -20,7 +21,6 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -69,7 +69,7 @@ public final class FactoryMenuModules {
         if (result == null || !menu.mayEdit(viewer)) {
             return false;
         }
-        PacketDistributor.sendToPlayer(viewer, result);
+        MachineNetwork.sendToPlayer(viewer, MachinePayloads.FACTORY_RESULT_TYPE, result);
         return result.result().accepted();
     })));
 

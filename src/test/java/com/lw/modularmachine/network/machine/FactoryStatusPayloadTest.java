@@ -122,10 +122,10 @@ class FactoryStatusPayloadTest {
     }
 
     @Test
-    void rejectsPreviousSharedStatusVersion() {
+    void rejectsUnsupportedFactoryStatusVersion() {
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
         try {
-            buffer.writeVarInt(MachinePayloads.PROTOCOL_VERSION);
+            buffer.writeVarInt(MachinePayloads.FACTORY_STATUS_VERSION + 1);
             assertThrows(IllegalArgumentException.class, () -> FactoryPayloadCodec.readFactoryStatus(buffer));
         } finally {
             buffer.release();

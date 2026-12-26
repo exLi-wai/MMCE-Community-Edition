@@ -26,6 +26,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -115,7 +116,7 @@ public final class KubeJSUpgradeDeclarations {
             }
             try {
                 for (var argument : arguments) {
-                    if (argument == null || argument instanceof List<?> list && list.stream().anyMatch(Objects::isNull) || argument instanceof Object[] array && java.util.Arrays.stream(array).anyMatch(Objects::isNull) || argument instanceof Map<?, ?> map && map.entrySet().stream().anyMatch(entry -> entry.getKey() == null || entry.getValue() == null)) {
+                    if (argument == null || argument instanceof List<?> list && list.stream().anyMatch(Objects::isNull) || argument instanceof Object[] array && Arrays.stream(array).anyMatch(Objects::isNull) || argument instanceof Map<?, ?> map && map.entrySet().stream().anyMatch(entry -> entry.getKey() == null || entry.getValue() == null)) {
                         throw new IllegalArgumentException("Missing upgrade argument or list entry");
                     }
                 }

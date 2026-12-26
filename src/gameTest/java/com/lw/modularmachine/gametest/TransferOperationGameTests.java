@@ -33,6 +33,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import static com.lw.modularmachine.gametest.HatchStorageFixtures.restoreEnergy;
@@ -66,7 +67,7 @@ public final class TransferOperationGameTests {
 
         Case(String id, Block marker, Item ingredient, int cost, int yield) {
             machine = ResourceLocation.parse("mmcece:test_operation_" + id);
-            recipe = machine.withSuffix("/" + name().toLowerCase(java.util.Locale.ROOT));
+            recipe = machine.withSuffix("/" + name().toLowerCase(Locale.ROOT));
             this.marker = marker;
             this.ingredient = ingredient;
             this.cost = cost;

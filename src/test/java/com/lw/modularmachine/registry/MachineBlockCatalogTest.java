@@ -1,7 +1,9 @@
 package com.lw.modularmachine.registry;
 
+import com.lw.modularmachine.block.mmcece.MachineCasingBlock;
 import com.lw.modularmachine.registry.MachineBlockCatalog.BlockPresentation;
 import com.lw.modularmachine.registry.MachineBlockCatalog.CreativeSection;
+import com.lw.modularmachine.util.Mods;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.resources.ResourceLocation;
@@ -12,6 +14,7 @@ import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -23,6 +26,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -133,14 +137,14 @@ final class MachineBlockCatalogTest {
         blocks.add("environment_hatch");
         blocks.addAll(upgrades);
         blocks.addAll(variants);
-        assertEquals(blocks, paths(MachineRegistries.BLOCKS.getEntries()));
+        assertEquals(blocks, paths(MachineRegistrar.REGISTRATE.registeredBlocks()));
 
         var items = new ArrayList<>(tools);
         items.addAll(controllers);
-        items.addAll(upgrades);
         items.add("environment_hatch");
+        items.addAll(upgrades);
         items.addAll(variants);
-        assertEquals(items, paths(MachineRegistries.ITEMS.getEntries()));
+        assertEquals(items, paths(MachineRegistrar.REGISTRATE.registeredItems()));
 
         var expected = new ArrayList<>(controllers);
         expected.addAll(upgrades);
@@ -150,6 +154,19 @@ final class MachineBlockCatalogTest {
         var actual = new ArrayList<String>();
         MachineCreativeTab.forEachEntry(MachineRegistries.BLOCK_CATALOG, List.of(), List.of(), List.of(), holder -> actual.add(holder.getId().getPath()));
         assertEquals(expected, actual);
+    }
+
+    @Test
+    void registrarDoesNotDeclareBlocksForUnavailableOptionalMods() {
+        Assumptions.assumeFalse(Mods.GTM.isLoaded());
+        int blockCount = MachineRegistrar.REGISTRATE.registeredBlocks().size();
+
+        var result = MachineRegistrar.REGISTRATE.block("gated_test_block", MachineCasingBlock::new)
+                .requires(Mods.GTM)
+                .register();
+
+        assertNull(result);
+        assertEquals(blockCount, MachineRegistrar.REGISTRATE.registeredBlocks().size());
     }
 
     @Test

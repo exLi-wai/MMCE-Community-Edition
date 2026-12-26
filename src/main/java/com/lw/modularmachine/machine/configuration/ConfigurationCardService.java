@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.configuration;
 
-import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
@@ -32,7 +31,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.NeoForgeConfig;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.network.filters.GenericPacketSplitter;
@@ -41,12 +39,12 @@ import io.netty.buffer.Unpooled;
 import io.netty.buffer.UnpooledByteBufAllocator;
 
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Internal normal-interaction configuration transfer; never copies a block
  * entity's saved state.
  */
-@EventBusSubscriber(modid = ModularMachine.MODID)
 public final class ConfigurationCardService {
 
     private ConfigurationCardService() {}
@@ -119,7 +117,7 @@ public final class ConfigurationCardService {
                             provider.providerId()));
         } else if (target instanceof ParallelControllerBlockEntity parallel && parallel.schemaSupported()) {
             copied = ConfigurationCardData.number(Kind.PARALLEL, parallel.parallelism());
-        } else if (target instanceof ResourceHatchHost hatch && hatch.resources().schemaSupported() && (hatch.resources().configuration().canConfigureAutoIo() || hatch.resources().configuration().canGroupInput())) {
+        } else if (target instanceof ResourceHatchHost hatch && hatch.hatchChannels().size() == 1 && hatch.resources().schemaSupported() && (hatch.resources().configuration().canConfigureAutoIo() || hatch.resources().configuration().canGroupInput())) {
             var settings = hatch.resources().configuration();
             Kind kind = settings.canGroupInput() ? groupKind(hatch) : Kind.HATCH_FACES;
             int group = settings.canGroupInput() ? settings.inputGroup() : 0;
@@ -230,7 +228,7 @@ public final class ConfigurationCardService {
             if (!result.accepted()) {
                 player.displayClientMessage(
                         Component
-                                .translatable("commands.mmcece.factory.result." + result.name().toLowerCase(java.util.Locale.ROOT)),
+                                .translatable("commands.mmcece.factory.result." + result.name().toLowerCase(Locale.ROOT)),
                         true);
                 return;
             }
@@ -248,7 +246,7 @@ public final class ConfigurationCardService {
                 return;
             }
             applied = parallel.update(player, parallel.revision(), saved.number());
-        } else if (target instanceof ResourceHatchHost hatch) {
+        } else if (target instanceof ResourceHatchHost hatch && hatch.hatchChannels().size() == 1) {
             pasteHatch(player, hatch, saved);
             return;
         } else {

@@ -13,9 +13,7 @@ import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 
@@ -31,7 +29,6 @@ import java.util.Objects;
 import java.util.function.Supplier;
 
 /** Shared GUI projection, clipping, picking and mesh ownership. */
-@EventBusSubscriber(modid = "mmcece", value = Dist.CLIENT)
 public final class CachedPreviewRenderer implements PreviewRenderer {
 
     private static final Map<CachedPreviewRenderer, WeakReference<Screen>> VISIBLE = new IdentityHashMap<>();

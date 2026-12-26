@@ -1,13 +1,10 @@
 package com.lw.modularmachine.client.preview.model;
 
-import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.network.catalog.MachineJeiPayloads;
 
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 
 import java.util.ArrayList;
@@ -19,7 +16,6 @@ import java.util.Map;
  * One atomic server-authored display generation, separate from StructureService
  * authority.
  */
-@EventBusSubscriber(modid = ModularMachine.MODID, value = Dist.CLIENT)
 public final class ClientMachineCatalog {
 
     public record Machine(

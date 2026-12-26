@@ -10,9 +10,11 @@ import com.lw.modularmachine.machine.component.HatchAutoTransfer;
 import com.lw.modularmachine.machine.component.HatchChannel;
 import com.lw.modularmachine.machine.component.HatchDefinition;
 import com.lw.modularmachine.machine.component.ResourceHatchComponent;
+import com.lw.modularmachine.menu.hatch.HatchItemSlots;
 import com.lw.modularmachine.menu.hatch.HatchMenuHost;
 import com.lw.modularmachine.menu.hatch.MachineHatchMenu;
 import com.lw.modularmachine.menu.hatch.MachineResourceMenu;
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.machine.MachinePayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 
@@ -25,7 +27,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -138,7 +139,12 @@ public final class MachineHatchBlockEntity extends MMBaseBlockEntity implements 
     @Override
     public void openMenu(ServerPlayer player) {
         if (!definition.hasSingleChannel()) {
-            player.openMenu(this, buffer -> MachineHatchMenu.writeCombined(buffer, this));
+            var slots = HatchItemSlots.tryCapture(this);
+            if (slots.isEmpty()) {
+                player.displayClientMessage(Component.translatable("message.mmcece.hatch.too_many_slots"), true);
+                return;
+            }
+            player.openMenu(this, buffer -> MachineHatchMenu.writeCombined(buffer, this, slots.get()));
             return;
         }
         var resources = resources();
@@ -170,7 +176,7 @@ public final class MachineHatchBlockEntity extends MMBaseBlockEntity implements 
             return new MachineHatchMenu(id, inventory, this, resources.menuInventory(ITEM_MENU_ACCESS));
         }
         if (player instanceof ServerPlayer serverPlayer) {
-            PacketDistributor.sendToPlayer(serverPlayer, MachinePayloads.resourceStatus(this));
+            MachineNetwork.sendToPlayer(serverPlayer, MachinePayloads.RESOURCE_STATUS_TYPE, MachinePayloads.resourceStatus(this));
         }
         return new MachineResourceMenu(id, inventory, this);
     }

@@ -1,6 +1,5 @@
 package com.lw.modularmachine.client.appearance;
 
-import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.client.controller.ControllerClientPublisher;
 import com.lw.modularmachine.network.appearance.MachineVisibilityPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -19,9 +18,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.ChunkRenderTypeSet;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
@@ -46,7 +43,6 @@ import java.util.concurrent.ConcurrentHashMap;
  * Internal client display membership; world block states and component data
  * remain untouched.
  */
-@EventBusSubscriber(modid = ModularMachine.MODID, value = Dist.CLIENT)
 public final class MachineVisibilityClient {
 
     private static final ModelProperty<List<Member>> MEMBERS = new ModelProperty<>();

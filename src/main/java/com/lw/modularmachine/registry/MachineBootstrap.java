@@ -8,15 +8,23 @@ import com.lw.modularmachine.item.tool.WrenchInteractions;
 import com.lw.modularmachine.machine.appearance.MachineComponentVisibility;
 import com.lw.modularmachine.machine.assembly.AssemblyInteractions;
 import com.lw.modularmachine.machine.assembly.AssemblyService;
+import com.lw.modularmachine.machine.configuration.ConfigurationCardService;
+import com.lw.modularmachine.machine.controller.ownership.ControllerOwnershipEvents;
 import com.lw.modularmachine.machine.controller.registration.DedicatedControllerResources;
+import com.lw.modularmachine.machine.controller.script.ControllerVisualDataSync;
 import com.lw.modularmachine.machine.network.NetworkHatchService;
 import com.lw.modularmachine.machine.recipe.MachineRecipeRegistries;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
+import com.lw.modularmachine.machine.recipe.command.RecipeCommandService;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
+import com.lw.modularmachine.machine.recipe.resource.environment.EnvironmentBiomeObservations;
+import com.lw.modularmachine.machine.recipe.resource.world.MeteorReadinessObservations;
+import com.lw.modularmachine.machine.selection.RangedSelectionExportService;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.machine.upgrade.UpgradeCatalogService;
 import com.lw.modularmachine.network.MachinePayloadRegistration;
 import com.lw.modularmachine.network.catalog.MachineJeiPayloads;
+import com.lw.modularmachine.network.upgrade.UpgradeDescriptionPayloads;
 
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -34,6 +42,7 @@ public final class MachineBootstrap {
     public static void initialize(IEventBus modEventBus, ModContainer modContainer) {
         registerStartupConfig(modContainer);
         MachineIntegrations.initialize(modEventBus);
+        MachineRegistries.prepareRegistration();
         registerModListeners(modEventBus);
         registerContent(modEventBus);
         modContainer.registerConfig(ModConfig.Type.COMMON, MachineConfig.SPEC, "modularmachinery/mmcece-common.toml");
@@ -48,15 +57,15 @@ public final class MachineBootstrap {
     private static void registerModListeners(IEventBus modEventBus) {
         modEventBus.addListener(MachineConfig::reloaded);
         modEventBus.addListener(DedicatedControllerResources::register);
+        modEventBus.addListener(MachineLanguageDataGeneration::register);
         MachinePayloadRegistration.registerListeners(modEventBus);
         modEventBus.addListener(MachineCapabilities::register);
     }
 
     private static void registerContent(IEventBus modEventBus) {
         registerExternalHatchGameTestAddon(modEventBus);
-        MachineDataComponents.register(modEventBus);
-        MachineRegistries.register(modEventBus);
-        MachineRecipeRegistries.register(modEventBus);
+        MachineRecipeRegistries.prepareRegistration();
+        MachineRegistrar.REGISTRATE.register(modEventBus);
     }
 
     private static void registerExternalHatchGameTestAddon(IEventBus modEventBus) {
@@ -84,5 +93,13 @@ public final class MachineBootstrap {
         NeoForge.EVENT_BUS.register(AssemblyInteractions.class);
         NeoForge.EVENT_BUS.register(WrenchInteractions.class);
         NeoForge.EVENT_BUS.register(MachineCommands.class);
+        NeoForge.EVENT_BUS.register(ConfigurationCardService.class);
+        NeoForge.EVENT_BUS.register(ControllerOwnershipEvents.class);
+        NeoForge.EVENT_BUS.register(ControllerVisualDataSync.class);
+        NeoForge.EVENT_BUS.register(RecipeCommandService.class);
+        NeoForge.EVENT_BUS.register(EnvironmentBiomeObservations.class);
+        NeoForge.EVENT_BUS.register(MeteorReadinessObservations.class);
+        NeoForge.EVENT_BUS.register(RangedSelectionExportService.class);
+        NeoForge.EVENT_BUS.register(UpgradeDescriptionPayloads.class);
     }
 }

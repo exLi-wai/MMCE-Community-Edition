@@ -1,6 +1,6 @@
 package com.lw.modularmachine.network.catalog;
 
-import com.lw.modularmachine.api.client.preview.PreviewBlockData;
+import com.lw.modularmachine.api.preview.PreviewBlockData;
 import com.lw.modularmachine.client.preview.model.ClientMachineCatalog;
 import com.lw.modularmachine.network.catalog.MachineJeiPayloads.Part;
 import com.lw.modularmachine.network.catalog.MachineJeiPayloads.Segment;

@@ -1,4 +1,4 @@
-package com.lw.modularmachine.api.client.preview;
+package com.lw.modularmachine.api.preview;
 
 import net.minecraft.nbt.CompoundTag;
 

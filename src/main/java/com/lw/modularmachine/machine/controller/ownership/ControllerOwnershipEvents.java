@@ -6,14 +6,12 @@ import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.level.BlockEvent;
 
 /**
  * Internal legacy protection for player destruction, without GUI ownership
  * locks.
  */
-@EventBusSubscriber(modid = "mmcece")
 public final class ControllerOwnershipEvents {
 
     private ControllerOwnershipEvents() {}

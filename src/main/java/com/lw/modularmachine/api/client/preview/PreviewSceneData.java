@@ -1,5 +1,6 @@
 package com.lw.modularmachine.api.client.preview;
 
+import com.lw.modularmachine.api.preview.PreviewBlockData;
 import com.lw.modularmachine.util.minecraft.state.BlockStateValues;
 
 import net.minecraft.core.BlockPos;

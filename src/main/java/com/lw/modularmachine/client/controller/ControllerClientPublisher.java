@@ -63,7 +63,11 @@ public final class ControllerClientPublisher {
     private ControllerClientPublisher() {}
 
     public static void install(KubeJSControllerClientRegistration.Snapshot next) {
-        var minecraft = Minecraft.getInstance();
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft == null) {
+            snapshot = next;
+            return;
+        }
         minecraft.execute(() -> {
             snapshot = next;
             invalidate();

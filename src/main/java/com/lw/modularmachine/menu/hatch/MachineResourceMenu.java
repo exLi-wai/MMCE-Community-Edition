@@ -3,6 +3,7 @@ package com.lw.modularmachine.menu.hatch;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.menu.MenuBlockEntities;
 import com.lw.modularmachine.menu.PlayerInventoryMenu;
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.machine.MachinePayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 
@@ -14,7 +15,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class MachineResourceMenu extends PlayerInventoryMenu implements HatchAutoIoMenu {
 
@@ -82,7 +82,7 @@ public final class MachineResourceMenu extends PlayerInventoryMenu implements Ha
         var current = MachinePayloads.resourceStatus(hatch);
         if (!sameStatus(lastSentStatus, current)) {
             lastSentStatus = current;
-            PacketDistributor.sendToPlayer(serverPlayer, current);
+            MachineNetwork.sendToPlayer(serverPlayer, MachinePayloads.RESOURCE_STATUS_TYPE, current);
         }
     }
 

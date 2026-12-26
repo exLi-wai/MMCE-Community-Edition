@@ -2,26 +2,23 @@ package com.lw.modularmachine.network.hatch;
 
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
-import com.lw.modularmachine.menu.hatch.GroupInputMenu;
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.MenuPayloads;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.Consumer;
 
 public final class GroupInputPayloads {
 
-    private static final CustomPacketPayload.Type<Status> STATUS = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<Status> STATUS = MachineNetwork.message(Status.class,
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "input_group_status"));
-    private static final CustomPacketPayload.Type<Action> ACTION = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<Action> ACTION = MachineNetwork.message(Action.class,
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "input_group_action"));
 
     // The shared group (-1) and positive groups both occupy exactly four bytes.
@@ -58,8 +55,6 @@ public final class GroupInputPayloads {
                     revision,
                     group));
 
-    private static Consumer<Status> receiver = ignored -> {};
-
     private GroupInputPayloads() {}
 
     public record Status(
@@ -69,8 +64,7 @@ public final class GroupInputPayloads {
                          long revision,
                          int group,
                          int preferredGroup,
-                         boolean editable)
-            implements CustomPacketPayload {
+                         boolean editable) {
 
         public Status {
             position = position.immutable();
@@ -80,16 +74,9 @@ public final class GroupInputPayloads {
                 throw new IllegalArgumentException("Invalid input group status");
             }
         }
-
-        @Override
-        public Type<Status> type() {
-            return STATUS;
-        }
     }
 
-    public record Action(int containerId, BlockPos position, UUID session, long revision, int group)
-            implements
-            CustomPacketPayload {
+    public record Action(int containerId, BlockPos position, UUID session, long revision, int group) {
 
         public Action {
             position = position.immutable();
@@ -99,27 +86,5 @@ public final class GroupInputPayloads {
                 throw new IllegalArgumentException("Invalid input group action");
             }
         }
-
-        @Override
-        public Type<Action> type() {
-            return ACTION;
-        }
-    }
-
-    public static void setClientReceiver(Consumer<Status> value) {
-        receiver = Objects.requireNonNull(value, "receiver");
-    }
-
-    public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("1")
-                .playToClient(
-                        STATUS,
-                        STATUS_CODEC,
-                        (payload, context) -> context.enqueueWork(() -> receiver.accept(payload)))
-                .playToServer(
-                        ACTION,
-                        ACTION_CODEC,
-                        (payload, context) -> MenuPayloads
-                                .dispatch(context, GroupInputMenu.class, (menu, player) -> menu.apply(player, payload)));
     }
 }

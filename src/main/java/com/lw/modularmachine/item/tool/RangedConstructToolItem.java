@@ -1,5 +1,6 @@
 package com.lw.modularmachine.item.tool;
 
+import com.lw.modularmachine.item.MachineTooltipItem;
 import com.lw.modularmachine.machine.selection.RangedConstructToolActions;
 
 import net.minecraft.core.BlockPos;
@@ -8,7 +9,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.UseOnContext;
@@ -20,7 +20,7 @@ import java.util.List;
  * Main-hand selection interactions. Preview is client-only; export submission
  * is authorized and saved by the server.
  */
-public final class RangedConstructToolItem extends Item {
+public final class RangedConstructToolItem extends MachineTooltipItem {
 
     public RangedConstructToolItem(Properties properties) {
         super(properties);
@@ -54,6 +54,6 @@ public final class RangedConstructToolItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
-        lines.add(Component.translatable("tooltip.mmcece.ranged_construct_tool"));
+        super.appendHoverText(stack, context, lines, flag);
     }
 }

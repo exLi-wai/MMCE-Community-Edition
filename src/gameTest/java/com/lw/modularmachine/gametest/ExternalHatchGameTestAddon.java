@@ -10,11 +10,17 @@ import com.lw.modularmachine.block.mmcece.MachineHatchBlock;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.registry.MachineRegistries;
+import com.lw.modularmachine.util.Mods;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -23,6 +29,10 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /** Loaded only by the explicitly enabled external-hatch GameTest run. */
@@ -32,36 +42,46 @@ public final class ExternalHatchGameTestAddon {
 
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks("mmcece_testaddon");
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems("mmcece_testaddon");
-    private static final DeferredBlock<? extends Block> MIXED_HATCH = register(
-            "mixed_hatch",
-            channel("items", ResourceType.ITEM, HatchDirection.INPUT, "normal"),
-            channel("water", ResourceType.FLUID, HatchDirection.INPUT, "normal"));
-    private static final DeferredBlock<? extends Block> DUPLEX_BUS = register(
-            "duplex_bus",
-            channel("in", ResourceType.ITEM, HatchDirection.INPUT, "normal"),
-            channel("out", ResourceType.ITEM, HatchDirection.OUTPUT, "small"));
-    private static final DeferredBlock<? extends Block> MULTI_HATCH = register(
-            "multi_hatch",
-            channel("in", ResourceType.ITEM, HatchDirection.INPUT, "small"),
-            channel("out", ResourceType.ITEM, HatchDirection.OUTPUT, "tiny"),
-            channel("gas", ResourceType.CHEMICAL, HatchDirection.INPUT, "normal"));
-    private static final DeferredBlock<? extends Block> ENERGY_FLUID_HATCH = register(
-            "energy_fluid_hatch",
-            channel("energy", ResourceType.ENERGY, HatchDirection.OUTPUT, "normal"),
-            channel("fluid", ResourceType.FLUID, HatchDirection.INPUT, "normal"));
+    private static @Nullable RegisteredHatches registeredHatches;
 
     private ExternalHatchGameTestAddon() {}
 
     public static void register(IEventBus modEventBus) {
+        if (registeredHatches != null) {
+            throw new IllegalStateException("External hatch GameTest add-on was already registered");
+        }
+        var hatches = declareHatches();
+        registeredHatches = hatches;
         BLOCKS.register(modEventBus);
         ITEMS.register(modEventBus);
-        registerItem("mixed_hatch", MIXED_HATCH);
-        registerItem("duplex_bus", DUPLEX_BUS);
-        registerItem("multi_hatch", MULTI_HATCH);
-        registerItem("energy_fluid_hatch", ENERGY_FLUID_HATCH);
+        registerItem("mixed_hatch", hatches.mixedHatch());
+        registerItem("duplex_bus", hatches.duplexBus());
+        registerItem("multi_hatch", hatches.multiHatch());
+        registerItem("energy_fluid_hatch", hatches.energyFluidHatch());
     }
 
-    private static DeferredBlock<? extends Block> register(String path, HatchChannelDeclaration... channels) {
+    private static RegisteredHatches declareHatches() {
+        return new RegisteredHatches(
+                registerHatch(
+                        "mixed_hatch",
+                        channel("items", ResourceType.ITEM, HatchDirection.INPUT, "normal"),
+                        channel("water", ResourceType.FLUID, HatchDirection.INPUT, "normal")),
+                registerHatch(
+                        "duplex_bus",
+                        channel("in", ResourceType.ITEM, HatchDirection.INPUT, "normal"),
+                        channel("out", ResourceType.ITEM, HatchDirection.OUTPUT, "small")),
+                registerHatch(
+                        "multi_hatch",
+                        channel("in", ResourceType.ITEM, HatchDirection.INPUT, "small"),
+                        channel("out", ResourceType.ITEM, HatchDirection.OUTPUT, "tiny"),
+                        channel("gas", ResourceType.CHEMICAL, HatchDirection.INPUT, "normal")),
+                registerHatch(
+                        "energy_fluid_hatch",
+                        channel("energy", ResourceType.ENERGY, HatchDirection.OUTPUT, "normal"),
+                        channel("fluid", ResourceType.FLUID, HatchDirection.INPUT, "normal")));
+    }
+
+    private static DeferredBlock<? extends Block> registerHatch(String path, HatchChannelDeclaration... channels) {
         var spec = ExternalHatchSpec.builder(ResourceLocation.fromNamespaceAndPath("mmcece_testaddon", path));
         for (var channel : channels) {
             spec.channel(channel);
@@ -69,23 +89,58 @@ public final class ExternalHatchGameTestAddon {
         return HatchRegistration.register(BLOCKS, spec.build());
     }
 
+    private static RegisteredHatches requireRegisteredHatches() {
+        if (registeredHatches == null) {
+            throw new IllegalStateException("External hatch GameTest add-on was not enabled during mod construction");
+        }
+        return registeredHatches;
+    }
+
     private static HatchChannelDeclaration channel(String id, ResourceType resource, HatchDirection direction, String tier) {
         return HatchChannelDeclaration.preset(id, resource, direction, tier);
     }
 
     private static void registerItem(String path, DeferredBlock<? extends Block> block) {
-        ITEMS.register(path, () -> new net.minecraft.world.item.BlockItem(block.get(), new net.minecraft.world.item.Item.Properties()));
+        ITEMS.register(path, () -> new BlockItem(block.get(), new Item.Properties()));
     }
 
     @GameTest(template = "empty16")
     public static void addonHatchesBindSharedEntityCapabilitiesAndCatalogMetadata(GameTestHelper helper) {
+        var hatches = requireRegisteredHatches();
         var origin = helper.absolutePos(new BlockPos(2, 2, 2));
-        verifyHatch(helper, origin, MIXED_HATCH, List.of("items", "water"), true, true, false, false);
-        verifyHatch(helper, origin.east(), DUPLEX_BUS, List.of("in", "out"), true, false, false, false);
-        verifyHatch(helper, origin.east(2), MULTI_HATCH, List.of("in", "out", "gas"), true, false, false, true);
-        verifyHatch(helper, origin.east(3), ENERGY_FLUID_HATCH, List.of("energy", "fluid"), false, true, true, false);
+        verifyHatch(helper, origin, hatches.mixedHatch(), List.of("items", "water"), true, true, false, false);
+        verifyHatch(helper, origin.east(), hatches.duplexBus(), List.of("in", "out"), true, false, false, false);
+        verifyHatch(helper, origin.east(2), hatches.multiHatch(), List.of("in", "out", "gas"), true, false, false, true);
+        verifyHatch(helper, origin.east(3), hatches.energyFluidHatch(), List.of("energy", "fluid"), false, true, true, false);
+        verifyDefaultBlockItemTooltips(helper, hatches.duplexBus());
         helper.succeed();
     }
+
+    @GameTest(template = "empty16")
+    public static void sparkManaOutputItemShowsStorageTooltip(GameTestHelper helper) {
+        if (!Mods.BOTANIA.isLoaded()) {
+            helper.succeed();
+            return;
+        }
+        var stack = new ItemStack(MachineRegistries.SPARK_MANA_OUTPUT.get());
+        var tooltip = new ArrayList<Component>();
+        stack.getItem().appendHoverText(stack, Item.TooltipContext.EMPTY, tooltip, TooltipFlag.NORMAL);
+        helper.assertTrue(tooltip.size() == 1, "Spark mana output item must show its storage tooltip");
+        helper.succeed();
+    }
+
+    private static void verifyDefaultBlockItemTooltips(GameTestHelper helper, DeferredBlock<? extends Block> holder) {
+        var stack = new ItemStack(holder.get());
+        var tooltip = new ArrayList<Component>();
+        stack.getItem().appendHoverText(stack, Item.TooltipContext.EMPTY, tooltip, TooltipFlag.NORMAL);
+        helper.assertTrue(tooltip.size() == 3, "Default external BlockItem must show all input and output channel details");
+    }
+
+    private record RegisteredHatches(
+                                     DeferredBlock<? extends Block> mixedHatch,
+                                     DeferredBlock<? extends Block> duplexBus,
+                                     DeferredBlock<? extends Block> multiHatch,
+                                     DeferredBlock<? extends Block> energyFluidHatch) {}
 
     private static void verifyHatch(
                                     GameTestHelper helper,
@@ -104,13 +159,13 @@ public final class ExternalHatchGameTestAddon {
         var hatch = (MachineHatchBlockEntity) entity;
         helper.assertTrue(hatch.hatchChannels().stream().map(channel -> channel.id()).toList().equals(channels), "Channel order changed");
         helper.assertTrue(
-                java.util.Arrays.stream(HatchKind.values()).noneMatch(((HatchBlock) block)::matchesAlias) && ((HatchBlock) block).selectionId(holder.getId()).equals(holder.getId().toString()),
+                Arrays.stream(HatchKind.values()).noneMatch(((HatchBlock) block)::matchesAlias) && ((HatchBlock) block).selectionId(holder.getId()).equals(holder.getId().toString()),
                 "External port structure identity must use its full block ID");
         helper.assertTrue(
-                com.lw.modularmachine.registry.MachineRegistries.BLOCK_CATALOG.hasMachineTint(block),
+                MachineRegistries.BLOCK_CATALOG.hasMachineTint(block),
                 "External port tint metadata missing");
         helper.assertTrue(
-                com.lw.modularmachine.registry.MachineRegistries.BLOCK_CATALOG.visibilityModels().contains(holder.getId()),
+                MachineRegistries.BLOCK_CATALOG.visibilityModels().contains(holder.getId()),
                 "External port visibility metadata missing");
         helper.assertTrue(
                 ((MachineHatchBlock) block).getTicker(

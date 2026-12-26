@@ -1,24 +1,19 @@
 package com.lw.modularmachine.network.assembly;
 
 import com.lw.modularmachine.machine.assembly.AssemblyPattern;
-import com.lw.modularmachine.machine.assembly.AssemblyService;
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.util.minecraft.state.BlockStateValues;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
-import java.util.function.Consumer;
 
 /**
  * Request-scoped projection; no client-supplied coordinates or material
@@ -28,26 +23,19 @@ public final class ProjectionPayloads {
 
     private static final int MAX_PACKET_ENTRIES = 256;
     private static final int PACKET_BYTE_TARGET = 48 * 1024;
-    private static final CustomPacketPayload.Type<Snapshot> TYPE = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<Snapshot> TYPE = MachineNetwork.message(Snapshot.class,
             ResourceLocation.fromNamespaceAndPath("mmcece", "projection"));
-    private static final CustomPacketPayload.Type<Stop> STOP = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<Stop> STOP = MachineNetwork.message(Stop.class,
             ResourceLocation.fromNamespaceAndPath("mmcece", "projection_stop"));
 
-    public record Stop(long request) implements CustomPacketPayload {
+    public record Stop(long request) {
 
         public Stop {
             if (request < 0) {
                 throw new IllegalArgumentException("Invalid projection request");
             }
         }
-
-        @Override
-        public Type<Stop> type() {
-            return STOP;
-        }
     }
-
-    private static Consumer<Snapshot> receiver = ignored -> {};
 
     public record Entry(BlockPos position, List<BlockState> states, List<String> properties) {
 
@@ -70,8 +58,7 @@ public final class ProjectionPayloads {
                            BlockPos origin,
                            int start,
                            int total,
-                           List<Entry> entries)
-            implements CustomPacketPayload {
+                           List<Entry> entries) {
 
         public Snapshot {
             origin = origin.immutable();
@@ -80,50 +67,31 @@ public final class ProjectionPayloads {
                 throw new IllegalArgumentException("Invalid projection chunk");
             }
         }
-
-        @Override
-        public Type<Snapshot> type() {
-            return TYPE;
-        }
     }
+
+    public static final StreamCodec<RegistryFriendlyByteBuf, Snapshot> CODEC = StreamCodec.of(ProjectionPayloads::write, ProjectionPayloads::read);
+    public static final StreamCodec<RegistryFriendlyByteBuf, Stop> STOP_CODEC = StreamCodec.of(
+            (buffer, value) -> buffer.writeVarLong(value.request()), buffer -> new Stop(buffer.readVarLong()));
 
     private ProjectionPayloads() {}
 
-    public static void setReceiver(Consumer<Snapshot> value) {
-        receiver = Objects.requireNonNull(value);
-    }
-
-    public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("2").playToClient(
-                TYPE,
-                StreamCodec.of(ProjectionPayloads::write, ProjectionPayloads::read),
-                (packet, context) -> context.enqueueWork(() -> receiver.accept(packet)));
-        event.registrar("2").playToServer(
-                STOP,
-                StreamCodec
-                        .of((buffer, value) -> buffer.writeVarLong(value.request()), buffer -> new Stop(buffer.readVarLong())),
-                (packet, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayer player) {
-                        AssemblyService.stopProjection(player, packet.request());
-                    }
-                }));
-    }
-
     public static void stop(long request) {
-        PacketDistributor.sendToServer(new Stop(request));
+        MachineNetwork.sendToServer(STOP, new Stop(request));
     }
 
     public static void begin(ServerPlayer player, long request, long epoch, ResourceLocation machine, BlockPos origin, int total) {
-        PacketDistributor.sendToPlayer(
+        MachineNetwork.sendToPlayer(
                 player,
+                TYPE,
                 new Snapshot(request, epoch, player.level().dimension().location(), machine, origin, 0, total, List.of()));
     }
 
     /** One bounded packet per call. The caller controls fair per-tick streaming. */
     public static int sendChunk(ServerPlayer player, AssemblyPattern pattern, long request, List<Entry> entries, int start) {
         int end = chunkEnd(entries, start);
-        PacketDistributor.sendToPlayer(
+        MachineNetwork.sendToPlayer(
                 player,
+                TYPE,
                 new Snapshot(
                         request,
                         pattern.epoch(),
@@ -156,8 +124,9 @@ public final class ProjectionPayloads {
     }
 
     public static void clear(ServerPlayer player, long request) {
-        PacketDistributor.sendToPlayer(
+        MachineNetwork.sendToPlayer(
                 player,
+                TYPE,
                 new Snapshot(
                         request,
                         0,

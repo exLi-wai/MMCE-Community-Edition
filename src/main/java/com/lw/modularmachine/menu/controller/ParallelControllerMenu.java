@@ -4,6 +4,7 @@ import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlo
 import com.lw.modularmachine.menu.MenuBlockEntities;
 import com.lw.modularmachine.menu.PlayerInventoryMenu;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.machine.ParallelControllerPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 
@@ -12,7 +13,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class ParallelControllerMenu extends PlayerInventoryMenu implements ControllerMenu {
 
@@ -50,7 +50,8 @@ public final class ParallelControllerMenu extends PlayerInventoryMenu implements
 
     public void requestValue(int value) {
         if (status != null && status.editable() && value >= 0 && value <= status.maximum()) {
-            PacketDistributor.sendToServer(
+            MachineNetwork.sendToServer(
+                    ParallelControllerPayloads.ACTION,
                     new ParallelControllerPayloads.Action(
                             containerId,
                             parallel.getBlockPos(),
@@ -89,7 +90,7 @@ public final class ParallelControllerMenu extends PlayerInventoryMenu implements
                     editable);
             if (!current.equals(lastSent)) {
                 lastSent = current;
-                PacketDistributor.sendToPlayer(serverPlayer, current);
+                MachineNetwork.sendToPlayer(serverPlayer, ParallelControllerPayloads.STATUS, current);
             }
         }
     }

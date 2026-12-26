@@ -31,7 +31,7 @@ public final class ExternalHatchRegistrationRegistry {
     private boolean frozen;
 
     ExternalHatchRegistrationRegistry() {
-        this((blocks, spec) -> MachineContentRegistration.externalHatch(blocks, spec, translate(spec)));
+        this((blocks, spec) -> MachineRegistrar.externalHatch(blocks, spec, translate(spec)));
     }
 
     ExternalHatchRegistrationRegistry(
@@ -93,7 +93,9 @@ public final class ExternalHatchRegistrationRegistry {
             builder = builder.channel(channel.id(), kind, tier);
         }
 
-        return builder.build();
+        return builder
+                .uiTemplate(spec.uiTemplate())
+                .build();
     }
 
     private static HatchKind kind(HatchChannelDeclaration channel) {

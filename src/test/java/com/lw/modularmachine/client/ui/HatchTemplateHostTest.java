@@ -1,9 +1,12 @@
 package com.lw.modularmachine.client.ui;
 
+import com.lw.modularmachine.api.client.gui.MachineGuiExtensions;
 import com.lw.modularmachine.client.ui.HatchUiAutoAssembler.Host;
 import com.lw.modularmachine.client.ui.HatchUiAutoAssembler.Screen;
 import com.lw.modularmachine.client.ui.template.UiControls.Action;
 import com.lw.modularmachine.client.ui.template.UiTemplateLoader;
+import com.lw.modularmachine.integration.kubejs.gui.KubeJSGuiClientBridge;
+import com.lw.modularmachine.integration.kubejs.gui.KubeJSGuiInstaller;
 import com.lw.modularmachine.machine.component.HatchBuilder;
 import com.lw.modularmachine.machine.component.HatchDefinition;
 import com.lw.modularmachine.machine.component.HatchTier;
@@ -28,6 +31,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mockito;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -54,6 +58,7 @@ class HatchTemplateHostTest {
     private static final Map<String, HatchItemSlots.Size> BOTH = Map.of("in", new HatchItemSlots.Size(40, 35), "out", new HatchItemSlots.Size(4, 0));
     private static final UiBounds DEFAULT = new UiBounds(112, 67, 176, 166);
     private static final UiBounds LARGE = new UiBounds(90, 50, 220, 200);
+    private static final ResourceLocation TEMPLATE = id("shared_hatch");
     private final UiTemplateLoader loader = new UiTemplateLoader();
     private final HatchUiAutoAssembler assembler = new HatchUiAutoAssembler(loader);
     private final Map<String, UiBindingValue> values = new HashMap<>();
@@ -80,6 +85,7 @@ class HatchTemplateHostTest {
                     () -> Objects.requireNonNull(getClass().getResourceAsStream("/assets/mmcece/" + texture.getPath())))));
         }
         loader.onResourceManagerReload(manager);
+        KubeJSGuiInstaller.initialize();
         assertTrue(loader.contains(id("mixed_hatch")));
     }
 
@@ -125,6 +131,79 @@ class HatchTemplateHostTest {
     private static void wheel(Screen screen, int x, int y, int delta) {
         var bounds = screen.panel().bounds();
         assertTrue(screen.root().dispatch(UiEvent.mouse(UiEvent.Kind.SCROLL, bounds.x() + x, bounds.y() + y, 0, 0, delta)));
+    }
+
+    @Test
+    void sharedTemplatePrefersExactJsonJavaAndKubeJsIds() {
+        var hatchId = id("specific_hatch");
+        var definition = HatchBuilder.create("specific_hatch").itemInput("main", HatchTier.ITEMS.getFirst()).uiTemplate(TEMPLATE).build();
+        var host = single(hatchId, definition, SlotPlan.itemHatch(9, 9, true));
+        loader.reload(Map.of(
+                TEMPLATE, "{\"window\":{\"width\":210,\"height\":200}}",
+                hatchId, "{\"window\":{\"width\":220,\"height\":200}}"));
+        try (var templateExtension = MachineGuiExtensions.register(TEMPLATE, gui -> gui.window(230, 200));
+                var hatchExtension = MachineGuiExtensions.register(hatchId, gui -> gui.window(240, 200))) {
+            KubeJSGuiClientBridge.reload(event -> {
+                event.register(TEMPLATE.toString(), gui -> gui.window(250, 200));
+                event.register(hatchId.toString(), gui -> gui.window(260, 200));
+                return true;
+            });
+            try {
+                var targets = loader.targets(hatchId, TEMPLATE);
+                assertEquals(hatchId, targets.template());
+                assertEquals(hatchId, targets.extension());
+                assertEquals(hatchId, targets.script());
+                assertEquals(220, open(host).panel().bounds().width());
+            } finally {
+                KubeJSGuiClientBridge.reload(event -> true);
+            }
+        }
+    }
+
+    @Test
+    void sharedTemplateFallsBackPerLayer() {
+        var hatchId = id("shared_instance");
+        var definition = HatchBuilder.create("shared_instance").itemInput("main", HatchTier.ITEMS.getFirst()).uiTemplate(TEMPLATE).build();
+        var host = single(hatchId, definition, SlotPlan.itemHatch(9, 9, true));
+        loader.reload(Map.of());
+        try (var extension = MachineGuiExtensions.register(TEMPLATE, gui -> gui.window(230, 200))) {
+            KubeJSGuiClientBridge.reload(event -> {
+                event.register(TEMPLATE.toString(), gui -> gui.window(250, 200));
+                return true;
+            });
+            try {
+                var targets = loader.targets(hatchId, TEMPLATE);
+                assertEquals(TEMPLATE, targets.template());
+                assertEquals(TEMPLATE, targets.extension());
+                assertEquals(TEMPLATE, targets.script());
+                assertEquals(250, open(host).panel().bounds().width());
+            } finally {
+                KubeJSGuiClientBridge.reload(event -> true);
+            }
+        }
+    }
+
+    @Test
+    void exactHatchOverrideWinsSharedTemplateOverride() {
+        var hatchId = id("shared_override_instance");
+        var definition = HatchBuilder.create("shared_override_instance").itemInput("main", HatchTier.ITEMS.getFirst()).uiTemplate(TEMPLATE).build();
+        var host = single(hatchId, definition, SlotPlan.itemHatch(9, 9, true));
+        loader.reload(Map.of());
+        var shared = new UiBounds(0, 0, 220, 200);
+        assembler.register(TEMPLATE, new UiBlueprint(Map.of(), null, panel -> {}, shared, UiBlueprint.DEFAULT.style()));
+        assertEquals(shared.width(), open(host).panel().bounds().width());
+        var exact = new UiBounds(0, 0, 240, 210);
+        assembler.register(hatchId, new UiBlueprint(Map.of(), null, panel -> {}, exact, UiBlueprint.DEFAULT.style()));
+        assertEquals(exact.width(), open(host).panel().bounds().width());
+    }
+
+    @Test
+    void nullTemplateKeepsTheExistingSingleIdPath() {
+        var hatchId = id("legacy_single_id");
+        var host = single(hatchId, HatchBuilder.create("legacy_single_id").itemInput("main", HatchTier.ITEMS.getFirst()).build(),
+                SlotPlan.itemHatch(9, 9, true));
+        loader.reload(Map.of(hatchId, "{\"window\":{\"width\":220,\"height\":200}}"));
+        assertEquals(220, open(host).panel().bounds().width());
     }
 
     @Test
@@ -251,8 +330,8 @@ class HatchTemplateHostTest {
         when(graphics.guiHeight()).thenReturn(300);
         assertEquals(3, drawGrids(screen, graphics));
         var slot = ResourceLocation.parse("mmcece:textures/gui/button_2.png");
-        verify(graphics, org.mockito.Mockito.times(3)).blit(slot, 0, 0, 18, 18, 0, 0, 20, 22, 20, 22);
-        verify(graphics, org.mockito.Mockito.times(2)).blit(slot, 144, 0, 18, 18, 0, 0, 20, 22, 20, 22);
+        verify(graphics, Mockito.times(3)).blit(slot, 0, 0, 18, 18, 0, 0, 20, 22, 20, 22);
+        verify(graphics, Mockito.times(2)).blit(slot, 144, 0, 18, 18, 0, 0, 20, 22, 20, 22);
         verify(graphics).blit(slot, 144, 36, 18, 18, 0, 0, 20, 22, 20, 22);
         var layout = screen.root().layout();
         assertEquals(2, layout.stream().filter(p -> p.element() instanceof NineSliceElement).count());

@@ -7,6 +7,7 @@ import com.lw.modularmachine.client.preview.render.CachedPreviewRenderer;
 import com.lw.modularmachine.client.preview.render.WorldProjection;
 import com.lw.modularmachine.client.ui.template.UiTemplateLoader;
 import com.lw.modularmachine.integration.athena.AthenaConnectedTextures;
+import com.lw.modularmachine.registry.MachineRegistrar;
 import com.lw.modularmachine.util.Mods;
 
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
@@ -38,7 +39,7 @@ public final class ClientRenderRegistration {
     }
 
     public static void registerControllerRenderers(EntityRenderersEvent.RegisterRenderers event) {
-        if (Mods.GECKOLIB.isLoaded()) {
+        if (Mods.GECKOLIB.isLoaded() && MachineRegistrar.REGISTRATE.entityRenderers().containsValue("controller_geo")) {
             ControllerGeoRenderer.register(event);
         }
     }

@@ -18,6 +18,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.neoforged.fml.loading.FMLPaths;
 
 import dev.latvian.mods.kubejs.plugin.ClassFilter;
+import dev.latvian.mods.kubejs.plugin.KubeJSPlugin;
 import dev.latvian.mods.kubejs.script.KubeJSContext;
 import dev.latvian.mods.kubejs.script.KubeJSContextFactory;
 import dev.latvian.mods.kubejs.script.ScriptManager;
@@ -27,7 +28,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -43,7 +47,7 @@ class KubeJSGuiBoundaryTest {
     private static final String KJS = ROOT + "integration.kubejs.";
 
     @BeforeAll
-    static void scriptPaths(@TempDir java.nio.file.Path directory) throws Exception {
+    static void scriptPaths(@TempDir Path directory) throws Exception {
         var path = FMLPaths.class.getDeclaredField("absolutePath");
         path.setAccessible(true);
         var previous = FMLPaths.GAMEDIR.get();
@@ -144,7 +148,7 @@ class KubeJSGuiBoundaryTest {
                 assertEquals(type == ScriptType.CLIENT, filter.isAllowed(facade.getName()), facade.getName());
                 assertEquals(0, facade.getConstructors().length);
                 for (var method : facade.getDeclaredMethods()) {
-                    if (java.lang.reflect.Modifier.isPublic(method.getModifiers())) {
+                    if (Modifier.isPublic(method.getModifiers())) {
                         assertFalse(method.toGenericString().contains(".client."), method::toGenericString);
                     }
                 }
@@ -184,7 +188,7 @@ class KubeJSGuiBoundaryTest {
                 }
             }
         };
-        var plugin = (dev.latvian.mods.kubejs.plugin.KubeJSPlugin) loader.loadClass(KJS + "MMCECEKubeJSPlugin").getConstructor().newInstance();
+        var plugin = (KubeJSPlugin) loader.loadClass(KJS + "MMCECEKubeJSPlugin").getConstructor().newInstance();
         plugin.registerClasses(new ClassFilter(ScriptType.SERVER));
         plugin.registerClasses(new ClassFilter(ScriptType.STARTUP));
         var bridge = loader.loadClass(KJS + "gui.KubeJSGuiClientBridge");
@@ -206,8 +210,8 @@ class KubeJSGuiBoundaryTest {
         bridge.getMethod("reload", Predicate.class).invoke(null, post);
         var install = bridge.getDeclaredMethod("setInstaller", Consumer.class);
         install.setAccessible(true);
-        var received = new java.util.ArrayList<Integer>();
-        Consumer<java.util.Map<?, ?>> receiver = plans -> received.add(plans.size());
+        var received = new ArrayList<Integer>();
+        Consumer<Map<?, ?>> receiver = plans -> received.add(plans.size());
         install.invoke(null, receiver);
         assertEquals(List.of(1), received);
     }

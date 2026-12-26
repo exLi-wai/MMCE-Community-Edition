@@ -3,6 +3,8 @@ package com.lw.modularmachine.api.component;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 
+import java.util.Objects;
+
 /**
  * One instance per host. Override only the lifecycle operations the component
  * owns. Persistence uses the host tag and is independent of compact visual
@@ -34,8 +36,8 @@ public interface BlockEntityComponent {
     record PreparedLoad(Runnable install, Runnable publish) {
 
         public PreparedLoad {
-            java.util.Objects.requireNonNull(install);
-            java.util.Objects.requireNonNull(publish);
+            Objects.requireNonNull(install);
+            Objects.requireNonNull(publish);
         }
 
         public static final PreparedLoad EMPTY = new PreparedLoad(() -> {});

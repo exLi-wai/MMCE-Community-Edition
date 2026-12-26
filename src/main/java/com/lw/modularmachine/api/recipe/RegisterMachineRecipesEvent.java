@@ -8,6 +8,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.Event;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -80,7 +81,7 @@ public final class RegisterMachineRecipesEvent extends Event {
     public static Map<ResourceLocation, MachineRecipeDeclaration> collect(HolderLookup.Provider registries, Consumer<RegisterMachineRecipesEvent> dispatch) {
         var result = new LinkedHashMap<ResourceLocation, MachineRecipeDeclaration>();
         collect(registries, dispatch, result::putIfAbsent);
-        return java.util.Collections.unmodifiableMap(result);
+        return Collections.unmodifiableMap(result);
     }
 
     /**

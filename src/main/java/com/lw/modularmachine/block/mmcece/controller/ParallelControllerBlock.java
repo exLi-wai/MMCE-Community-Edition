@@ -9,13 +9,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public final class ParallelControllerBlock extends MMBaseBlock<ParallelControllerBlockEntity> {
@@ -31,8 +30,8 @@ public final class ParallelControllerBlock extends MMBaseBlock<ParallelControlle
         return tier;
     }
 
-    @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+    public List<Component> registrationTooltipLines(ItemStack stack) {
+        var tooltip = new ArrayList<Component>();
         String key = "tooltip.mmcece.parallel_controller" + (tier.configurable() ? "" : ".fixed");
         tooltip.add(Component.translatable(key, tier.maximum()).withStyle(ChatFormatting.GRAY));
         if (tier == ParallelControllerTier.PIG) {
@@ -41,6 +40,7 @@ public final class ParallelControllerBlock extends MMBaseBlock<ParallelControlle
             tooltip.add(
                     Component.translatable("tooltip.mmcece.parallel_controller.pig.technology").withStyle(ChatFormatting.BLACK));
         }
+        return List.copyOf(tooltip);
     }
 
     @Override

@@ -11,6 +11,7 @@ import com.lw.modularmachine.menu.PlayerInventoryMenu;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.menu.hatch.GroupInputMenu;
 import com.lw.modularmachine.menu.module.SlotPlan;
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.hatch.NetworkHatchPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 
@@ -22,7 +23,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.minecraft.world.inventory.MenuType;
 
 import java.util.List;
 import java.util.UUID;
@@ -46,7 +47,11 @@ public final class NetworkHatchMenu extends PlayerInventoryMenu implements Auxil
     }
 
     public NetworkHatchMenu(int id, Inventory inventory, NetworkHatchBlockEntity hatch) {
-        super(MachineRegistries.NETWORK_HATCH_MENU.get(), id, inventory, hatch.resources().kind().isInput() ? 123 : 113);
+        this(MachineRegistries.NETWORK_HATCH_MENU.get(), id, inventory, hatch);
+    }
+
+    NetworkHatchMenu(MenuType<NetworkHatchMenu> menuType, int id, Inventory inventory, NetworkHatchBlockEntity hatch) {
+        super(menuType, id, inventory, hatch.resources().kind().isInput() ? 123 : 113);
         this.hatch = hatch;
         templateId = BuiltInRegistries.BLOCK.getKey(hatch.getBlockState().getBlock());
     }
@@ -77,7 +82,8 @@ public final class NetworkHatchMenu extends PlayerInventoryMenu implements Auxil
 
     public void request(NetworkHatchPayloads.Operation operation, int slot, int amount) {
         if (status != null && status.editable() && status.snapshot().input()) {
-            PacketDistributor.sendToServer(
+            MachineNetwork.sendToServer(
+                    NetworkHatchPayloads.ACTION,
                     new NetworkHatchPayloads.Action(
                             containerId,
                             hatch.getBlockPos(),
@@ -112,7 +118,8 @@ public final class NetworkHatchMenu extends PlayerInventoryMenu implements Auxil
 
     public void requestGhost(int slot, NetworkHatchResource resource, UUID expectedSession, long expectedRevision) {
         if (status != null && status.editable() && status.snapshot().input() && slot >= 0 && slot < 9 && status.session().equals(expectedSession) && status.snapshot().configRevision() == expectedRevision && resource.kind() == status.snapshot().resource()) {
-            PacketDistributor.sendToServer(
+            MachineNetwork.sendToServer(
+                    NetworkHatchPayloads.GHOST_ACTION,
                     new NetworkHatchPayloads.GhostAction(
                             containerId,
                             hatch.getBlockPos(),
@@ -143,7 +150,8 @@ public final class NetworkHatchMenu extends PlayerInventoryMenu implements Auxil
         if (status == null || !status.editable() || !status.snapshot().input()) {
             return false;
         }
-        PacketDistributor.sendToServer(
+        MachineNetwork.sendToServer(
+                NetworkHatchPayloads.RECIPE_ACTION,
                 new NetworkHatchPayloads.RecipeAction(
                         containerId,
                         hatch.getBlockPos(),
@@ -207,7 +215,7 @@ public final class NetworkHatchMenu extends PlayerInventoryMenu implements Auxil
                         ++sequence,
                         editable,
                         snapshot);
-                PacketDistributor.sendToPlayer(player, lastSent);
+                MachineNetwork.sendToPlayer(player, NetworkHatchPayloads.STATUS, lastSent);
             }
         }
     }

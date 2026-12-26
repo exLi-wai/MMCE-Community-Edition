@@ -6,22 +6,18 @@ import com.lw.modularmachine.machine.component.HatchSpec;
 import com.lw.modularmachine.machine.network.NetworkHatchRecipePlan.Target;
 import com.lw.modularmachine.machine.network.NetworkHatchResource;
 import com.lw.modularmachine.machine.network.NetworkHatchSnapshot;
-import com.lw.modularmachine.menu.network.NetworkHatchMenu;
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.MenuPayloads;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.Consumer;
 
 /**
  * Independent network-hatch protocol; clients submit configuration intentions
@@ -29,18 +25,26 @@ import java.util.function.Consumer;
  */
 public final class NetworkHatchPayloads {
 
-    private static final CustomPacketPayload.Type<Status> STATUS = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<Status> STATUS = MachineNetwork.message(Status.class,
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "network_port_status"));
-    private static final CustomPacketPayload.Type<Action> ACTION = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<Action> ACTION = MachineNetwork.message(Action.class,
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "network_port_action"));
-    private static final CustomPacketPayload.Type<GhostAction> GHOST_ACTION = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<GhostAction> GHOST_ACTION = MachineNetwork.message(GhostAction.class,
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "network_port_ghost_action"));
-    private static final CustomPacketPayload.Type<RecipeAction> RECIPE_ACTION = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<RecipeAction> RECIPE_ACTION = MachineNetwork.message(RecipeAction.class,
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "network_port_recipe_action"));
-    private static final CustomPacketPayload.Type<RecipeResult> RECIPE_RESULT = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<RecipeResult> RECIPE_RESULT = MachineNetwork.message(RecipeResult.class,
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "network_port_recipe_result"));
-    private static Consumer<Status> receiver = ignored -> {};
-    private static Consumer<RecipeResult> recipeResultReceiver = ignored -> {};
+
+    public static final StreamCodec<RegistryFriendlyByteBuf, Status> STATUS_CODEC = StreamCodec.of(NetworkHatchPayloads::writeStatus, NetworkHatchPayloads::readStatus);
+    public static final StreamCodec<RegistryFriendlyByteBuf, Action> ACTION_CODEC = StreamCodec.of(NetworkHatchPayloads::writeAction, NetworkHatchPayloads::readAction);
+    public static final StreamCodec<RegistryFriendlyByteBuf, GhostAction> GHOST_ACTION_CODEC = StreamCodec.of(NetworkHatchPayloads::writeGhostAction, NetworkHatchPayloads::readGhostAction);
+    public static final StreamCodec<RegistryFriendlyByteBuf, RecipeAction> RECIPE_ACTION_CODEC = StreamCodec.of(NetworkHatchPayloads::writeRecipeAction, NetworkHatchPayloads::readRecipeAction);
+    public static final StreamCodec<RegistryFriendlyByteBuf, RecipeResult> RECIPE_RESULT_CODEC = StreamCodec.of((buffer, result) -> {
+        buffer.writeUUID(result.session());
+        buffer.writeVarInt(result.transferId());
+        buffer.writeBoolean(result.applied());
+    }, buffer -> new RecipeResult(buffer.readUUID(), buffer.readVarInt(), buffer.readBoolean()));
 
     private NetworkHatchPayloads() {}
 
@@ -56,8 +60,7 @@ public final class NetworkHatchPayloads {
                          UUID session,
                          long sequence,
                          boolean editable,
-                         NetworkHatchSnapshot snapshot)
-            implements CustomPacketPayload {
+                         NetworkHatchSnapshot snapshot) {
 
         public Status {
             position = position.immutable();
@@ -70,11 +73,6 @@ public final class NetworkHatchPayloads {
                 throw new IllegalArgumentException("Unsupported physical network port configuration");
             }
         }
-
-        @Override
-        public Type<Status> type() {
-            return STATUS;
-        }
     }
 
     public record Action(
@@ -84,8 +82,7 @@ public final class NetworkHatchPayloads {
                          long revision,
                          Operation operation,
                          int slot,
-                         int amount)
-            implements CustomPacketPayload {
+                         int amount) {
 
         public Action {
             position = position.immutable();
@@ -94,11 +91,6 @@ public final class NetworkHatchPayloads {
             if (containerId < 0 || revision < 0 || slot < 0 || slot >= 9 || amount < 0 || (operation == Operation.CLEAR) != (amount == 0)) {
                 throw new IllegalArgumentException("Invalid network port action");
             }
-        }
-
-        @Override
-        public Type<Action> type() {
-            return ACTION;
         }
     }
 
@@ -112,8 +104,7 @@ public final class NetworkHatchPayloads {
                               UUID session,
                               long revision,
                               int slot,
-                              NetworkHatchResource resource)
-            implements CustomPacketPayload {
+                              NetworkHatchResource resource) {
 
         public GhostAction {
             position = position.immutable();
@@ -122,11 +113,6 @@ public final class NetworkHatchPayloads {
             if (containerId < 0 || revision < 0 || slot < 0 || slot >= 9) {
                 throw new IllegalArgumentException("Invalid network ghost configuration");
             }
-        }
-
-        @Override
-        public Type<GhostAction> type() {
-            return GHOST_ACTION;
         }
     }
 
@@ -137,8 +123,7 @@ public final class NetworkHatchPayloads {
                                long revision,
                                ResourceLocation recipeId,
                                int transferId,
-                               List<Target> previewTargets)
-            implements CustomPacketPayload {
+                               List<Target> previewTargets) {
 
         public RecipeAction {
             position = position.immutable();
@@ -149,63 +134,9 @@ public final class NetworkHatchPayloads {
             }
             previewTargets = List.copyOf(previewTargets);
         }
-
-        @Override
-        public Type<RecipeAction> type() {
-            return RECIPE_ACTION;
-        }
     }
 
-    public static void setClientReceiver(Consumer<Status> value) {
-        receiver = Objects.requireNonNull(value, "receiver");
-    }
-
-    public record RecipeResult(UUID session, int transferId, boolean applied) implements CustomPacketPayload {
-
-        @Override
-        public Type<RecipeResult> type() {
-            return RECIPE_RESULT;
-        }
-    }
-
-    public static void setRecipeResultReceiver(Consumer<RecipeResult> receiver) {
-        recipeResultReceiver = Objects.requireNonNull(receiver, "receiver");
-    }
-
-    public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("2")
-                .playToClient(
-                        STATUS,
-                        StreamCodec.of(NetworkHatchPayloads::writeStatus, NetworkHatchPayloads::readStatus),
-                        (payload, context) -> context.enqueueWork(() -> receiver.accept(payload)))
-                .playToServer(
-                        ACTION,
-                        StreamCodec.of(NetworkHatchPayloads::writeAction, NetworkHatchPayloads::readAction),
-                        (payload, context) -> MenuPayloads
-                                .dispatch(context, NetworkHatchMenu.class, (menu, player) -> menu.apply(player, payload)))
-                .playToServer(
-                        GHOST_ACTION,
-                        StreamCodec.of(NetworkHatchPayloads::writeGhostAction, NetworkHatchPayloads::readGhostAction),
-                        (payload, context) -> MenuPayloads
-                                .dispatch(context, NetworkHatchMenu.class, (menu, player) -> menu.apply(player, payload)))
-                .playToServer(
-                        RECIPE_ACTION,
-                        StreamCodec.of(NetworkHatchPayloads::writeRecipeAction, NetworkHatchPayloads::readRecipeAction),
-                        (payload, context) -> context.enqueueWork(() -> {
-                            if (context.player() instanceof ServerPlayer player) {
-                                boolean applied = player.containerMenu instanceof NetworkHatchMenu menu && menu.apply(player, payload);
-                                if (payload.transferId() != 0) {
-                                    context.reply(new RecipeResult(payload.session(), payload.transferId(), applied));
-                                }
-                            }
-                        }))
-                .playToClient(RECIPE_RESULT, StreamCodec.of((buffer, result) -> {
-                    buffer.writeUUID(result.session());
-                    buffer.writeVarInt(result.transferId());
-                    buffer.writeBoolean(result.applied());
-                }, buffer -> new RecipeResult(buffer.readUUID(), buffer.readVarInt(), buffer.readBoolean())),
-                        (payload, context) -> context.enqueueWork(() -> recipeResultReceiver.accept(payload)));
-    }
+    public record RecipeResult(UUID session, int transferId, boolean applied) {}
 
     private static void writeStatus(RegistryFriendlyByteBuf buffer, Status value) {
         MenuPayloads.write(buffer, value.containerId(), value.position(), value.session());

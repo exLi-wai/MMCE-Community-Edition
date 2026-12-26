@@ -35,6 +35,7 @@ import com.lw.modularmachine.machine.upgrade.UpgradeRuntimeWork;
 import com.lw.modularmachine.machine.upgrade.UpgradeStartState;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions;
 import com.lw.modularmachine.menu.controller.MachineControllerMenu;
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.machine.MachinePayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 
@@ -50,7 +51,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -535,7 +535,7 @@ public final class MachineControllerBlockEntity extends ControllerBlockEntity {
         var payload = MachinePayloads.ControllerStatusPayload.from(snapshot.orElseThrow(), performance());
         for (ServerPlayer player : nearbyPlayers) {
             if (!payload.equals(lastObserverStatus) || !observerRecipients.contains(player.getUUID())) {
-                PacketDistributor.sendToPlayer(player, payload);
+                MachineNetwork.sendToPlayer(player, MachinePayloads.STATUS_TYPE, payload);
             }
         }
         observerRecipients.retainAll(nearby);

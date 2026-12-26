@@ -36,6 +36,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -91,7 +92,7 @@ public final class ParallelSwitchGameTests {
                 for (var phase : List.of(RecipePreparationEvents.Type.PRE_CHECK, RecipePreparationEvents.Type.POST_CHECK)) {
                     checks.add(
                             new RecipePreparationHandlers.Handler(
-                                    id.withSuffix("/" + phase.name().toLowerCase(java.util.Locale.ROOT)),
+                                    id.withSuffix("/" + phase.name().toLowerCase(Locale.ROOT)),
                                     machine(machine),
                                     id,
                                     phase,

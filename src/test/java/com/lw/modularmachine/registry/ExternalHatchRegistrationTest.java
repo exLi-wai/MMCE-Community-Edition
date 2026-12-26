@@ -18,6 +18,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -75,6 +76,41 @@ class ExternalHatchRegistrationTest {
         assertEquals(8, HatchKind.values().length);
         assertEquals("mmcece_item_in", definition.channels().getFirst().storageKey());
         assertEquals("mmcece_chemical_out", definition.channels().getLast().storageKey());
+    }
+
+    @Test
+    void uiTemplateDefaultsToNullForBothDeclarationStyles() {
+        var items = channel("items", ResourceType.ITEM, HatchDirection.INPUT, "small");
+        var spec = new ExternalHatchSpec(id("plain"), List.of(items));
+        var built = ExternalHatchSpec.builder(id("plain")).channel(items).build();
+
+        assertNull(spec.uiTemplate());
+        assertNull(built.uiTemplate());
+        assertNull(ExternalHatchRegistrationRegistry.translate(spec).uiTemplate());
+    }
+
+    @Test
+    void sharedUiTemplateSurvivesTranslationAndCanBeClearedForLaterDeclarations() {
+        var template = ResourceLocation.fromNamespaceAndPath("shared_addon", "ports/items");
+        var builder = ExternalHatchSpec.builder(id("custom"))
+                .channel(channel("items", ResourceType.ITEM, HatchDirection.INPUT, "small"))
+                .uiTemplate(template);
+        var spec = builder.build();
+        var cleared = builder.uiTemplate(null).build();
+
+        assertEquals(template, spec.uiTemplate());
+        assertEquals(template, ExternalHatchRegistrationRegistry.translate(spec).uiTemplate());
+        assertNull(cleared.uiTemplate());
+    }
+
+    @Test
+    void uiTemplateRequiresBothNamespaceAndPath() {
+        var items = channel("items", ResourceType.ITEM, HatchDirection.INPUT, "small");
+        var missingNamespace = ResourceLocation.fromNamespaceAndPath("", "items");
+        var missingPath = id("");
+
+        assertThrows(IllegalArgumentException.class, () -> new ExternalHatchSpec(id("custom"), List.of(items), missingNamespace));
+        assertThrows(IllegalArgumentException.class, () -> ExternalHatchSpec.builder(id("custom")).channel(items).uiTemplate(missingPath).build());
     }
 
     @Test

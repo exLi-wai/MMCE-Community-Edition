@@ -6,7 +6,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 import java.util.function.Consumer;
 
@@ -16,22 +15,16 @@ import java.util.function.Consumer;
  */
 public final class UpgradeBusPages {
 
-    public static final StreamCodec<RegistryFriendlyByteBuf, Page> CODEC = StreamCodec
-            .of(UpgradeBusPages::write, UpgradeBusPages::read);
+    public static final StreamCodec<RegistryFriendlyByteBuf, Page> CODEC = StreamCodec.of(UpgradeBusPages::write, UpgradeBusPages::read);
 
     private UpgradeBusPages() {}
 
-    public record Page(int containerId, BlockPos position, SnapshotPages.Part part) implements CustomPacketPayload {
+    public record Page(int containerId, BlockPos position, SnapshotPages.Part part) {
 
         public Page {
             if (containerId < 0) {
                 throw new IllegalArgumentException("Invalid upgrade menu");
             }
-        }
-
-        @Override
-        public Type<Page> type() {
-            return UpgradeBusPayloads.TYPE;
         }
     }
 
@@ -56,8 +49,7 @@ public final class UpgradeBusPages {
 
     public static final class Receiver {
 
-        private final SnapshotPages.Receiver<UpgradeBusPayloads.Status> pages = new SnapshotPages.Receiver<>(
-                UpgradeBusPayloads.CODEC);
+        private final SnapshotPages.Receiver<UpgradeBusPayloads.Status> pages = new SnapshotPages.Receiver<>(UpgradeBusPayloads.CODEC);
 
         public UpgradeBusPayloads.Status accept(Page page, int container, BlockPos position, RegistryAccess registries) {
             if (page.containerId() != container || !page.position().equals(position)) {

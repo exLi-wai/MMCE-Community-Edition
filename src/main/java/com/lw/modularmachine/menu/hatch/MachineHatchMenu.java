@@ -11,7 +11,9 @@ import com.lw.modularmachine.menu.module.MenuModuleSession;
 import com.lw.modularmachine.menu.module.MenuModuleView;
 import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.menu.module.SlotSemantic;
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.gui.MenuModuleNetwork;
+import com.lw.modularmachine.network.gui.MenuModulePayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -27,7 +29,6 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -62,13 +63,18 @@ public final class MachineHatchMenu extends AbstractContainerMenu implements Hat
     private record OpenData(MachineHatchBlockEntity hatch, int slots, int writableSlots, HatchItemSlots combined) {}
 
     public static void writeCombined(FriendlyByteBuf buffer, MachineHatchBlockEntity hatch) {
+        writeCombined(buffer, hatch, HatchItemSlots.capture(hatch));
+    }
+
+    public static void writeCombined(FriendlyByteBuf buffer, MachineHatchBlockEntity hatch, HatchItemSlots slots) {
         buffer.writeVarInt(COMBINED_VERSION);
         buffer.writeBlockPos(hatch.getBlockPos());
-        HatchItemSlots.capture(hatch).write(buffer);
+        slots.write(buffer);
     }
 
     public static MachineHatchMenu combined(int id, Inventory inventory, MachineHatchBlockEntity hatch, MachineHatchBlockEntity.ItemMenuAccess access) {
-        return new MachineHatchMenu(id, inventory, hatch, null, 0, HatchItemSlots.capture(hatch), access);
+        var slots = HatchItemSlots.tryCapture(hatch).orElse(null);
+        return slots == null ? null : new MachineHatchMenu(id, inventory, hatch, null, 0, slots, access);
     }
 
     public MachineHatchMenu(int id, Inventory inventory, FriendlyByteBuf data) {
@@ -207,11 +213,11 @@ public final class MachineHatchMenu extends AbstractContainerMenu implements Hat
             checkedChannel = true;
             if (MenuModuleNetwork.supported(player)) {
                 session = combined == null ? HatchMenuModules.server(containerId, slotPlan, hatch, player) : HatchMenuModules.combined(containerId, slotPlan, hatch, player);
-                PacketDistributor.sendToPlayer(player, session.open());
+                MachineNetwork.sendToPlayer(player, MenuModulePayloads.OPEN, session.open());
             }
         }
         if (session != null) {
-            session.broadcast(player.level().getGameTime(), update -> PacketDistributor.sendToPlayer(player, update));
+            session.broadcast(player.level().getGameTime(), update -> MachineNetwork.sendToPlayer(player, MenuModulePayloads.STATE, update));
         }
     }
 

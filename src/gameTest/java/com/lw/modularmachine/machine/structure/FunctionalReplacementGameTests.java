@@ -12,10 +12,12 @@ import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParse
 import com.lw.modularmachine.registry.MachineRegistries;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -40,12 +42,12 @@ public final class FunctionalReplacementGameTests {
                                 """)
                 .getAsJsonObject();
         var definition = MachineDefinitionParser.parse(ResourceLocation.parse("mmcece:test_mixed_ports"), json);
-        var pattern = new CompiledStructure(definition, BlockPos.ZERO, net.minecraft.core.Direction.NORTH);
+        var pattern = new CompiledStructure(definition, BlockPos.ZERO, Direction.NORTH);
         var plan = pattern.modifierPlan();
         var bus = MachineRegistries.HATCHES.get("item_input_bus_tiny").get();
         var other = MachineRegistries.HATCHES.get("item_output_bus_tiny").get();
         var stone = Blocks.STONE.defaultBlockState();
-        var states = new net.minecraft.world.level.block.state.BlockState[] { bus.defaultBlockState(), stone };
+        var states = new BlockState[] { bus.defaultBlockState(), stone };
         var base = plan.referenceSnapshot(pattern, null, i -> states[i], ignored -> false);
         var roles = base.roles;
         helper.assertTrue(
@@ -87,7 +89,7 @@ public final class FunctionalReplacementGameTests {
         var id = ResourceLocation.parse("mmcece:test_optional_energy_ports");
         var definition = MachineDefinitionParser.parse(id, json);
         var origin = helper.absolutePos(new BlockPos(4, 4, 4));
-        var pattern = new CompiledStructure(definition, origin, net.minecraft.core.Direction.NORTH);
+        var pattern = new CompiledStructure(definition, origin, Direction.NORTH);
         var level = helper.getLevel();
         var input = MachineRegistries.HATCHES.get("energy_input_hatch_tiny").get();
         var output = MachineRegistries.HATCHES.get("energy_output_hatch_tiny").get();

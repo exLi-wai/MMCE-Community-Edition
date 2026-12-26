@@ -1,5 +1,9 @@
 package com.lw.modularmachine.machine.component;
 
+import net.minecraft.resources.ResourceLocation;
+
+import org.jetbrains.annotations.Nullable;
+
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -7,7 +11,11 @@ import java.util.Optional;
 /**
  * Immutable declaration of a hatch and its resource channels.
  */
-public record HatchDefinition(String id, List<HatchChannelSpec> channels) {
+public record HatchDefinition(String id, List<HatchChannelSpec> channels, @Nullable ResourceLocation uiTemplate) {
+
+    public HatchDefinition(String id, List<HatchChannelSpec> channels) {
+        this(id, channels, null);
+    }
 
     public HatchDefinition {
         HatchChannelSpec.requireIdentifier(id, "port id");
@@ -31,7 +39,11 @@ public record HatchDefinition(String id, List<HatchChannelSpec> channels) {
     }
 
     public static HatchDefinition single(String id, HatchSpec spec) {
-        return new HatchDefinition(id, List.of(HatchChannelSpec.single(spec)));
+        return new HatchDefinition(id, List.of(HatchChannelSpec.single(spec)), null);
+    }
+
+    public static HatchDefinition single(String id, HatchKind kind, HatchTier tier, ResourceLocation uiTemplate) {
+        return new HatchDefinition(id, List.of(HatchChannelSpec.single(new HatchSpec(kind, tier, false))), uiTemplate);
     }
 
     public static HatchDefinition single(String id, HatchKind kind, HatchTier tier) {

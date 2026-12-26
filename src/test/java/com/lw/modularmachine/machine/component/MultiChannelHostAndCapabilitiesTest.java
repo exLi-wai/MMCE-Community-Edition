@@ -25,6 +25,7 @@ import net.minecraft.world.level.material.Fluids;
 import net.neoforged.fml.loading.LoadingModList;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
 import io.netty.buffer.Unpooled;
@@ -93,9 +94,9 @@ class MultiChannelHostAndCapabilitiesTest {
         assertEquals(0, power.extractEnergy(64, false));
         var tanks = HatchCapabilities.fluids(hatch);
         assertEquals(2, tanks.getTanks());
-        assertEquals(50, tanks.fill(new FluidStack(Fluids.WATER, 50), net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE));
+        assertEquals(50, tanks.fill(new FluidStack(Fluids.WATER, 50), IFluidHandler.FluidAction.EXECUTE));
         assertEquals(50, tanks.getFluidInTank(0).getAmount());
-        assertTrue(tanks.drain(50, net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE).isEmpty());
+        assertTrue(tanks.drain(50, IFluidHandler.FluidAction.EXECUTE).isEmpty());
     }
 
     @Test
@@ -107,7 +108,7 @@ class MultiChannelHostAndCapabilitiesTest {
         assertSame(fluid.fluids(), HatchCapabilities.fluids(hatch));
         assertNull(HatchCapabilities.energy(hatch));
         assertTrue(items.itemCapability().insertItem(0, new ItemStack(Items.DIAMOND, 32), false).isEmpty());
-        fluid.fluids().fill(new FluidStack(Fluids.WATER, 1000), net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE);
+        fluid.fluids().fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
         assertEquals(15, hatch.comparatorSignal());
         var saved = hatch.saveWithoutMetadata(registries);
         assertTrue(saved.contains("mmcece_items", Tag.TAG_COMPOUND));
@@ -273,5 +274,21 @@ class MultiChannelHostAndCapabilitiesTest {
         assertEquals(1, settings.autoIoRevision());
         assertEquals(1, settings.groupRevision());
         assertEquals(0, hatch.resources("out").configuration().autoIoRevision());
+    }
+
+    @Test
+    void combinedSlotPlanRejectsRuntimeCapacityBeyondContainerLimit() {
+        var builder = HatchBuilder.create("large");
+        var sizes = new java.util.LinkedHashMap<String, HatchItemSlots.Size>();
+        for (int i = 0; i < 32; i++) {
+            String id = "items_" + i;
+            builder = builder.itemInput(id, TINY);
+            sizes.put(id, new HatchItemSlots.Size(1024, 1024));
+        }
+
+        var definition = builder.build();
+        assertThrows(IllegalArgumentException.class, () -> HatchItemSlots.create(definition, sizes));
+        sizes.put("items_31", new HatchItemSlots.Size(987, 987));
+        assertEquals(Short.MAX_VALUE - 36, HatchItemSlots.create(definition, sizes).count());
     }
 }

@@ -6,7 +6,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 
@@ -20,7 +19,6 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 /** Main-thread observations of each candidate hatch and its target column. */
-@EventBusSubscriber(modid = "mmcece")
 public final class MeteorReadinessObservations implements AutoCloseable {
 
     private static final Map<ServerLevel, Map<Long, Map<Long, Set<MeteorReadinessObservations>>>> WATCHED = new WeakHashMap<>();

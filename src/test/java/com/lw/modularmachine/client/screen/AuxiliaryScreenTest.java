@@ -18,6 +18,7 @@ import com.lw.modularmachine.menu.hatch.GroupInputMenu;
 import com.lw.modularmachine.menu.hatch.HatchMenuHost;
 import com.lw.modularmachine.menu.hatch.LegacyHatchMenu;
 import com.lw.modularmachine.menu.hatch.LegacyHatchMenu.Kind;
+import com.lw.modularmachine.menu.hatch.LegacyScreenMenuFactory;
 import com.lw.modularmachine.menu.upgrade.UpgradeBusMenu;
 import com.lw.modularmachine.network.hatch.GroupInputPayloads;
 import com.lw.modularmachine.network.upgrade.UpgradeBusPayloads;
@@ -191,13 +192,13 @@ class AuxiliaryScreenTest {
     }
 
     private LegacyHatchScreen legacy(Kind kind) throws ReflectiveOperationException {
-        var type = switch (kind) {
-            case LIFE_ESSENCE -> MachineRegistries.LIFE_ESSENCE_MENU;
-            case COMPRESSED_AIR -> MachineRegistries.COMPRESSED_AIR_MENU;
-            case STARLIGHT -> MachineRegistries.STARLIGHT_MENU;
+        var template = switch (kind) {
+            case LIFE_ESSENCE -> ResourceLocation.parse("mmcece:life_essence_hatch");
+            case COMPRESSED_AIR -> ResourceLocation.parse("mmcece:compressed_air_hatch");
+            case STARLIGHT -> ResourceLocation.parse("mmcece:starlight_hatch");
         };
-        var menu = construct(type, () -> kind.clientMenu(1, inventory));
-        assertEquals(type.getId(), menu.templateId());
+        var menu = LegacyScreenMenuFactory.create(kind, 1, inventory);
+        assertEquals(template, menu.templateId());
         return new LegacyHatchScreen(menu, inventory, Component.literal("Hatch"));
     }
 

@@ -2,11 +2,12 @@ package com.lw.modularmachine.network.catalog;
 
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.DefinitionNames;
-import com.lw.modularmachine.api.client.preview.PreviewBlockData;
+import com.lw.modularmachine.api.preview.PreviewBlockData;
 import com.lw.modularmachine.machine.component.HatchBlockVariants;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.machine.structure.definition.StructureModifierDefinition;
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.minecraft.network.BlockPosCodecs;
 import com.lw.modularmachine.util.minecraft.registry.RegisteredMachineItems;
@@ -17,7 +18,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.VarInt;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -25,8 +25,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 import io.netty.handler.codec.DecoderException;
 
@@ -38,7 +36,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Consumer;
 
 /**
  * Bounded, display-only structure snapshots; never exposes live worlds or
@@ -46,9 +43,8 @@ import java.util.function.Consumer;
  */
 public final class MachineJeiPayloads {
 
-    private static final CustomPacketPayload.Type<Snapshot> TYPE = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<Snapshot> TYPE = MachineNetwork.message(Snapshot.class,
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "jei_structure"));
-    private static Consumer<Snapshot> receiver = ignored -> {};
     public static final int CHUNK_PARTS = 32;
     private static final int PACKET_BYTE_TARGET = 48 * 1024;
     public static final int MAX_PARTS = 4_194_305;
@@ -109,8 +105,7 @@ public final class MachineJeiPayloads {
                            int total,
                            int fixed,
                            List<Segment> segments,
-                           List<Part> parts)
-            implements CustomPacketPayload {
+                           List<Part> parts) {
 
         public Snapshot(long epoch, int machines, ResourceLocation machine, String translation, int color, int start, int total, int fixed, List<Segment> segments, List<Part> parts) {
             this(epoch, machines, machine, translation, "", List.of(), color, start, total, fixed, segments, parts);
@@ -125,11 +120,6 @@ public final class MachineJeiPayloads {
                 throw new IllegalArgumentException("Invalid JEI snapshot");
             }
         }
-
-        @Override
-        public Type<Snapshot> type() {
-            return TYPE;
-        }
     }
 
     public record ModifierDisplay(String id, StructureModifierDefinition.Display display) {
@@ -143,17 +133,8 @@ public final class MachineJeiPayloads {
 
     private MachineJeiPayloads() {}
 
-    public static void setReceiver(Consumer<Snapshot> value) {
-        receiver = Objects.requireNonNull(value);
-    }
-
-    static final StreamCodec<RegistryFriendlyByteBuf, Snapshot> CODEC = StreamCodec
+    public static final StreamCodec<RegistryFriendlyByteBuf, Snapshot> CODEC = StreamCodec
             .of(MachineJeiPayloads::write, MachineJeiPayloads::read);
-
-    public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("9")
-                .playToClient(TYPE, CODEC, (payload, context) -> context.enqueueWork(() -> receiver.accept(payload)));
-    }
 
     private static void write(RegistryFriendlyByteBuf buffer, Snapshot value) {
         buffer.writeVarLong(value.epoch());
@@ -348,7 +329,7 @@ public final class MachineJeiPayloads {
                 .of(event.getPlayer());
         for (var player : players) {
             for (var packet : packets) {
-                PacketDistributor.sendToPlayer(player, packet);
+                MachineNetwork.sendToPlayer(player, TYPE, packet);
             }
         }
     }

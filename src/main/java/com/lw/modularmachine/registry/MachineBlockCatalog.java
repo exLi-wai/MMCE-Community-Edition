@@ -3,6 +3,7 @@ package com.lw.modularmachine.registry;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.neoforge.registries.DeferredBlock;
+import net.neoforged.neoforge.registries.DeferredItem;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -15,18 +16,18 @@ import java.util.stream.Collectors;
 
 /**
  * Internal. Creative order is captured at declaration, visual metadata when the block factory runs.
- * Script-defined Stated blocks are registered separately.
+ * Script registry adapters contribute metadata through the same registrar.
  */
 public final class MachineBlockCatalog {
 
-    record BlockPresentation(boolean machineTint, boolean visibilityModel, boolean casingModel) {
+    public record BlockPresentation(boolean machineTint, boolean visibilityModel, boolean casingModel) {
 
-        static final BlockPresentation COMPONENT = new BlockPresentation(true, true, false);
-        static final BlockPresentation CASING = new BlockPresentation(true, true, true);
+        public static final BlockPresentation COMPONENT = new BlockPresentation(true, true, false);
+        public static final BlockPresentation CASING = new BlockPresentation(true, true, true);
     }
 
     // Static families in tab order. Dedicated controllers have their own ordered insertion point.
-    enum CreativeSection {
+    public enum CreativeSection {
 
         CONTROLLERS(BlockPresentation.COMPONENT),
         LASER_HATCH(BlockPresentation.CASING),
@@ -39,7 +40,7 @@ public final class MachineBlockCatalog {
         TICKING_HATCHES(BlockPresentation.CASING),
         NETWORK_HATCHES(BlockPresentation.COMPONENT);
 
-        final BlockPresentation presentation;
+        public final BlockPresentation presentation;
 
         CreativeSection(BlockPresentation presentation) {
             this.presentation = presentation;
@@ -51,10 +52,12 @@ public final class MachineBlockCatalog {
     private final Map<Block, MachineBlockEntry> entries = new IdentityHashMap<>();
     private final Map<Block, ResourceLocation> casingModels = new IdentityHashMap<>();
     private final Map<CreativeSection, List<DeferredBlock<?>>> sections = new EnumMap<>(CreativeSection.class);
+    private final Map<CreativeSection, List<DeferredItem<?>>> items = new EnumMap<>(CreativeSection.class);
 
     MachineBlockCatalog() {
         for (var section : CreativeSection.values()) {
             sections.put(section, new ArrayList<>());
+            items.put(section, new ArrayList<>());
         }
     }
 
@@ -66,15 +69,19 @@ public final class MachineBlockCatalog {
         return Collections.unmodifiableList(sections.get(section));
     }
 
+    void declare(CreativeSection section, DeferredItem<?> holder) {
+        items.get(section).add(holder);
+    }
+
+    List<DeferredItem<?>> items(CreativeSection section) {
+        return Collections.unmodifiableList(items.get(section));
+    }
+
     void add(Block block, ResourceLocation id, BlockPresentation presentation) {
         entries.put(block, new MachineBlockEntry(id, presentation));
         if (presentation.casingModel()) {
             casingModels.put(block, id);
         }
-    }
-
-    void addExternalHatch(Block block, ResourceLocation id) {
-        add(block, id, BlockPresentation.COMPONENT);
     }
 
     Map<Block, ResourceLocation> casingModels() {

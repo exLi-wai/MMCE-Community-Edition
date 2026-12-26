@@ -1,26 +1,23 @@
 package com.lw.modularmachine.network.machine;
 
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.menu.controller.ParallelControllerMenu;
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.MenuPayloads;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.Consumer;
 
 public final class ParallelControllerPayloads {
 
-    private static final CustomPacketPayload.Type<Status> STATUS = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<Status> STATUS = MachineNetwork.message(Status.class,
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "parallel_status"));
-    private static final CustomPacketPayload.Type<Action> ACTION = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<Action> ACTION = MachineNetwork.message(Action.class,
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "parallel_action"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, Status> STATUS_CODEC = StreamCodec.composite(
@@ -59,8 +56,6 @@ public final class ParallelControllerPayloads {
                     maximum,
                     value));
 
-    private static Consumer<Status> receiver = ignored -> {};
-
     private ParallelControllerPayloads() {}
 
     public record Status(
@@ -70,8 +65,7 @@ public final class ParallelControllerPayloads {
                          long revision,
                          int maximum,
                          int value,
-                         boolean editable)
-            implements CustomPacketPayload {
+                         boolean editable) {
 
         public Status {
             position = position.immutable();
@@ -80,16 +74,9 @@ public final class ParallelControllerPayloads {
                 throw new IllegalArgumentException("Invalid parallel status");
             }
         }
-
-        @Override
-        public Type<Status> type() {
-            return STATUS;
-        }
     }
 
-    public record Action(int containerId, BlockPos position, UUID instance, long revision, int maximum, int value)
-            implements
-            CustomPacketPayload {
+    public record Action(int containerId, BlockPos position, UUID instance, long revision, int maximum, int value) {
 
         public Action {
             position = position.immutable();
@@ -98,27 +85,5 @@ public final class ParallelControllerPayloads {
                 throw new IllegalArgumentException("Invalid parallel action");
             }
         }
-
-        @Override
-        public Type<Action> type() {
-            return ACTION;
-        }
-    }
-
-    public static void setClientReceiver(Consumer<Status> value) {
-        receiver = Objects.requireNonNull(value, "receiver");
-    }
-
-    public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("1")
-                .playToClient(
-                        STATUS,
-                        STATUS_CODEC,
-                        (payload, context) -> context.enqueueWork(() -> receiver.accept(payload)))
-                .playToServer(
-                        ACTION,
-                        ACTION_CODEC,
-                        (payload, context) -> MenuPayloads
-                                .dispatch(context, ParallelControllerMenu.class, (menu, player) -> menu.apply(player, payload)));
     }
 }

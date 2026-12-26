@@ -13,69 +13,64 @@ import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration.C
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.parallel.ParallelCapacity;
 import com.lw.modularmachine.machine.recipe.execution.ControllerMetrics;
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.SnapshotPages;
-import com.lw.modularmachine.network.gui.MenuModulePayloads;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.function.Consumer;
 
 import static com.lw.modularmachine.network.machine.MachinePayloadText.requireText;
 
 /** Versioned, bounded controller state payloads for menus and observers. */
 public final class MachinePayloads {
 
-    public static final int PROTOCOL_VERSION = 6;
-    public static final int FACTORY_STATUS_VERSION = 9;
-    public static final int RESOURCE_PROTOCOL_VERSION = 4;
+    public static final int PROTOCOL_VERSION = 1;
+    public static final int FACTORY_STATUS_VERSION = 1;
+    public static final int RESOURCE_PROTOCOL_VERSION = 1;
     public static final int MAX_SHORTAGES = 8;
     public static final int MAX_TEXT_LENGTH = 512;
-    public static final ResourceLocation STATUS_ID = ResourceLocation
-            .fromNamespaceAndPath(ModularMachine.MODID, "controller_status");
-    public static final CustomPacketPayload.Type<ControllerStatusPayload> STATUS_TYPE = new CustomPacketPayload.Type<>(
-            STATUS_ID);
+    public static final ResourceLocation STATUS_ID = ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "controller_status");
+    public static final MachineNetwork.Message<ControllerStatusPayload> STATUS_TYPE = MachineNetwork.message(ControllerStatusPayload.class, STATUS_ID);
     public static final StreamCodec<RegistryFriendlyByteBuf, ControllerStatusPayload> STATUS_CODEC = StreamCodec
             .of(ControllerPayloadCodec::writeStatus, ControllerPayloadCodec::readStatus);
     public static final ResourceLocation RESOURCE_STATUS_ID = ResourceLocation
             .fromNamespaceAndPath(ModularMachine.MODID, "resource_port_status");
-    public static final CustomPacketPayload.Type<ResourceHatchStatusPayload> RESOURCE_STATUS_TYPE = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<ResourceHatchStatusPayload> RESOURCE_STATUS_TYPE = MachineNetwork.message(ResourceHatchStatusPayload.class,
             RESOURCE_STATUS_ID);
     public static final StreamCodec<RegistryFriendlyByteBuf, ResourceHatchStatusPayload> RESOURCE_STATUS_CODEC = StreamCodec
             .of(ResourceHatchPayloadCodec::writeResourceStatus, ResourceHatchPayloadCodec::readResourceStatus);
     public static final ResourceLocation RESOURCE_ACTION_ID = ResourceLocation
             .fromNamespaceAndPath(ModularMachine.MODID, "resource_port_action");
-    public static final CustomPacketPayload.Type<ResourceHatchActionPayload> RESOURCE_ACTION_TYPE = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<ResourceHatchActionPayload> RESOURCE_ACTION_TYPE = MachineNetwork.message(ResourceHatchActionPayload.class,
             RESOURCE_ACTION_ID);
     public static final StreamCodec<RegistryFriendlyByteBuf, ResourceHatchActionPayload> RESOURCE_ACTION_CODEC = StreamCodec
             .of(ResourceHatchPayloadCodec::writeResourceAction, ResourceHatchPayloadCodec::readResourceAction);
     public static final ResourceLocation FACTORY_STATUS_ID = ResourceLocation
             .fromNamespaceAndPath(ModularMachine.MODID, "factory_status");
-    public static final CustomPacketPayload.Type<FactoryStatusPage> FACTORY_STATUS_TYPE = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<FactoryStatusPage> FACTORY_STATUS_TYPE = MachineNetwork.message(FactoryStatusPage.class,
             FACTORY_STATUS_ID);
     public static final StreamCodec<RegistryFriendlyByteBuf, FactoryStatusPayload> FACTORY_STATUS_CODEC = StreamCodec
             .of(FactoryPayloadCodec::writeFactoryStatus, FactoryPayloadCodec::readFactoryStatus);
     public static final ResourceLocation FACTORY_ACTION_ID = ResourceLocation
             .fromNamespaceAndPath(ModularMachine.MODID, "factory_action");
-    public static final CustomPacketPayload.Type<FactoryThreadActionPayload> FACTORY_ACTION_TYPE = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<FactoryThreadActionPayload> FACTORY_ACTION_TYPE = MachineNetwork.message(FactoryThreadActionPayload.class,
             FACTORY_ACTION_ID);
     public static final StreamCodec<RegistryFriendlyByteBuf, FactoryThreadActionPayload> FACTORY_ACTION_CODEC = StreamCodec
             .of(FactoryPayloadCodec::writeFactoryAction, FactoryPayloadCodec::readFactoryAction);
-    public static final CustomPacketPayload.Type<FactoryThreadResultPayload> FACTORY_RESULT_TYPE = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<FactoryThreadResultPayload> FACTORY_RESULT_TYPE = MachineNetwork.message(FactoryThreadResultPayload.class,
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "factory_action_result"));
     public static final StreamCodec<RegistryFriendlyByteBuf, FactoryThreadResultPayload> FACTORY_RESULT_CODEC = StreamCodec
             .of(FactoryPayloadCodec::writeFactoryResult, FactoryPayloadCodec::readFactoryResult);
-    static final StreamCodec<RegistryFriendlyByteBuf, FactoryStatusPage> FACTORY_PAGE_CODEC = StreamCodec
+    public static final StreamCodec<RegistryFriendlyByteBuf, FactoryStatusPage> FACTORY_PAGE_CODEC = StreamCodec
             .of((buffer, page) -> {
                 buffer.writeVarInt(page.containerId());
                 buffer.writeUUID(page.session());
@@ -87,61 +82,8 @@ public final class MachinePayloads {
                             buffer.readUUID(),
                             buffer.readBlockPos(),
                             SnapshotPages.read(buffer, FactoryStatusSync.PAGE_BYTES)));
-    private static volatile Consumer<ControllerStatusPayload> clientReceiver = ignored -> {};
-    private static volatile Consumer<ResourceHatchStatusPayload> resourceClientReceiver = ignored -> {};
-    private static volatile Consumer<FactoryStatusPage> factoryClientReceiver = ignored -> {};
-
-    private static volatile Consumer<FactoryThreadResultPayload> factoryResultReceiver = ignored -> {};
 
     private MachinePayloads() {}
-
-    public static void register(RegisterPayloadHandlersEvent event) {
-        MenuModulePayloads.register(event);
-        event.registrar("1").playToServer(CreativeFactoryDestroy.TYPE, CreativeFactoryDestroy.CODEC, (payload, context) -> {
-            if (context.player() instanceof ServerPlayer player) {
-                payload.handle(player);
-            }
-        });
-        event.registrar(String.valueOf(PROTOCOL_VERSION)).playToClient(STATUS_TYPE, STATUS_CODEC, (payload, context) -> {
-            context.enqueueWork(() -> clientReceiver.accept(payload));
-        });
-        event.registrar(String.valueOf(RESOURCE_PROTOCOL_VERSION)).playToClient(
-                RESOURCE_STATUS_TYPE,
-                RESOURCE_STATUS_CODEC,
-                (payload, context) -> context.enqueueWork(() -> resourceClientReceiver.accept(payload)));
-        event.registrar(String.valueOf(RESOURCE_PROTOCOL_VERSION)).playToServer(
-                RESOURCE_ACTION_TYPE,
-                RESOURCE_ACTION_CODEC,
-                (payload, context) -> context.enqueueWork(() -> MachinePayloadActions.handleResourceAction(payload, context)));
-        event.registrar(String.valueOf(FACTORY_STATUS_VERSION)).playToClient(
-                FACTORY_STATUS_TYPE,
-                FACTORY_PAGE_CODEC,
-                (payload, context) -> context.enqueueWork(() -> factoryClientReceiver.accept(payload)));
-        event.registrar(String.valueOf(FACTORY_STATUS_VERSION)).playToClient(
-                FACTORY_RESULT_TYPE,
-                FACTORY_RESULT_CODEC,
-                (payload, context) -> context.enqueueWork(() -> factoryResultReceiver.accept(payload)));
-        event.registrar(String.valueOf(FACTORY_STATUS_VERSION)).playToServer(
-                FACTORY_ACTION_TYPE,
-                FACTORY_ACTION_CODEC,
-                (payload, context) -> context.enqueueWork(() -> MachinePayloadActions.handleFactoryAction(payload, context)));
-    }
-
-    public static void setClientReceiver(Consumer<ControllerStatusPayload> receiver) {
-        clientReceiver = receiver == null ? ignored -> {} : receiver;
-    }
-
-    public static void setResourceClientReceiver(Consumer<ResourceHatchStatusPayload> receiver) {
-        resourceClientReceiver = receiver == null ? ignored -> {} : receiver;
-    }
-
-    public static void setFactoryClientReceiver(Consumer<FactoryStatusPage> receiver) {
-        factoryClientReceiver = receiver == null ? ignored -> {} : receiver;
-    }
-
-    public static void setFactoryResultReceiver(Consumer<FactoryThreadResultPayload> receiver) {
-        factoryResultReceiver = receiver == null ? ignored -> {} : receiver;
-    }
 
     public static boolean interact(ServerPlayer player, ResourceHatchComponent target) {
         var hand = player.getMainHandItem().isEmpty() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
@@ -161,8 +103,7 @@ public final class MachinePayloads {
                                              long capacity,
                                              long transferLimit,
                                              FluidStack fluid,
-                                             ChemicalStackData chemical)
-            implements CustomPacketPayload {
+                                             ChemicalStackData chemical) {
 
         public ResourceHatchStatusPayload {
             if (version != RESOURCE_PROTOCOL_VERSION || position == null || kind == null || kind.resource() == ResourceType.ITEM || tier == null || !tier.matches("[a-z_]{1,32}") || amount < 0 || capacity <= 0 || amount > capacity && kind.resource() != ResourceType.CHEMICAL && kind.resource() != ResourceType.FLUID || transferLimit < 0 || fluid == null || chemical == null || kind.resource() != ResourceType.FLUID && !fluid.isEmpty() || kind.resource() == ResourceType.FLUID && fluid.getAmount() != amount || kind.resource() != ResourceType.CHEMICAL && !chemical.isEmpty() || kind.resource() == ResourceType.CHEMICAL && chemical.amount() != amount) {
@@ -176,27 +117,15 @@ public final class MachinePayloads {
         public FluidStack fluid() {
             return fluid.copy();
         }
-
-        @Override
-        public CustomPacketPayload.Type<ResourceHatchStatusPayload> type() {
-            return RESOURCE_STATUS_TYPE;
-        }
     }
 
-    public record ResourceHatchActionPayload(int version, BlockPos position, InteractionHand hand)
-            implements
-            CustomPacketPayload {
+    public record ResourceHatchActionPayload(int version, BlockPos position, InteractionHand hand) {
 
         public ResourceHatchActionPayload {
             if (version != RESOURCE_PROTOCOL_VERSION || position == null || hand == null) {
                 throw new IllegalArgumentException("Invalid resource port action payload");
             }
             position = position.immutable();
-        }
-
-        @Override
-        public CustomPacketPayload.Type<ResourceHatchActionPayload> type() {
-            return RESOURCE_ACTION_TYPE;
         }
     }
 
@@ -227,20 +156,13 @@ public final class MachinePayloads {
         }
     }
 
-    public record FactoryStatusPage(int containerId, UUID session, BlockPos position, SnapshotPages.Part part)
-            implements
-            CustomPacketPayload {
+    public record FactoryStatusPage(int containerId, UUID session, BlockPos position, SnapshotPages.Part part) {
 
         public FactoryStatusPage {
             if (containerId < 0 || session == null || position == null || part == null) {
                 throw new IllegalArgumentException("Invalid factory menu");
             }
             position = position.immutable();
-        }
-
-        @Override
-        public CustomPacketPayload.Type<FactoryStatusPage> type() {
-            return FACTORY_STATUS_TYPE;
         }
     }
 
@@ -270,18 +192,12 @@ public final class MachinePayloads {
                                              ResourceLocation lockedRecipe,
                                              boolean enabled,
                                              int parallelLimit,
-                                             long upgradeRevision)
-            implements CustomPacketPayload {
+                                             long upgradeRevision) {
 
         public FactoryThreadActionPayload {
             if (version != FACTORY_STATUS_VERSION || request == null || parallelLimit < 1 || upgradeRevision < 0 || lockedRecipe != null && (request.action() != FactoryAction.SET_LOCKED_RECIPE || !RecipeExecutionOptions.validRecipeId(lockedRecipe))) {
                 throw new IllegalArgumentException("Invalid factory thread action payload");
             }
-        }
-
-        @Override
-        public CustomPacketPayload.Type<FactoryThreadActionPayload> type() {
-            return FACTORY_ACTION_TYPE;
         }
     }
 
@@ -294,18 +210,12 @@ public final class MachinePayloads {
                                              FactoryActionRequest request,
                                              ConfigurationResult result,
                                              long throughSequence,
-                                             FactoryStatusThread thread)
-            implements CustomPacketPayload {
+                                             FactoryStatusThread thread) {
 
         public FactoryThreadResultPayload {
             if (version != FACTORY_STATUS_VERSION || request == null || result == null || throughSequence < 1 || thread == null && result != ConfigurationResult.THREAD_NOT_FOUND && result != ConfigurationResult.STALE || thread != null && (!thread.machineId().equals(request.machineId()) || !thread.threadId().equals(request.threadId())) || result == ConfigurationResult.SUCCESS && thread.revision() <= request.expectedRevision() || result == ConfigurationResult.NO_CHANGE && thread.revision() != request.expectedRevision()) {
                 throw new IllegalArgumentException("Invalid factory action result");
             }
-        }
-
-        @Override
-        public CustomPacketPayload.Type<FactoryThreadResultPayload> type() {
-            return FACTORY_RESULT_TYPE;
         }
     }
 
@@ -362,8 +272,7 @@ public final class MachinePayloads {
                                           int duration,
                                           int averageTickMicros,
                                           int averageSearchMicros,
-                                          List<Shortage> shortages)
-            implements CustomPacketPayload {
+                                          List<Shortage> shortages) {
 
         public ControllerStatusPayload {
             if (version != PROTOCOL_VERSION || definitionEpoch < 0 || roll < 0 || roll > 3 || progress < 0 || duration < 0 || progress > duration || averageTickMicros < 0 || averageSearchMicros < 0 || shortages.size() > MAX_SHORTAGES) {
@@ -406,11 +315,6 @@ public final class MachinePayloads {
                     performance.tickMicros(),
                     performance.searchMicros(),
                     shortages);
-        }
-
-        @Override
-        public CustomPacketPayload.Type<ControllerStatusPayload> type() {
-            return STATUS_TYPE;
         }
     }
 

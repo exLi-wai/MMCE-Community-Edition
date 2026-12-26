@@ -11,9 +11,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -33,9 +31,8 @@ public final class UpgradeBusBlock extends MMBaseBlock<UpgradeBusBlockEntity> {
         return tier;
     }
 
-    @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("tooltip.mmcece.upgrade_bus", tier.slots()).withStyle(ChatFormatting.GRAY));
+    public List<Component> registrationTooltipLines(ItemStack stack) {
+        return List.of(Component.translatable("tooltip.mmcece.upgrade_bus", tier.slots()).withStyle(ChatFormatting.GRAY));
     }
 
     @Override

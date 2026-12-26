@@ -10,6 +10,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -65,6 +66,19 @@ class HatchDefinitionAndChannelTest {
         source.clear();
         assertEquals(DUAL, copied);
         assertThrows(UnsupportedOperationException.class, copied.channels()::clear);
+    }
+
+    @Test
+    void uiTemplateIsOptionalAndSurvivesImmutableBuilderBranches() {
+        var templateId = ResourceLocation.fromNamespaceAndPath("shared_addon", "ui/ports");
+        var templated = INPUT.uiTemplate(templateId).build();
+        var branched = INPUT.channel("fluids", HatchKind.FLUID_INPUT, HatchTier.FLUIDS.getFirst()).build();
+
+        assertEquals(templateId, templated.uiTemplate());
+        assertNull(INPUT.build().uiTemplate());
+        assertNull(branched.uiTemplate());
+        assertEquals(templateId, INPUT.uiTemplate(templateId).build().uiTemplate());
+        assertNull(HatchDefinition.single("single", ITEMS).uiTemplate());
     }
 
     @Test

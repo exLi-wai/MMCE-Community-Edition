@@ -1,5 +1,6 @@
 package com.lw.modularmachine.client.ui;
 
+import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.machine.component.HatchBuilder;
 import com.lw.modularmachine.machine.component.HatchDefinition;
 import com.lw.modularmachine.machine.component.HatchTier;
@@ -18,6 +19,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -91,10 +93,10 @@ class UiLayoutAndBlueprintTest {
     }
 
     private static HatchUiAutoAssembler.Screen assemble(HatchUiAutoAssembler assembler, HatchDefinition definition, SlotPlan plan, UiBindingSource bindings, UiRoot.Actions send) {
-        var segments = new java.util.LinkedHashMap<String, SlotPlan.Segment>();
+        var segments = new LinkedHashMap<String, SlotPlan.Segment>();
         var slots = plan.segments().iterator();
         for (var channel : definition.channels()) {
-            if (channel.spec().kind().resource() == com.lw.modularmachine.api.component.ResourceType.ITEM) {
+            if (channel.spec().kind().resource() == ResourceType.ITEM) {
                 segments.put(channel.id(), slots.next());
             }
         }

@@ -5,6 +5,7 @@ import com.lw.modularmachine.menu.MenuBlockEntities;
 import com.lw.modularmachine.menu.PlayerInventoryMenu;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.menu.module.SlotPlan;
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.hatch.GroupInputPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 
@@ -15,7 +16,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.UUID;
 
@@ -107,7 +107,8 @@ public final class GroupInputMenu extends PlayerInventoryMenu implements Auxilia
 
     public void requestGroup(int group) {
         if (status != null && status.editable()) {
-            PacketDistributor.sendToServer(
+            MachineNetwork.sendToServer(
+                    GroupInputPayloads.ACTION,
                     new GroupInputPayloads.Action(containerId, hatch.getBlockPos(), status.session(), status.revision(), group));
         }
     }
@@ -144,7 +145,7 @@ public final class GroupInputMenu extends PlayerInventoryMenu implements Auxilia
                     canEdit(viewer));
             if (!current.equals(lastSent)) {
                 lastSent = current;
-                PacketDistributor.sendToPlayer(serverPlayer, current);
+                MachineNetwork.sendToPlayer(serverPlayer, GroupInputPayloads.STATUS, current);
             }
         }
     }

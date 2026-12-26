@@ -1,7 +1,7 @@
 package com.lw.modularmachine.client.preview.render;
 
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.api.client.preview.PreviewBlockData;
+import com.lw.modularmachine.api.preview.PreviewBlockData;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 

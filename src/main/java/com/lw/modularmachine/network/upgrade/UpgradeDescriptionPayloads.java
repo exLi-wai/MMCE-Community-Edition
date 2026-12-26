@@ -1,46 +1,40 @@
 package com.lw.modularmachine.network.upgrade;
 
 import com.lw.modularmachine.machine.upgrade.UpgradeDescriptionService;
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.SnapshotPages;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.WeakHashMap;
-import java.util.function.Consumer;
 
 /**
  * Bounded pure tooltip requests; the server owns and executes all script
  * descriptions.
  */
-@EventBusSubscriber(modid = "mmcece")
 public final class UpgradeDescriptionPayloads {
 
-    public static final CustomPacketPayload.Type<Request> REQUEST = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<Request> REQUEST = MachineNetwork.message(Request.class,
             ResourceLocation.parse("mmcece:upgrade_tooltip_request"));
-    public static final CustomPacketPayload.Type<Response> RESPONSE = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<Response> RESPONSE = MachineNetwork.message(Response.class,
             ResourceLocation.parse("mmcece:upgrade_tooltip_response"));
     private static final Map<ServerPlayer, Long> LAST_REQUEST = new WeakHashMap<>();
     public static final StreamCodec<RegistryFriendlyByteBuf, List<String>> LINES = StreamCodec
             .of(UpgradeTextCodec::write, UpgradeTextCodec::read);
-    static final StreamCodec<RegistryFriendlyByteBuf, Response> PAGE = StreamCodec.of(
+    public static final StreamCodec<RegistryFriendlyByteBuf, Response> PAGE = StreamCodec.of(
             (buffer, response) -> SnapshotPages.write(buffer, response.part()),
             buffer -> new Response(SnapshotPages.read(buffer)));
-    private static volatile Consumer<Response> receiver = ignored -> {};
 
-    public record Request(long sequence, ItemStack stack) implements CustomPacketPayload {
+    public record Request(long sequence, ItemStack stack) {
 
         public Request {
             stack = stack.copy();
@@ -50,57 +44,32 @@ public final class UpgradeDescriptionPayloads {
         public ItemStack stack() {
             return stack.copy();
         }
-
-        @Override
-        public Type<Request> type() {
-            return REQUEST;
-        }
     }
 
-    public record Response(SnapshotPages.Part part) implements CustomPacketPayload {
+    public record Response(SnapshotPages.Part part) {}
 
-        @Override
-        public Type<Response> type() {
-            return RESPONSE;
-        }
-    }
+    public static final StreamCodec<RegistryFriendlyByteBuf, Request> REQUEST_CODEC = StreamCodec.of(
+            (RegistryFriendlyByteBuf buffer, Request request) -> {
+                buffer.writeVarLong(request.sequence());
+                ItemStack.OPTIONAL_STREAM_CODEC.encode(buffer, request.stack());
+            }, buffer -> new Request(buffer.readVarLong(), ItemStack.OPTIONAL_STREAM_CODEC.decode(buffer)));
 
     private UpgradeDescriptionPayloads() {}
 
-    public static void setReceiver(Consumer<Response> next) {
-        receiver = Objects.requireNonNull(next, "receiver");
-    }
-
-    public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("1").playToServer(REQUEST, StreamCodec.of((RegistryFriendlyByteBuf buffer, Request request) -> {
-            buffer.writeVarLong(request.sequence());
-            ItemStack.OPTIONAL_STREAM_CODEC.encode(buffer, request.stack());
-        }, buffer -> new Request(buffer.readVarLong(), ItemStack.OPTIONAL_STREAM_CODEC.decode(buffer))),
-                (request, context) -> context.enqueueWork(() -> {
-                    if (!(context.player() instanceof ServerPlayer player) || request.sequence() <= 0 || request.stack().isEmpty()) {
-                        return;
-                    }
-                    long now = player.serverLevel().getGameTime();
-                    var last = LAST_REQUEST.get(player);
-                    if (last != null && now >= last && now - last < 5) {
-                        return;
-                    }
-                    LAST_REQUEST.put(player, now);
-                    List<String> lines;
-                    try {
-                        lines = UpgradeDescriptionService.describe(request.stack(), false, null, null);
-                    } catch (RuntimeException invalid) {
-                        lines = List.of();
-                    }
-                    SnapshotPages.send(
-                            lines,
-                            LINES,
-                            request.sequence(),
-                            player.registryAccess(),
-                            part -> PacketDistributor.sendToPlayer(player, new Response(part)));
-                }));
-        event.registrar("2")
-                .playToClient(RESPONSE, PAGE, (response, context) -> context.enqueueWork(() -> receiver.accept(response)));
+    public static void handleRequest(Request request, IPayloadContext context) {
+        if (!(context.player() instanceof ServerPlayer player) || request.sequence() <= 0 || request.stack().isEmpty()) return;
+        long now = player.serverLevel().getGameTime();
+        var last = LAST_REQUEST.get(player);
+        if (last != null && now >= last && now - last < 5) return;
+        LAST_REQUEST.put(player, now);
+        List<String> lines;
+        try {
+            lines = UpgradeDescriptionService.describe(request.stack(), false, null, null);
+        } catch (RuntimeException invalid) {
+            lines = List.of();
+        }
+        SnapshotPages.send(lines, LINES, request.sequence(), player.registryAccess(),
+                part -> MachineNetwork.sendToPlayer(player, RESPONSE, new Response(part)));
     }
 
     @SubscribeEvent

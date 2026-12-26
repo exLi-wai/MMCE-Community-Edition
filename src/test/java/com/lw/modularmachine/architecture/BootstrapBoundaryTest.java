@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class BootstrapBoundaryTest {
 
     private static final List<String> EXPLICIT_BOOTSTRAP_HELPERS = List.of(
+            "com.lw.modularmachine.ModularMachineClient",
             "com.lw.modularmachine.client.registration.ClientBootstrap",
             "com.lw.modularmachine.client.registration.ClientRenderRegistration",
             "com.lw.modularmachine.client.registration.ClientScreenRegistration",
@@ -25,6 +26,12 @@ final class BootstrapBoundaryTest {
         for (String className : EXPLICIT_BOOTSTRAP_HELPERS) {
             assertTrue(classes.contain(className), "Expected bootstrap helper missing: " + className);
         }
+    }
+
+    @Test
+    void mainClassesMustNotUseAutomaticEventBusSubscribers() {
+        noClasses().should().beAnnotatedWith("net.neoforged.fml.common.EventBusSubscriber")
+                .allowEmptyShould(false).check(ArchitectureClasses.mainClasses());
     }
 
     @Test

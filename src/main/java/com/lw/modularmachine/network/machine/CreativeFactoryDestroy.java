@@ -1,11 +1,11 @@
 package com.lw.modularmachine.network.machine;
 
 import com.lw.modularmachine.ModularMachine;
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.registry.MachineDataComponents;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -16,18 +16,13 @@ import java.util.UUID;
 /**
  * Empty ID means Shift-trash, which vanilla follows with empty slot packets.
  */
-public record CreativeFactoryDestroy(Optional<UUID> cursor) implements CustomPacketPayload {
+public record CreativeFactoryDestroy(Optional<UUID> cursor) {
 
-    static final Type<CreativeFactoryDestroy> TYPE = new Type<>(
+    public static final MachineNetwork.Message<CreativeFactoryDestroy> TYPE = MachineNetwork.message(CreativeFactoryDestroy.class,
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "creative_factory_destroy"));
     public static final StreamCodec<RegistryFriendlyByteBuf, CreativeFactoryDestroy> CODEC = StreamCodec.of(
             (buffer, payload) -> buffer.writeOptional(payload.cursor, (out, id) -> out.writeUUID(id)),
             buffer -> new CreativeFactoryDestroy(buffer.readOptional(in -> in.readUUID())));
-
-    @Override
-    public Type<CreativeFactoryDestroy> type() {
-        return TYPE;
-    }
 
     public void handle(ServerPlayer player) {
         var menu = player.inventoryMenu;

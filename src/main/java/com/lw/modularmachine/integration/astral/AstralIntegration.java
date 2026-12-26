@@ -1,11 +1,11 @@
 package com.lw.modularmachine.integration.astral;
 
 import com.lw.modularmachine.ModularMachine;
+import com.lw.modularmachine.registry.MachineRegistrar;
 
 import net.minecraft.core.BlockPos;
-import net.neoforged.bus.api.IEventBus;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.registries.DeferredHolder;
-import net.neoforged.neoforge.registries.DeferredRegister;
 
 import com.mojang.serialization.MapCodec;
 import hellfirepvp.astralsorcery.common.lib.RegistriesAS;
@@ -15,17 +15,20 @@ import hellfirepvp.astralsorcery.common.starlight.api.provider.TransmissionSourc
 
 public final class AstralIntegration {
 
-    private static final DeferredRegister<TransmissionNodeProvider<?>> NODES = DeferredRegister
-            .create(RegistriesAS.KEY_TRANSMISSION_NODES, ModularMachine.MODID);
+    private static final MachineRegistrar.RegistryBuilder<TransmissionNodeProvider<?>> NODES = MachineRegistrar.REGISTRATE
+            .registry(RegistriesAS.KEY_TRANSMISSION_NODES);
 
     /** Internal provider shared with the starlight output hatch. */
     public static final DeferredHolder<TransmissionNodeProvider<?>, ? extends TransmissionSourceNodeProvider<StarlightOutputNode>> OUTPUT = NODES
-            .register("starlight_output", OutputProvider::new);
+            .entry("starlight_output", OutputProvider::new);
 
     private AstralIntegration() {}
 
-    public static void initialize(IEventBus bus) {
-        NODES.register(bus);
+    public static void initialize() {
+        var expected = ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "starlight_output");
+        if (!OUTPUT.getId().equals(expected)) {
+            throw new IllegalStateException("Unexpected Astral transmission node ID " + OUTPUT.getId());
+        }
     }
 
     static final class OutputProvider implements TransmissionSourceNodeProvider<StarlightOutputNode> {

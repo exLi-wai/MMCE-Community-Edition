@@ -1,6 +1,10 @@
 package com.lw.modularmachine.api.hatch;
 
+import com.lw.modularmachine.api.component.ResourceType;
+
 import net.minecraft.resources.ResourceLocation;
+
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -8,7 +12,10 @@ import java.util.List;
 import java.util.Objects;
 
 /** Immutable complete declaration for one external ordinary combination hatch. */
-public record ExternalHatchSpec(ResourceLocation id, List<HatchChannelDeclaration> channels) {
+public record ExternalHatchSpec(
+                                ResourceLocation id,
+                                List<HatchChannelDeclaration> channels,
+                                @Nullable ResourceLocation uiTemplate) {
 
     public static final int MAX_CHANNEL_ID_LENGTH = 64;
     public static final int MAX_MODULES = 64;
@@ -20,10 +27,17 @@ public record ExternalHatchSpec(ResourceLocation id, List<HatchChannelDeclaratio
         return new Builder(id);
     }
 
+    public ExternalHatchSpec(ResourceLocation id, List<HatchChannelDeclaration> channels) {
+        this(id, channels, null);
+    }
+
     public ExternalHatchSpec {
         Objects.requireNonNull(id, "id");
         if (id.getNamespace().isBlank() || id.getPath().isBlank()) {
             throw new IllegalArgumentException("External port ID must have a namespace and path");
+        }
+        if (uiTemplate != null && (uiTemplate.getNamespace().isBlank() || uiTemplate.getPath().isBlank())) {
+            throw new IllegalArgumentException("External port " + id + " UI template ID must have a namespace and path");
         }
         channels = List.copyOf(Objects.requireNonNull(channels, "channels"));
         if (channels.isEmpty()) {
@@ -45,11 +59,11 @@ public record ExternalHatchSpec(ResourceLocation id, List<HatchChannelDeclaratio
                 throw new IllegalArgumentException(
                         "Channel ID '" + channel.id() + "' exceeds the 64-character HatchItemSlots limit in " + id);
             }
-            if (channel.resource() != com.lw.modularmachine.api.component.ResourceType.ITEM) {
+            if (channel.resource() != ResourceType.ITEM) {
                 requireModuleName(id, "gauge_", channel.id());
                 modules++;
             }
-            if (channel.resource() != com.lw.modularmachine.api.component.ResourceType.ENERGY) {
+            if (channel.resource() != ResourceType.ENERGY) {
                 requireModuleName(id, "io_", channel.id());
                 modules++;
                 if (channel.direction() == HatchDirection.INPUT) {
@@ -57,7 +71,7 @@ public record ExternalHatchSpec(ResourceLocation id, List<HatchChannelDeclaratio
                     modules++;
                 }
             }
-            if (channel.resource() == com.lw.modularmachine.api.component.ResourceType.ITEM) {
+            if (channel.resource() == ResourceType.ITEM) {
                 itemChannels++;
                 itemSlots += channel.capacity();
             }
@@ -89,6 +103,7 @@ public record ExternalHatchSpec(ResourceLocation id, List<HatchChannelDeclaratio
 
         private final ResourceLocation id;
         private final List<HatchChannelDeclaration> channels = new ArrayList<>();
+        private @Nullable ResourceLocation uiTemplate;
 
         private Builder(ResourceLocation id) {
             this.id = Objects.requireNonNull(id, "id");
@@ -100,8 +115,15 @@ public record ExternalHatchSpec(ResourceLocation id, List<HatchChannelDeclaratio
             return this;
         }
 
+        /** Sets the shared fallback for UI layers without a block-specific override, or clears it with null. */
+        public Builder uiTemplate(@Nullable ResourceLocation uiTemplate) {
+            this.uiTemplate = uiTemplate;
+
+            return this;
+        }
+
         public ExternalHatchSpec build() {
-            return new ExternalHatchSpec(id, channels);
+            return new ExternalHatchSpec(id, channels, uiTemplate);
         }
     }
 }

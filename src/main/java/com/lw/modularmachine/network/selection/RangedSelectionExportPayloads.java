@@ -3,23 +3,19 @@ package com.lw.modularmachine.network.selection;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.selection.RangedSelectionExportFile;
-import com.lw.modularmachine.machine.selection.RangedSelectionExportService;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinitionFiles;
+import com.lw.modularmachine.network.MachineNetwork;
 
 import net.minecraft.core.Direction;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.Consumer;
 
 import static com.lw.modularmachine.machine.selection.RangedSelectionExportFile.MAX_TARGET_NAME_LENGTH;
 
@@ -32,15 +28,14 @@ public final class RangedSelectionExportPayloads {
     public static final int CHUNK_BYTES = 24 * 1024;
     public static final int MAX_BYTES = (int) MachineDefinitionFiles.MAX_FILE_BYTES;
     private static final int MAX_PATH = 4096;
-    private static final CustomPacketPayload.Type<Begin> BEGIN = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<Begin> BEGIN = MachineNetwork.message(Begin.class,
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "ranged_selection_export_begin"));
-    private static final CustomPacketPayload.Type<Chunk> CHUNK = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<Chunk> CHUNK = MachineNetwork.message(Chunk.class,
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "ranged_selection_export_chunk"));
-    private static final CustomPacketPayload.Type<Cancel> CANCEL = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<Cancel> CANCEL = MachineNetwork.message(Cancel.class,
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "ranged_selection_export_cancel"));
-    private static final CustomPacketPayload.Type<Reply> REPLY = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<Reply> REPLY = MachineNetwork.message(Reply.class,
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "ranged_selection_export_reply"));
-    private static Consumer<Reply> receiver = ignored -> {};
 
     private RangedSelectionExportPayloads() {}
 
@@ -50,8 +45,7 @@ public final class RangedSelectionExportPayloads {
                         String name,
                         boolean append,
                         MachineOrientation orientation,
-                        int totalBytes)
-            implements CustomPacketPayload {
+                        int totalBytes) {
 
         public Begin {
             Objects.requireNonNull(request, "request");
@@ -63,14 +57,9 @@ public final class RangedSelectionExportPayloads {
                 throw new IllegalArgumentException("Invalid ranged selection export header");
             }
         }
-
-        @Override
-        public Type<Begin> type() {
-            return BEGIN;
-        }
     }
 
-    public record Chunk(UUID request, int offset, byte[] bytes) implements CustomPacketPayload {
+    public record Chunk(UUID request, int offset, byte[] bytes) {
 
         public Chunk {
             Objects.requireNonNull(request, "request");
@@ -85,22 +74,12 @@ public final class RangedSelectionExportPayloads {
         public byte[] bytes() {
             return bytes.clone();
         }
-
-        @Override
-        public Type<Chunk> type() {
-            return CHUNK;
-        }
     }
 
-    public record Cancel(UUID request) implements CustomPacketPayload {
+    public record Cancel(UUID request) {
 
         public Cancel {
             Objects.requireNonNull(request, "request");
-        }
-
-        @Override
-        public Type<Cancel> type() {
-            return CANCEL;
         }
     }
 
@@ -110,9 +89,7 @@ public final class RangedSelectionExportPayloads {
         FAILED
     }
 
-    public record Reply(UUID request, State state, int nextOffset, String name, String path, Component message)
-            implements
-            CustomPacketPayload {
+    public record Reply(UUID request, State state, int nextOffset, String name, String path, Component message) {
 
         public Reply {
             Objects.requireNonNull(request, "request");
@@ -127,64 +104,30 @@ public final class RangedSelectionExportPayloads {
                 throw new IllegalArgumentException("Invalid ranged selection export reply");
             }
         }
-
-        @Override
-        public Type<Reply> type() {
-            return REPLY;
-        }
     }
 
-    static final StreamCodec<RegistryFriendlyByteBuf, Begin> BEGIN_CODEC = StreamCodec
+    public static final StreamCodec<RegistryFriendlyByteBuf, Begin> BEGIN_CODEC = StreamCodec
             .of(RangedSelectionExportPayloads::writeBegin, RangedSelectionExportPayloads::readBegin);
-    static final StreamCodec<RegistryFriendlyByteBuf, Reply> REPLY_CODEC = StreamCodec
+    public static final StreamCodec<RegistryFriendlyByteBuf, Reply> REPLY_CODEC = StreamCodec
             .of(RangedSelectionExportPayloads::writeReply, RangedSelectionExportPayloads::readReply);
-
-    public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("2");
-        registrar.playToServer(BEGIN, BEGIN_CODEC, (payload, context) -> context.enqueueWork(() -> {
-            if (context.player() instanceof ServerPlayer player) {
-                RangedSelectionExportService.begin(player, payload);
-            }
-        }));
-        registrar.playToServer(
-                CHUNK,
-                StreamCodec.of(RangedSelectionExportPayloads::writeChunk, RangedSelectionExportPayloads::readChunk),
-                (payload, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayer player) {
-                        RangedSelectionExportService.chunk(player, payload);
-                    }
-                }));
-        registrar.playToServer(
-                CANCEL,
-                StreamCodec
-                        .of((buffer, payload) -> buffer.writeUUID(payload.request()), buffer -> new Cancel(buffer.readUUID())),
-                (payload, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayer player) {
-                        RangedSelectionExportService.cancel(player, payload.request());
-                    }
-                }));
-        registrar
-                .playToClient(REPLY, REPLY_CODEC, (payload, context) -> context.enqueueWork(() -> receiver.accept(payload)));
-    }
-
-    public static void setReceiver(Consumer<Reply> value) {
-        receiver = Objects.requireNonNull(value, "receiver");
-    }
+    public static final StreamCodec<RegistryFriendlyByteBuf, Chunk> CHUNK_CODEC = StreamCodec.of(RangedSelectionExportPayloads::writeChunk, RangedSelectionExportPayloads::readChunk);
+    public static final StreamCodec<RegistryFriendlyByteBuf, Cancel> CANCEL_CODEC = StreamCodec.of(
+            (buffer, payload) -> buffer.writeUUID(payload.request()), buffer -> new Cancel(buffer.readUUID()));
 
     public static void begin(Begin value) {
-        PacketDistributor.sendToServer(value);
+        MachineNetwork.sendToServer(BEGIN, value);
     }
 
     public static void chunk(Chunk value) {
-        PacketDistributor.sendToServer(value);
+        MachineNetwork.sendToServer(CHUNK, value);
     }
 
     public static void cancel(UUID request) {
-        PacketDistributor.sendToServer(new Cancel(request));
+        MachineNetwork.sendToServer(CANCEL, new Cancel(request));
     }
 
     public static void reply(ServerPlayer player, Reply value) {
-        PacketDistributor.sendToPlayer(player, value);
+        MachineNetwork.sendToPlayer(player, REPLY, value);
     }
 
     private static void writeBegin(RegistryFriendlyByteBuf buffer, Begin value) {

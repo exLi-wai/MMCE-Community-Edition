@@ -30,6 +30,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
@@ -116,7 +117,7 @@ public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipe
 
     private static void checkArguments(Object[] required) {
         for (Object value : required) {
-            if (value == null || value instanceof List<?> rows && rows.stream().anyMatch(java.util.Objects::isNull)) {
+            if (value == null || value instanceof List<?> rows && rows.stream().anyMatch(Objects::isNull)) {
                 throw new IllegalArgumentException("Missing recipe argument or list entry");
             }
         }

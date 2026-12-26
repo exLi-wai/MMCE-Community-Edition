@@ -6,16 +6,13 @@ import com.lw.modularmachine.network.assembly.ProjectionLengthPayloads;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.InteractionHand;
-import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.InputEvent;
 
 /**
  * Internal input for the held projector; length authority stays on the server.
  */
-@EventBusSubscriber(modid = "mmcece", value = Dist.CLIENT)
 public final class ProjectionToolInput {
 
     private ProjectionToolInput() {}

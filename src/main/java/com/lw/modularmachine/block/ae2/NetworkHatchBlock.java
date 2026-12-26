@@ -16,15 +16,14 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.BlockHitResult;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -45,14 +44,15 @@ public final class NetworkHatchBlock extends MMBaseBlock<NetworkHatchBlockEntity
         return definition;
     }
 
-    @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+    public List<Component> registrationTooltipLines(ItemStack stack) {
+        var tooltip = new ArrayList<Component>();
         tooltip.add(
                 Component.translatable("tooltip.mmcece.network_port", spec().rows(), spec().itemSlotLimit())
                         .withStyle(ChatFormatting.GRAY));
         if (kind().isInput()) {
             tooltip.add(Component.translatable("tooltip.mmcece.input_group").withStyle(ChatFormatting.GRAY));
         }
+        return List.copyOf(tooltip);
     }
 
     @Override

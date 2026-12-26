@@ -22,7 +22,6 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -46,7 +45,6 @@ import java.util.WeakHashMap;
 /**
  * Internal post-transaction dispatch, bounded claims and command source checks.
  */
-@EventBusSubscriber(modid = "mmcece")
 public final class RecipeCommandService {
 
     private static final ServerCallbackRegistry<Action> JAVA_ACTIONS = new ServerCallbackRegistry<>(() -> {});

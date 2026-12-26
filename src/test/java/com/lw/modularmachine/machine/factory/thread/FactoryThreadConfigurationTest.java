@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.factory.thread;
 
+import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration.Change;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration.ConfigurationResult;
@@ -443,7 +444,7 @@ class FactoryThreadConfigurationTest {
         @Override
         public FactoryThreadPreset.LockStatus recipeLockStatus(ResourceLocation machine, String threadId, ResourceLocation recipe) {
             return FactoryThreadPreset
-                    .lockStatus(machine, threadId, recipe, com.lw.modularmachine.api.recipe.RecipeExecutionOptions.NONE);
+                    .lockStatus(machine, threadId, recipe, RecipeExecutionOptions.NONE);
         }
 
         @Override

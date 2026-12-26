@@ -8,9 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 
@@ -25,7 +23,6 @@ import java.util.concurrent.CompletionException;
 /**
  * Client-thread upload ownership; only detached JSON encoding runs on a worker.
  */
-@EventBusSubscriber(modid = "mmcece", value = Dist.CLIENT)
 public final class RangedSelectionExportClient {
 
     private static final Gson JSON = new Gson();

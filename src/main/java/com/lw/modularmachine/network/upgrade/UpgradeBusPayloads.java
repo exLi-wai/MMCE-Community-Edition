@@ -6,21 +6,18 @@ import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import com.lw.modularmachine.api.upgrade.UpgradeRatio.Display;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.machine.upgrade.UpgradeDescriptionService;
+import com.lw.modularmachine.network.MachineNetwork;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.function.Consumer;
 
 /**
  * Server-authored descriptions. Owner rows are interpretations, never extra
@@ -28,7 +25,7 @@ import java.util.function.Consumer;
  */
 public final class UpgradeBusPayloads {
 
-    public static final CustomPacketPayload.Type<UpgradeBusPages.Page> TYPE = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<UpgradeBusPages.Page> TYPE = MachineNetwork.message(UpgradeBusPages.Page.class,
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "upgrade_bus_status"));
     /**
      * Complete snapshot codec. Only UpgradeBusPages.CODEC is registered on the
@@ -36,7 +33,6 @@ public final class UpgradeBusPayloads {
      */
     public static final StreamCodec<RegistryFriendlyByteBuf, Status> CODEC = StreamCodec
             .of(UpgradeBusPayloads::write, UpgradeBusPayloads::read);
-    private static volatile Consumer<UpgradeBusPages.Page> receiver = ignored -> {};
 
     private UpgradeBusPayloads() {}
 
@@ -140,19 +136,6 @@ public final class UpgradeBusPayloads {
         if (incompatible.stream().anyMatch(id -> id.toString().length() > 256) || conflicts.stream().anyMatch(id -> id.toString().length() > 256) || conflicts.stream().distinct().count() != conflicts.size()) {
             throw new IllegalArgumentException("Invalid upgrade description identifiers");
         }
-    }
-
-    public static void register(RegisterPayloadHandlersEvent event) {
-        // Opening data v1 shares this required handshake. Page layout is unchanged.
-        event.registrar("13").playToClient(
-                TYPE,
-                UpgradeBusPages.CODEC,
-                (payload, context) -> context.enqueueWork(() -> receiver.accept(payload)));
-        UpgradeDescriptionPayloads.register(event);
-    }
-
-    public static void setClientReceiver(Consumer<UpgradeBusPages.Page> clientReceiver) {
-        receiver = Objects.requireNonNull(clientReceiver, "clientReceiver");
     }
 
     public static Status capture(int containerId, UpgradeBusBlockEntity bus) {

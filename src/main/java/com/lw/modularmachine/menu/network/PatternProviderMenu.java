@@ -9,6 +9,7 @@ import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.menu.PlayerInventorySlots.Position;
 import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.menu.module.SlotSemantic;
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.hatch.PatternProviderPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 
@@ -20,11 +21,11 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -65,7 +66,11 @@ public final class PatternProviderMenu extends AbstractContainerMenu implements 
     }
 
     public PatternProviderMenu(int id, Inventory inventory, PatternProviderBlockEntity provider) {
-        super(MachineRegistries.PATTERN_PROVIDER_MENU.get(), id);
+        this(MachineRegistries.PATTERN_PROVIDER_MENU.get(), id, inventory, provider);
+    }
+
+    PatternProviderMenu(MenuType<PatternProviderMenu> menuType, int id, Inventory inventory, PatternProviderBlockEntity provider) {
+        super(menuType, id);
         this.provider = provider;
         templateId = BuiltInRegistries.BLOCK.getKey(provider.getBlockState().getBlock());
         viewer = inventory.player;
@@ -146,7 +151,8 @@ public final class PatternProviderMenu extends AbstractContainerMenu implements 
 
     public void request(PatternProviderPayloads.Operation operation, int slot, int row) {
         if (status != null && slot >= PatternProviderPayloads.ALL_SLOTS && slot < PatternProviderState.SLOT_COUNT && row >= 0 && (status.editable() || operation == PatternProviderPayloads.Operation.SELECT_SLOT || operation == PatternProviderPayloads.Operation.SCROLL)) {
-            PacketDistributor.sendToServer(
+            MachineNetwork.sendToServer(
+                    PatternProviderPayloads.ACTION,
                     new PatternProviderPayloads.Action(
                             containerId,
                             provider.getBlockPos(),
@@ -227,7 +233,7 @@ public final class PatternProviderMenu extends AbstractContainerMenu implements 
                         ++sequence,
                         editable,
                         snapshot);
-                PacketDistributor.sendToPlayer(player, lastSent);
+                MachineNetwork.sendToPlayer(player, PatternProviderPayloads.STATUS, lastSent);
             }
         }
     }

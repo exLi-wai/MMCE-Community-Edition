@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /** Bind physical segments in definition order before sorting the presentation. */
 public final class HatchUiAutoAssembler {
@@ -76,16 +77,22 @@ public final class HatchUiAutoAssembler {
 
     /** Only the last step may publish slot views. A rejected tree and all its callbacks stay local. */
     public Screen assemble(Host host, int width, int height, Consumer<Screen> mount) {
-        var base = overrides.getOrDefault(host.hatchId(), UiBlueprint.DEFAULT);
+        var templateId = host.definition().uiTemplate();
+        var base = templateId == null ? overrides.getOrDefault(host.hatchId(), UiBlueprint.DEFAULT) : overrides.getOrDefault(host.hatchId(), overrides.getOrDefault(templateId, UiBlueprint.DEFAULT));
         var controls = host.controls();
-        return loader.assemble(host.hatchId(), base, controls, host.actions().buttons(), blueprint -> {
+        Function<UiBlueprint, Screen> mountBlueprint = blueprint -> {
             if (!controls.containsAll(blueprint.rules().keySet())) {
                 throw new IllegalArgumentException("Unknown port control");
             }
             var screen = build(host, blueprint, width, height);
             mount.accept(screen);
             return screen;
-        });
+        };
+        if (templateId == null) {
+            return loader.assemble(host.hatchId(), base, controls, host.actions().buttons(), mountBlueprint);
+        }
+
+        return loader.assemble(loader.targets(host.hatchId(), templateId), base, controls, host.actions().buttons(), mountBlueprint);
     }
 
     private Screen build(Host host, UiBlueprint blueprint, int width, int height) {

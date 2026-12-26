@@ -2,13 +2,16 @@ package com.lw.modularmachine.block;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
@@ -39,6 +42,8 @@ public abstract class MMBaseBlock<T extends BlockEntity> extends BaseEntityBlock
                                                  @Nullable BlockEntityTicker<T> serverTicker) {}
 
     private @Nullable Binding<T> binding;
+    private List<Function<ItemStack, List<Component>>> registeredTooltips = List.of();
+    private boolean registeredTooltipsInstalled;
 
     // Keep the vanilla properties field. Only the registered instance is valid for
     // its entity type.
@@ -47,6 +52,20 @@ public abstract class MMBaseBlock<T extends BlockEntity> extends BaseEntityBlock
 
     protected MMBaseBlock(Properties properties) {
         super(properties);
+    }
+
+    /** Internal registration hook for tooltip lines declared in the content chain. */
+    public final void installRegisteredTooltips(List<Function<ItemStack, List<Component>>> tooltips) {
+        if (registeredTooltipsInstalled) {
+            throw new IllegalStateException("Registered tooltips were already installed for " + this);
+        }
+        registeredTooltipsInstalled = true;
+        registeredTooltips = List.copyOf(tooltips);
+    }
+
+    @Override
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+        registeredTooltips.forEach(registeredTooltip -> tooltip.addAll(registeredTooltip.apply(stack)));
     }
 
     @Override

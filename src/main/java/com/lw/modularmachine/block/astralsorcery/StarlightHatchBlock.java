@@ -11,9 +11,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -21,6 +19,7 @@ import net.minecraft.world.phys.BlockHitResult;
 
 import hellfirepvp.astralsorcery.common.lib.BlocksAS;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public final class StarlightHatchBlock<T extends BlockEntity> extends MMBaseBlock<T> implements ResourceSelectorBlock {
@@ -32,10 +31,10 @@ public final class StarlightHatchBlock<T extends BlockEntity> extends MMBaseBloc
         this.input = input;
     }
 
-    @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+    public List<Component> registrationTooltipLines(ItemStack stack) {
+        var tooltip = new ArrayList<Component>();
         if (!input) {
-            return;
+            return List.of();
         }
         var tier = StarlightComponent.inputTier(defaultBlockState());
         int capacity = MachineConfig.starlightInputCapacity(tier);
@@ -46,6 +45,7 @@ public final class StarlightHatchBlock<T extends BlockEntity> extends MMBaseBloc
             String comparison = tier == StarlightInputTier.BRILLIANT ? "tooltip.mmcece.starlight_input_hatch.four_times" : "tooltip.mmcece.starlight_input_hatch.same";
             tooltip.add(Component.translatable(comparison, altar.getName()).withStyle(ChatFormatting.GRAY));
         }
+        return List.copyOf(tooltip);
     }
 
     @Override

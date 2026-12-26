@@ -73,7 +73,10 @@ public final class ControllerGeoRenderer<T extends BlockEntity> implements Block
             VISUALS.clear();
             WARNED.clear();
         });
-        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post value) -> tick(value));
+    }
+
+    public static void registerTickListener() {
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> tick(event));
     }
 
     private static void tick(ClientTickEvent.Post event) {

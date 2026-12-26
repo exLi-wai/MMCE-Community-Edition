@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 
 /** Ordered item segments. Opening data carries counts, never client coordinates or item contents. */
 public record HatchItemSlots(Map<String, SlotPlan.Segment> channels, SlotPlan plan, int count) {
@@ -23,6 +24,14 @@ public record HatchItemSlots(Map<String, SlotPlan.Segment> channels, SlotPlan pl
             if (slots <= 0 || slots > MachineConfig.MAX_RETAINED_ITEM_BUS_SLOTS || writable < 0 || writable > MachineConfig.MAX_ITEM_BUS_SLOTS || writable > slots) {
                 throw new IllegalArgumentException("Invalid item segment");
             }
+        }
+    }
+
+    public static Optional<HatchItemSlots> tryCapture(MachineHatchBlockEntity hatch) {
+        try {
+            return Optional.of(capture(hatch));
+        } catch (IllegalArgumentException exception) {
+            return Optional.empty();
         }
     }
 

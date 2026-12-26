@@ -21,11 +21,11 @@ import com.lw.modularmachine.machine.component.HatchSpec;
 import com.lw.modularmachine.machine.network.NetworkHatchResource;
 import com.lw.modularmachine.machine.network.NetworkHatchSnapshot;
 import com.lw.modularmachine.menu.network.NetworkHatchMenu;
+import com.lw.modularmachine.menu.network.NetworkScreenMenuFactory;
 import com.lw.modularmachine.menu.network.PatternProviderMenu;
 import com.lw.modularmachine.network.hatch.NetworkHatchPayloads;
 import com.lw.modularmachine.network.hatch.NetworkHatchPayloads.Operation;
 import com.lw.modularmachine.network.hatch.PatternProviderPayloads;
-import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.storage.TransactionalItemStackHandler;
 
 import net.minecraft.SharedConstants;
@@ -41,7 +41,6 @@ import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
@@ -53,7 +52,6 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
@@ -63,7 +61,6 @@ import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
-import net.neoforged.neoforge.registries.DeferredHolder;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -94,7 +91,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -153,19 +149,6 @@ class NetworkScreenTest {
     @AfterEach
     void clear() {
         LOADER.reload(Map.of());
-    }
-
-    // Vanilla bootstrap has no mod registration event. Supply only the menu type during construction.
-    private static <T> T construct(DeferredHolder<?, ?> type, Supplier<T> factory) throws ReflectiveOperationException {
-        var holder = DeferredHolder.class.getDeclaredField("holder");
-        holder.setAccessible(true);
-        var previous = holder.get(type);
-        try {
-            holder.set(type, Holder.direct(MenuType.GENERIC_9x1));
-            return factory.get();
-        } finally {
-            holder.set(type, previous);
-        }
     }
 
     private void render(AuxiliaryScreen<?> screen, int x, int y) {
@@ -245,7 +228,7 @@ class NetworkScreenTest {
         when(block.getBlockState()).thenReturn(Blocks.STONE.defaultBlockState());
         when(block.getBlockPos()).thenReturn(BlockPos.ZERO);
         when(block.menuValid(minecraft.player)).thenReturn(true);
-        var menu = spy(construct(MachineRegistries.NETWORK_HATCH_MENU, () -> new NetworkHatchMenu(3, inventory, block)));
+        var menu = spy(NetworkScreenMenuFactory.hatch(3, inventory, block));
         doNothing().when(menu).request(any(), anyInt(), anyInt());
         doNothing().when(menu).requestGhost(anyInt(), any(), any(), anyLong());
         assertEquals(BLOCK, menu.templateId());
@@ -263,7 +246,7 @@ class NetworkScreenTest {
         when(block.canMutate()).thenReturn(true);
         when(minecraft.player.mayBuild()).thenReturn(true);
         when(minecraft.level.mayInteract(minecraft.player, BlockPos.ZERO)).thenReturn(true);
-        var menu = spy(construct(MachineRegistries.PATTERN_PROVIDER_MENU, () -> new PatternProviderMenu(3, inventory, block)));
+        var menu = spy(NetworkScreenMenuFactory.provider(3, inventory, block));
         doNothing().when(menu).request(any(), anyInt(), anyInt());
         assertEquals(BLOCK, menu.templateId());
         return open(new PatternProviderScreen(menu, inventory, Component.literal("Provider")));

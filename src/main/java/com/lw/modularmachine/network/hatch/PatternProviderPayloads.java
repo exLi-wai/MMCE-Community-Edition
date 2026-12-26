@@ -3,21 +3,18 @@ package com.lw.modularmachine.network.hatch;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.machine.network.NetworkHatchResource;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderState;
-import com.lw.modularmachine.menu.network.PatternProviderMenu;
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.MenuPayloads;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.Consumer;
 
 /**
  * Internal bounded provider view; clients never submit cache quantities or CPU
@@ -29,11 +26,10 @@ public final class PatternProviderPayloads {
     public static final int COLUMNS = 3;
     public static final int VISIBLE_ROWS = 7;
     public static final int PAGE_SIZE = COLUMNS * VISIBLE_ROWS;
-    private static final CustomPacketPayload.Type<Status> STATUS = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<Status> STATUS = MachineNetwork.message(Status.class,
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "pattern_provider_status"));
-    private static final CustomPacketPayload.Type<Action> ACTION = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<Action> ACTION = MachineNetwork.message(Action.class,
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "pattern_provider_action"));
-    private static Consumer<Status> receiver = ignored -> {};
 
     public enum Operation {
         SELECT_SLOT,
@@ -78,8 +74,7 @@ public final class PatternProviderPayloads {
                          UUID session,
                          long sequence,
                          boolean editable,
-                         Snapshot snapshot)
-            implements CustomPacketPayload {
+                         Snapshot snapshot) {
 
         public Status {
             position = position.immutable();
@@ -88,11 +83,6 @@ public final class PatternProviderPayloads {
             if (containerId < 0 || sequence < 0) {
                 throw new IllegalArgumentException("Invalid provider status");
             }
-        }
-
-        @Override
-        public Type<Status> type() {
-            return STATUS;
         }
     }
 
@@ -104,8 +94,7 @@ public final class PatternProviderPayloads {
                          int slot,
                          long generation,
                          Operation operation,
-                         int firstRow)
-            implements CustomPacketPayload {
+                         int firstRow) {
 
         public Action {
             position = position.immutable();
@@ -115,28 +104,6 @@ public final class PatternProviderPayloads {
                 throw new IllegalArgumentException("Invalid provider action");
             }
         }
-
-        @Override
-        public Type<Action> type() {
-            return ACTION;
-        }
-    }
-
-    public static void setClientReceiver(Consumer<Status> value) {
-        receiver = Objects.requireNonNull(value);
-    }
-
-    public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("2")
-                .playToClient(
-                        STATUS,
-                        StreamCodec.of(PatternProviderPayloads::writeStatus, PatternProviderPayloads::readStatus),
-                        (payload, context) -> context.enqueueWork(() -> receiver.accept(payload)))
-                .playToServer(
-                        ACTION,
-                        StreamCodec.of(PatternProviderPayloads::writeAction, PatternProviderPayloads::readAction),
-                        (payload, context) -> MenuPayloads
-                                .dispatch(context, PatternProviderMenu.class, (menu, player) -> menu.apply(player, payload)));
     }
 
     private static void writeStatus(RegistryFriendlyByteBuf buffer, Status value) {
@@ -230,6 +197,9 @@ public final class PatternProviderPayloads {
                 buffer.readEnum(Operation.class),
                 buffer.readVarInt());
     }
+
+    public static final StreamCodec<RegistryFriendlyByteBuf, Status> STATUS_CODEC = StreamCodec.of(PatternProviderPayloads::writeStatus, PatternProviderPayloads::readStatus);
+    public static final StreamCodec<RegistryFriendlyByteBuf, Action> ACTION_CODEC = StreamCodec.of(PatternProviderPayloads::writeAction, PatternProviderPayloads::readAction);
 
     private PatternProviderPayloads() {}
 }

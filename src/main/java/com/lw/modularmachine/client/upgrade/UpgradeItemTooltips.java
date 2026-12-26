@@ -1,17 +1,15 @@
 package com.lw.modularmachine.client.upgrade;
 
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.SnapshotPages;
 import com.lw.modularmachine.network.upgrade.UpgradeDescriptionPayloads;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.List;
 
@@ -19,7 +17,6 @@ import java.util.List;
  * One currently inspected item, refreshed at most once per second without
  * running server scripts on the client.
  */
-@EventBusSubscriber(modid = "mmcece", value = Dist.CLIENT)
 public final class UpgradeItemTooltips {
 
     private static final SnapshotPages.Receiver<List<String>> pages = new SnapshotPages.Receiver<>(
@@ -28,7 +25,7 @@ public final class UpgradeItemTooltips {
     private static List<String> lines = List.of();
     private static final TooltipRequest request = new TooltipRequest();
     static {
-        UpgradeDescriptionPayloads.setReceiver(UpgradeItemTooltips::accept);
+        MachineNetwork.bindClient(UpgradeDescriptionPayloads.RESPONSE, UpgradeItemTooltips::accept);
     }
 
     private UpgradeItemTooltips() {}
@@ -60,7 +57,9 @@ public final class UpgradeItemTooltips {
         long sequence = request.begin(now);
         if (sequence != 0) {
             pages.clear();
-            PacketDistributor.sendToServer(new UpgradeDescriptionPayloads.Request(sequence, inspected));
+            MachineNetwork.sendToServer(
+                    UpgradeDescriptionPayloads.REQUEST,
+                    new UpgradeDescriptionPayloads.Request(sequence, inspected));
         }
         for (var line : lines) {
             event.getToolTip().add(Component.translatable(line));

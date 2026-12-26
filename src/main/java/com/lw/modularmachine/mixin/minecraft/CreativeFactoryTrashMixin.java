@@ -1,5 +1,6 @@
 package com.lw.modularmachine.mixin.minecraft;
 
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.machine.CreativeFactoryDestroy;
 import com.lw.modularmachine.registry.MachineDataComponents;
 
@@ -8,7 +9,6 @@ import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -38,13 +38,13 @@ public abstract class CreativeFactoryTrashMixin {
         }
         if (slot == destroyItemSlot && type == ClickType.QUICK_MOVE && slot.mayPickup(player)) {
             // Must precede vanilla's empty slot writes.
-            PacketDistributor.sendToServer(new CreativeFactoryDestroy(Optional.empty()));
+            MachineNetwork.sendToServer(CreativeFactoryDestroy.TYPE, new CreativeFactoryDestroy(Optional.empty()));
         }
         var menu = player.inventoryMenu;
         var state = menu.getCarried().get(MachineDataComponents.FACTORY_DROP.get());
         click.call(slot, slotId, button, type);
         if (state != null && menu.getCarried().isEmpty()) {
-            PacketDistributor.sendToServer(new CreativeFactoryDestroy(Optional.of(state.id())));
+            MachineNetwork.sendToServer(CreativeFactoryDestroy.TYPE, new CreativeFactoryDestroy(Optional.of(state.id())));
         }
     }
 }

@@ -30,8 +30,10 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -209,7 +211,7 @@ class StorageRestoreTest {
     void failedPreparationDoesNotInstallOrPublishAndBlocksReentrantLoads() {
         var host = populated();
         var before = host.saveWithoutMetadata(registries);
-        var events = new java.util.ArrayList<String>();
+        var events = new ArrayList<String>();
         host.addProbe(new BlockEntityComponent.Staged() {
 
             @Override
@@ -242,7 +244,7 @@ class StorageRestoreTest {
     @Test
     void menuMovesNotifyOnceWhileOrdinaryReadsStayDetached() {
         var host = new Host();
-        var wakes = new java.util.concurrent.atomic.AtomicInteger();
+        var wakes = new AtomicInteger();
         var bus = new ItemStorageComponent(host, "menu", 1, 64, StorageAccess.INPUT, 0, wakes::incrementAndGet);
         host.addProbe(bus);
         var menu = bus.menuInventory();
@@ -267,7 +269,7 @@ class StorageRestoreTest {
         var items = new TransactionalItemStackHandler(1, noop, noop, noop);
         items.setStackInSlot(0, new ItemStack(Items.DIAMOND, 8));
         var tank = new TransactionalFluidTank(1000, noop, noop, noop, new FluidStack(Fluids.WATER, 100));
-        var events = new java.util.ArrayList<String>();
+        var events = new ArrayList<String>();
         var leases = new ResourceStartLeases(noop, () -> events.add("revision"), () -> {
             assertFalse(items.isInTransaction());
             assertFalse(tank.isInTransaction());

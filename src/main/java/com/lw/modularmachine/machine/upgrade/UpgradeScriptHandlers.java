@@ -19,6 +19,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -347,7 +348,7 @@ public final class UpgradeScriptHandlers {
             }
         }
 
-        var removed = java.util.Collections.newSetFromMap(new IdentityHashMap<Candidate, Boolean>());
+        var removed = Collections.newSetFromMap(new IdentityHashMap<Candidate, Boolean>());
         var pending = new ArrayDeque<>(candidates);
         while (!pending.isEmpty()) {
             var candidate = pending.removeFirst();

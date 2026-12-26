@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.lw.modularmachine.api.recipe.MachineRecipeDeclaration;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterCustomization.PreparationBinding;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterImport;
@@ -12,6 +13,7 @@ import com.lw.modularmachine.machine.recipe.execution.RecipeResourceRegressionGa
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParser;
 
+import net.minecraft.core.HolderLookup;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
@@ -233,7 +235,7 @@ public final class AdapterPreparationPublicationGameTests {
         }
     }
 
-    private static com.lw.modularmachine.api.recipe.MachineRecipeDeclaration sourceDeclaration(ResourceLocation machine, net.minecraft.core.HolderLookup.Provider registry) {
+    private static MachineRecipeDeclaration sourceDeclaration(ResourceLocation machine, HolderLookup.Provider registry) {
         return RecipeTestDefinitions.decode(JsonParser.parseString("""
                 {"machine":"%s","duration":20,
                  "inputs":[{"stack":{"id":"minecraft:dirt"},"amount":1}],

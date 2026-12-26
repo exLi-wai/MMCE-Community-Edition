@@ -3,12 +3,15 @@ package com.lw.modularmachine.integration.kubejs.machine;
 import com.lw.modularmachine.block.ColoredStatedMachineComponentBlock;
 import com.lw.modularmachine.block.StatedMachineComponentBlock;
 import com.lw.modularmachine.blockentity.StatedMachineComponentBlockEntity;
+import com.lw.modularmachine.registry.MachineBlockCatalog.BlockPresentation;
+import com.lw.modularmachine.registry.MachineRegistrar;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.phys.AABB;
 
 import dev.latvian.mods.kubejs.block.BlockBuilder;
@@ -23,8 +26,8 @@ import dev.latvian.mods.kubejs.script.ScriptType;
 import dev.latvian.mods.rhino.Context;
 
 /**
- * Startup-only declaration; its private KubeJS registry builder is frozen at
- * build.
+ * Startup-only declaration. The KubeJS adapter submits the block created by
+ * the shared registrar chain and generates its script-owned models.
  */
 public final class KubeJSStatedMachineComponentBuilder {
 
@@ -80,6 +83,7 @@ public final class KubeJSStatedMachineComponentBuilder {
     private static final class RegisteredBlock extends BlockBuilder {
 
         private final boolean coloured;
+        private final MachineRegistrar.BlockBuilder<StatedMachineComponentBlock> declaration;
         private BlockEntityType<?> entityType;
 
         RegisteredBlock(ResourceLocation id, boolean coloured, String texture) {
@@ -88,17 +92,20 @@ public final class KubeJSStatedMachineComponentBuilder {
             if (texture != null) {
                 baseTexture = texture;
             }
-            hardness(2);
-            resistance(10);
-            soundType(SoundType.METAL);
+            declaration = MachineRegistrar.REGISTRATE.block(id, this::createMachineBlock)
+                    .strength(2F, 10F)
+                    .properties(properties -> properties.sound(SoundType.METAL))
+                    .presentation(BlockPresentation.COMPONENT);
             defaultCutout();
         }
 
         @Override
         public Block createObject() {
-            return coloured ? new ColoredStatedMachineComponentBlock(
-                    createProperties(),
-                    () -> entityType) : new StatedMachineComponentBlock(createProperties());
+            return declaration.createForExternalRegistry(this::createProperties);
+        }
+
+        private StatedMachineComponentBlock createMachineBlock(BlockBehaviour.Properties properties) {
+            return coloured ? new ColoredStatedMachineComponentBlock(properties, () -> entityType) : new StatedMachineComponentBlock(properties);
         }
 
         @Override

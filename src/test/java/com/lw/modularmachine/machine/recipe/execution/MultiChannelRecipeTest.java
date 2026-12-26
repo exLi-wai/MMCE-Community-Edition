@@ -51,6 +51,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -335,7 +336,7 @@ class MultiChannelRecipeTest {
         var input = host.channels.get(1).resources();
         assertEquals(20, input.energy().receiveEnergy(20, false));
         var run = mock(FrozenRecipeRun.class, RETURNS_DEEP_STUBS);
-        when(run.runId()).thenReturn(java.util.UUID.randomUUID());
+        when(run.runId()).thenReturn(UUID.randomUUID());
         when(run.energyPerTick()).thenReturn(7L);
         when(run.nextEnergyOutput()).thenReturn(3L);
         when(run.selectors().energyInput()).thenReturn("");

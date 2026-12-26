@@ -3,6 +3,7 @@ package com.lw.modularmachine.client.ui;
 import com.lw.modularmachine.api.client.controller.ControllerUi;
 import com.lw.modularmachine.client.ui.template.UiControls.Action;
 import com.lw.modularmachine.client.ui.template.UiTemplateLoader;
+import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.menu.controller.ControllerMenu;
 import com.lw.modularmachine.menu.module.UiBindingSource;
 
@@ -40,8 +41,8 @@ class ControllerUiAssemblerTest {
         var screen = assemble(Map.of());
         assertEquals(new UiBounds(112, 43, 176, 213), screen.panel().bounds());
         assertEquals(37, screen.root().slotPositions().size());
-        assertEquals(new com.lw.modularmachine.menu.PlayerInventorySlots.Position(8, 131), screen.root().slotPositions().get(0));
-        assertEquals(new com.lw.modularmachine.menu.PlayerInventorySlots.Position(151, 8), screen.root().slotPositions().get(36));
+        assertEquals(new PlayerInventorySlots.Position(8, 131), screen.root().slotPositions().get(0));
+        assertEquals(new PlayerInventorySlots.Position(151, 8), screen.root().slotPositions().get(36));
     }
 
     @Test
@@ -55,8 +56,8 @@ class ControllerUiAssemblerTest {
                 """));
         var screen = assemble(Map.of());
         assertEquals(new UiBounds(90, 30, 220, 240), screen.panel().bounds());
-        assertEquals(new com.lw.modularmachine.menu.PlayerInventorySlots.Position(30, 143), screen.root().slotPositions().get(0));
-        assertEquals(new com.lw.modularmachine.menu.PlayerInventorySlots.Position(192, 10), screen.root().slotPositions().get(36));
+        assertEquals(new PlayerInventorySlots.Position(30, 143), screen.root().slotPositions().get(0));
+        assertEquals(new PlayerInventorySlots.Position(192, 10), screen.root().slotPositions().get(36));
         assertEquals(37, screen.root().slotPositions().size());
     }
 

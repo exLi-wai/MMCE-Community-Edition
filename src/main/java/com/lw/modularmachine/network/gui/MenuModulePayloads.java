@@ -1,15 +1,13 @@
 package com.lw.modularmachine.network.gui;
 
-import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.menu.module.ModuleDescriptor;
 import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.menu.module.SlotSemantic;
+import com.lw.modularmachine.network.MachineNetwork;
 
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -23,11 +21,11 @@ import static com.lw.modularmachine.menu.module.ModuleCodecRegistry.MAX_STATE_BY
 public final class MenuModulePayloads {
 
     public static final int VERSION = 1;
-    public static final CustomPacketPayload.Type<MenuOpenData> OPEN = type("menu_modules_open");
-    public static final CustomPacketPayload.Type<ModuleStateUpdate> STATE = type("menu_module_state");
-    public static final CustomPacketPayload.Type<ModuleActionRequest> ACTION = type("menu_module_action");
-    public static final CustomPacketPayload.Type<ModuleActionResult> RESULT = type("menu_module_result");
-    public static final CustomPacketPayload.Type<ModuleResyncRequest> RESYNC = type("menu_module_resync");
+    public static final MachineNetwork.Message<MenuOpenData> OPEN = message(MenuOpenData.class, "menu_modules_open");
+    public static final MachineNetwork.Message<ModuleStateUpdate> STATE = message(ModuleStateUpdate.class, "menu_module_state");
+    public static final MachineNetwork.Message<ModuleActionRequest> ACTION = message(ModuleActionRequest.class, "menu_module_action");
+    public static final MachineNetwork.Message<ModuleActionResult> RESULT = message(ModuleActionResult.class, "menu_module_result");
+    public static final MachineNetwork.Message<ModuleResyncRequest> RESYNC = message(ModuleResyncRequest.class, "menu_module_resync");
 
     public enum ResultCode {
         OK,
@@ -38,20 +36,11 @@ public final class MenuModulePayloads {
 
     private MenuModulePayloads() {}
 
-    private static <P extends CustomPacketPayload> CustomPacketPayload.Type<P> type(String path) {
-        return new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, path));
+    private static <P> MachineNetwork.Message<P> message(Class<P> payloadType, String path) {
+        return MachineNetwork.message(payloadType, ResourceLocation.fromNamespaceAndPath("mmcece", path));
     }
 
-    public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar(Integer.toString(VERSION)).optional()
-                .playToClient(OPEN, OPEN_CODEC, MenuModuleNetwork::receive)
-                .playToClient(STATE, STATE_CODEC, MenuModuleNetwork::receive)
-                .playToClient(RESULT, RESULT_CODEC, MenuModuleNetwork::receive)
-                .playToServer(ACTION, ACTION_CODEC, MenuModuleNetwork::handle)
-                .playToServer(RESYNC, RESYNC_CODEC, MenuModuleNetwork::handle);
-    }
-
-    public interface Message extends CustomPacketPayload {
+    public interface Message {
 
         int containerId();
 
@@ -73,11 +62,6 @@ public final class MenuModulePayloads {
             Objects.requireNonNull(slots);
         }
 
-        @Override
-        public Type<MenuOpenData> type() {
-            return OPEN;
-        }
-
         public boolean matches(Indexed message) {
             return containerId == message.containerId() && session.equals(message.session()) && generation == message.generation() && message.moduleIndex() >= 0 && message.moduleIndex() < modules.size();
         }
@@ -95,11 +79,6 @@ public final class MenuModulePayloads {
         @Override
         public byte[] payload() {
             return payload.clone();
-        }
-
-        @Override
-        public Type<ModuleStateUpdate> type() {
-            return STATE;
         }
     }
 
@@ -119,11 +98,6 @@ public final class MenuModulePayloads {
         public byte[] payload() {
             return payload.clone();
         }
-
-        @Override
-        public Type<ModuleActionRequest> type() {
-            return ACTION;
-        }
     }
 
     public record ModuleActionResult(int containerId, UUID session, long generation, int moduleIndex,
@@ -142,11 +116,6 @@ public final class MenuModulePayloads {
         public byte[] receipt() {
             return receipt.clone();
         }
-
-        @Override
-        public Type<ModuleActionResult> type() {
-            return RESULT;
-        }
     }
 
     public record ModuleResyncRequest(int containerId, UUID session, long generation, int moduleIndex,
@@ -155,11 +124,6 @@ public final class MenuModulePayloads {
 
         public ModuleResyncRequest {
             validate(containerId, session, generation, moduleIndex, lastKnownRevision);
-        }
-
-        @Override
-        public Type<ModuleResyncRequest> type() {
-            return RESYNC;
         }
     }
 

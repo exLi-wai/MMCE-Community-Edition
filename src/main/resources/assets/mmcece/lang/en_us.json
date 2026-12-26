@@ -749,6 +749,7 @@
   "message.mmcece.configuration_card.factory_too_large": "Factory settings exceed the server packet size limit. The card is unchanged.",
   "message.mmcece.configuration_card.unavailable": "Cannot copy or apply this configuration; check target state and permission",
   "message.mmcece.configuration_card.unsupported": "This block has no supported copyable configuration",
+  "message.mmcece.hatch.too_many_slots": "This combined hatch has too many slots to open its menu",
   "message.mmcece.controller_owner_break_denied": "You cannot break another player's controller.",
   "message.mmcece.controller_owner_placement_denied": "This controller belongs to another player.",
   "message.mmcece.controller_status": "%s | %s | %s %s | successful transfers: %s; binding rebuilds: %s",

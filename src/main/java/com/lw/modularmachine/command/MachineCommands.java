@@ -21,6 +21,8 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
 import com.mojang.brigadier.CommandDispatcher;
 
+import java.util.Objects;
+
 public final class MachineCommands {
 
     private MachineCommands() {}
@@ -177,7 +179,7 @@ public final class MachineCommands {
             source.sendFailure(
                     Component.translatable(
                             "commands.mmcece.reload.failed",
-                            java.util.Objects.toString(failure.getMessage(), failure.getClass().getSimpleName())));
+                            Objects.toString(failure.getMessage(), failure.getClass().getSimpleName())));
             return;
         }
         if (result.definitionRejection().isPresent()) {

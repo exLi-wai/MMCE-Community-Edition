@@ -1,22 +1,19 @@
 package com.lw.modularmachine.machine.recipe;
 
-import com.lw.modularmachine.ModularMachine;
+import com.lw.modularmachine.registry.MachineRegistrar;
 
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
-import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredHolder;
-import net.neoforged.neoforge.registries.DeferredRegister;
 
 public final class MachineRecipeRegistries {
 
-    private static final DeferredRegister<RecipeType<?>> TYPES = DeferredRegister
-            .create(Registries.RECIPE_TYPE, ModularMachine.MODID);
-    private static final DeferredRegister<RecipeSerializer<?>> SERIALIZERS = DeferredRegister
-            .create(Registries.RECIPE_SERIALIZER, ModularMachine.MODID);
+    private static final MachineRegistrar.RegistryBuilder<RecipeType<?>> TYPES = MachineRegistrar.REGISTRATE.registry(Registries.RECIPE_TYPE);
+    private static final MachineRegistrar.RegistryBuilder<RecipeSerializer<?>> SERIALIZERS = MachineRegistrar.REGISTRATE.registry(Registries.RECIPE_SERIALIZER);
     public static final DeferredHolder<RecipeType<?>, RecipeType<MachineRecipe>> ITEM_TYPE = TYPES
-            .register("machine", () -> new RecipeType<>() {
+            .entry("machine", () -> new RecipeType<>() {
 
                 @Override
                 public String toString() {
@@ -24,12 +21,15 @@ public final class MachineRecipeRegistries {
                 }
             });
     public static final DeferredHolder<RecipeSerializer<?>, MachineRecipe.Serializer> ITEM_SERIALIZER = SERIALIZERS
-            .register("machine", MachineRecipe.Serializer::new);
+            .entry("machine", MachineRecipe.Serializer::new);
 
     private MachineRecipeRegistries() {}
 
-    public static void register(IEventBus bus) {
-        TYPES.register(bus);
-        SERIALIZERS.register(bus);
+    /** Ensures the typed recipe declarations exist before the registrar attaches their registries. */
+    public static void prepareRegistration() {
+        ResourceLocation expected = ResourceLocation.parse(MachineRecipe.TYPE_ID);
+        if (!ITEM_TYPE.getId().equals(expected) || !ITEM_SERIALIZER.getId().equals(expected)) {
+            throw new IllegalStateException("Machine recipe type and serializer IDs must match " + MachineRecipe.TYPE_ID);
+        }
     }
 }

@@ -40,4 +40,11 @@ final class ClientIsolationTest {
                 .resideInAnyPackage("com.lw.modularmachine.integration.jei..", "com.lw.modularmachine.integration.emi..")
                 .allowEmptyShould(false).check(ArchitectureClasses.mainClasses());
     }
+
+    @Test
+    void networkMustNotDependOnClientPackages() {
+        noClasses().that().resideInAPackage("com.lw.modularmachine.network..").should().dependOnClassesThat()
+                .resideInAnyPackage("..client..", "..api.client..", "..util.client..")
+                .allowEmptyShould(false).check(ArchitectureClasses.mainClasses());
+    }
 }

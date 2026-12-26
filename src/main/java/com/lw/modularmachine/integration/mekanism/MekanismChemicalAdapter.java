@@ -2,6 +2,7 @@ package com.lw.modularmachine.integration.mekanism;
 
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
+import com.lw.modularmachine.machine.component.HatchAutoTransfer;
 import com.lw.modularmachine.machine.component.ResourceHatchComponent;
 
 import net.minecraft.core.BlockPos;
@@ -68,7 +69,7 @@ final class MekanismChemicalAdapter implements ChemicalPlatform.Adapter {
         var offered = input ? peer.getChemicalInTank(index).copy() : MekanismChemicalStacks.stack(tank.getStack());
         var data = MekanismChemicalStacks.data(offered);
         long maximum = Math.min(1000L, input ? tank.simulateFill(data) : data.amount());
-        if (maximum <= 0 || hatch.owner().isRemoved() || !com.lw.modularmachine.machine.component.HatchAutoTransfer.enabled(hatch, face)) {
+        if (maximum <= 0 || hatch.owner().isRemoved() || !HatchAutoTransfer.enabled(hatch, face)) {
             return next;
         }
         try (var lease = hatch.chemicals().acquire(hatch.resourceRevision(), 0)) {

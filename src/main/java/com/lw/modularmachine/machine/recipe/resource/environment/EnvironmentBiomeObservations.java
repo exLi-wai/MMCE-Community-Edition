@@ -4,7 +4,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 
 import java.util.Collections;
@@ -13,7 +12,6 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 /** Section-local biome replacement observations; callbacks never access a world. */
-@EventBusSubscriber(modid = "mmcece")
 public final class EnvironmentBiomeObservations implements AutoCloseable {
 
     private static final Object LOCK = new Object();

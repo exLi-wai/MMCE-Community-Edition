@@ -749,6 +749,7 @@
   "message.mmcece.configuration_card.factory_too_large": "工厂线程配置超出服务器单包大小限制，卡内原配置已保留",
   "message.mmcece.configuration_card.unavailable": "当前无法复制或应用此配置，请检查目标状态和权限",
   "message.mmcece.configuration_card.unsupported": "此方块没有支持复制的配置",
+  "message.mmcece.hatch.too_many_slots": "组合仓槽位总数过多，无法打开界面",
   "message.mmcece.controller_owner_break_denied": "无法破坏其他玩家的控制器。",
   "message.mmcece.controller_owner_placement_denied": "该控制器属于其他玩家，无法放置。",
   "message.mmcece.controller_status": "%s | %s | %s %s | 成功传输：%s；仓口绑定重建：%s",

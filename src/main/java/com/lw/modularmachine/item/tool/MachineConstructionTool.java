@@ -1,5 +1,6 @@
 package com.lw.modularmachine.item.tool;
 
+import com.lw.modularmachine.item.MachineTooltipItem;
 import com.lw.modularmachine.machine.assembly.AssemblyService;
 import com.lw.modularmachine.machine.assembly.ProjectionMessages;
 import com.lw.modularmachine.machine.structure.StructureService;
@@ -13,7 +14,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.UseOnContext;
@@ -26,7 +26,7 @@ import java.util.List;
  * Dedicated projector. Construction is handled by the configurable right-click
  * item.
  */
-public final class MachineConstructionTool extends Item {
+public final class MachineConstructionTool extends MachineTooltipItem {
 
     public MachineConstructionTool(Properties properties) {
         super(properties);
@@ -82,7 +82,7 @@ public final class MachineConstructionTool extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("tooltip.mmcece.machine_projector").withStyle(ChatFormatting.WHITE));
+        super.appendHoverText(stack, context, tooltip, flag);
         tooltip.add(ProjectionMessages.length(projectionLayers(stack)).withStyle(ChatFormatting.GRAY));
     }
 }

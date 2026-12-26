@@ -23,9 +23,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
-import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
@@ -47,7 +45,6 @@ import java.util.stream.Collectors;
 /**
  * Internal client design session. Drafts confer no server-side write authority.
  */
-@EventBusSubscriber(modid = "mmcece", value = Dist.CLIENT)
 public final class RangedSelectionClient {
 
     public enum Target {

@@ -13,6 +13,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -65,8 +67,8 @@ class UiTemplateLoaderTest {
         UiTemplateLoader.INSTANCE.reload(Map.of(ID, "{\"elements\":[{\"id\":\"a\",\"kind\":\"text\",\"x\":-5000,\"y\":0,\"width\":1,\"height\":1,\"layer\":\"FOREGROUND\",\"text\":\"x\"}]}"));
         assertEquals(UiBlueprint.DEFAULT, UiTemplateLoader.INSTANCE.assemble(ID, fallback, Set.of(), Map.of(), value -> value));
         String element = "{\"id\":\"a\",\"kind\":\"text\",\"x\":0,\"y\":0,\"width\":1,\"height\":1,\"layer\":\"FOREGROUND\",\"text\":\"x\"}";
-        var many = java.util.stream.IntStream.rangeClosed(0, UiTemplateLoader.MAX_ELEMENTS)
-                .mapToObj(i -> element.replace("\"a\"", "\"a" + i + "\"")).collect(java.util.stream.Collectors.joining(","));
+        var many = IntStream.rangeClosed(0, UiTemplateLoader.MAX_ELEMENTS)
+                .mapToObj(i -> element.replace("\"a\"", "\"a" + i + "\"")).collect(Collectors.joining(","));
         UiTemplateLoader.INSTANCE.reload(Map.of(ID, "{\"elements\":[" + many + "]}"));
         assertFalse(UiTemplateLoader.INSTANCE.contains(ID));
     }

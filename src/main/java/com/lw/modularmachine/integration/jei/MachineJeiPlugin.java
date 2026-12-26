@@ -19,6 +19,7 @@ import com.lw.modularmachine.integration.jei.transfer.NetworkHatchGhostIngredien
 import com.lw.modularmachine.integration.jei.transfer.NetworkHatchRecipeTransfer;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeRegistries;
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.hatch.NetworkHatchPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
@@ -170,13 +171,13 @@ public final class MachineJeiPlugin implements IModPlugin {
     @Override
     public void onRuntimeAvailable(IJeiRuntime value) {
         runtime = value;
-        NetworkHatchPayloads.setRecipeResultReceiver(pendingTransfers::receive);
+        MachineNetwork.bindClient(NetworkHatchPayloads.RECIPE_RESULT, pendingTransfers::receive);
     }
 
     @Override
     public void onRuntimeUnavailable() {
         runtime = null;
-        NetworkHatchPayloads.setRecipeResultReceiver(ignored -> {});
+        MachineNetwork.unbindClient(NetworkHatchPayloads.RECIPE_RESULT);
         pendingTransfers.rejectAll();
     }
 }

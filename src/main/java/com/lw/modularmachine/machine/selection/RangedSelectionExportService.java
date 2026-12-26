@@ -13,7 +13,6 @@ import net.minecraft.Util;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -33,7 +32,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * file snapshots and the cancellation flag; registry capture runs on the
  * server.
  */
-@EventBusSubscriber(modid = "mmcece")
 public final class RangedSelectionExportService {
 
     private static final int MAX_SESSIONS = 4;

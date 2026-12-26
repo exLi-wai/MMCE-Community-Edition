@@ -13,6 +13,7 @@ import com.lw.modularmachine.client.ui.template.UiControls.Action;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.menu.hatch.HatchMenuModules;
 import com.lw.modularmachine.menu.hatch.MachineResourceMenu;
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.machine.MachinePayloads;
 import com.lw.modularmachine.util.client.gui.GuiTextures;
 import com.lw.modularmachine.util.minecraft.energy.EnergyDisplay;
@@ -24,7 +25,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.List;
 import java.util.Map;
@@ -106,7 +106,8 @@ public final class MachineResourceScreen extends HatchAutoIoScreen<MachineResour
             InteractionHand hand = !player.getMainHandItem()
                     .isEmpty() ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
             if (!player.getItemInHand(hand).isEmpty()) {
-                PacketDistributor.sendToServer(
+                MachineNetwork.sendToServer(
+                        MachinePayloads.RESOURCE_ACTION_TYPE,
                         new MachinePayloads.ResourceHatchActionPayload(
                                 MachinePayloads.RESOURCE_PROTOCOL_VERSION,
                                 menu.hatch().getBlockPos(),

@@ -1,23 +1,20 @@
 package com.lw.modularmachine.network.appearance;
 
 import com.lw.modularmachine.ModularMachine;
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.util.minecraft.network.BlockPosCodecs;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
-import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.function.Consumer;
 
 /**
  * Internal display membership updates; never serializes component inventory or
@@ -26,11 +23,10 @@ import java.util.function.Consumer;
 public final class MachineVisibilityPayloads {
 
     public static final int MAX_POSITIONS = 256;
-    private static final CustomPacketPayload.Type<Update> TYPE = new CustomPacketPayload.Type<>(
+    public static final MachineNetwork.Message<Update> TYPE = MachineNetwork.message(Update.class,
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "machine_visibility"));
-    private static final StreamCodec<RegistryFriendlyByteBuf, Update> CODEC = StreamCodec
+    public static final StreamCodec<RegistryFriendlyByteBuf, Update> CODEC = StreamCodec
             .of(MachineVisibilityPayloads::write, MachineVisibilityPayloads::read);
-    private static Consumer<Update> receiver = ignored -> {};
 
     private MachineVisibilityPayloads() {}
 
@@ -43,8 +39,7 @@ public final class MachineVisibilityPayloads {
                          boolean removed,
                          boolean membership,
                          ChunkPos chunk,
-                         List<BlockPos> positions)
-            implements CustomPacketPayload {
+                         List<BlockPos> positions) {
 
         public Update {
             Objects.requireNonNull(dimension, "dimension");
@@ -60,21 +55,6 @@ public final class MachineVisibilityPayloads {
                 }
             }
         }
-
-        @Override
-        public Type<Update> type() {
-            return TYPE;
-        }
-    }
-
-    public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("1").playToClient(TYPE, CODEC, (payload, context) -> {
-            context.enqueueWork(() -> receiver.accept(payload));
-        });
-    }
-
-    public static void setClientReceiver(Consumer<Update> value) {
-        receiver = Objects.requireNonNull(value, "receiver");
     }
 
     public static void state(ServerLevel level, BlockPos owner, long generation, long revision, boolean active, boolean removed) {
@@ -88,7 +68,7 @@ public final class MachineVisibilityPayloads {
                 false,
                 new ChunkPos(owner),
                 List.of());
-        PacketDistributor.sendToPlayersInDimension(level, update);
+        MachineNetwork.sendToDimension(level, TYPE, update);
     }
 
     public static void members(ServerLevel level, ServerPlayer player, BlockPos owner, long generation, long revision, boolean active, ChunkPos chunk, List<BlockPos> positions) {
@@ -104,9 +84,9 @@ public final class MachineVisibilityPayloads {
                     chunk,
                     positions.subList(start, Math.min(positions.size(), start + MAX_POSITIONS)));
             if (player == null) {
-                PacketDistributor.sendToPlayersTrackingChunk(level, chunk, update);
+                MachineNetwork.sendToTrackingChunk(level, chunk, TYPE, update);
             } else {
-                PacketDistributor.sendToPlayer(player, update);
+                MachineNetwork.sendToPlayer(player, TYPE, update);
             }
         }
     }

@@ -24,35 +24,21 @@ public final class MachineIntegrations {
     private MachineIntegrations() {}
 
     public static void initialize(IEventBus modEventBus) {
-        if (Mods.GRAND_POWER.isLoaded()) {
-            modEventBus.addListener(GrandPowerEnergyIntegration::registerCapabilities);
-        }
-        if (Mods.FLUX_NETWORKS.isLoaded()) {
-            modEventBus.addListener(FluxNetworksEnergyIntegration::registerCapabilities);
-        }
-        if (Mods.ASTRAL_SORCERY.isLoaded()) {
-            AstralIntegration.initialize(modEventBus);
-        }
-        if (Mods.THAUMATURGE.isLoaded()) {
-            ThaumaturgeIntegration.initialize(modEventBus);
-        }
-        if (Mods.PNEUMATIC_CRAFT.isLoaded()) {
-            PneumaticCraftIntegration.initialize(modEventBus);
-        }
-        if (Mods.NEO_VITAE.isLoaded()) {
-            NeoForge.EVENT_BUS.addListener(MeteorLaunchQueue::tick);
-        }
-        if (Mods.BOTANIA.isLoaded()) {
-            BotaniaIntegration.initialize(modEventBus);
-        }
-        if (Mods.EMBERS.isLoaded()) {
-            EmbersIntegration.initialize(modEventBus);
-        }
-        if (Mods.MEKANISM.isLoaded()) {
-            MekanismIntegration.initialize(modEventBus);
-        }
-        if (Mods.AE2.isLoaded()) {
-            Ae2Integration.initialize(modEventBus);
+        install(Mods.GRAND_POWER, () -> modEventBus.addListener(GrandPowerEnergyIntegration::registerCapabilities));
+        install(Mods.FLUX_NETWORKS, () -> modEventBus.addListener(FluxNetworksEnergyIntegration::registerCapabilities));
+        install(Mods.ASTRAL_SORCERY, () -> AstralIntegration.initialize());
+        install(Mods.THAUMATURGE, () -> ThaumaturgeIntegration.initialize(modEventBus));
+        install(Mods.PNEUMATIC_CRAFT, () -> PneumaticCraftIntegration.initialize(modEventBus));
+        install(Mods.NEO_VITAE, () -> NeoForge.EVENT_BUS.addListener(MeteorLaunchQueue::tick));
+        install(Mods.BOTANIA, () -> BotaniaIntegration.initialize(modEventBus));
+        install(Mods.EMBERS, () -> EmbersIntegration.initialize(modEventBus));
+        install(Mods.MEKANISM, () -> MekanismIntegration.initialize(modEventBus));
+        install(Mods.AE2, () -> Ae2Integration.initialize(modEventBus));
+    }
+
+    private static void install(Mods mod, Runnable initializer) {
+        if (mod.isLoaded()) {
+            initializer.run();
         }
     }
 }

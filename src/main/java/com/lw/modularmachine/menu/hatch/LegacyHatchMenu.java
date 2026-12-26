@@ -71,8 +71,12 @@ public final class LegacyHatchMenu extends AbstractContainerMenu implements Auxi
         }
 
         public LegacyHatchMenu clientMenu(int id, Inventory inventory) {
+            return clientMenu(type(), id, inventory);
+        }
+
+        LegacyHatchMenu clientMenu(MenuType<LegacyHatchMenu> menuType, int id, Inventory inventory) {
             var slots = new SimpleContainer(machineSlots);
-            return new LegacyHatchMenu(id, inventory, this, null, index -> new Slot(slots, index, slotX(index), slotY()));
+            return new LegacyHatchMenu(menuType, id, inventory, this, null, index -> new Slot(slots, index, slotX(index), slotY()));
         }
 
         public int slotX(int index) {
@@ -90,7 +94,11 @@ public final class LegacyHatchMenu extends AbstractContainerMenu implements Auxi
     private final int[] values = new int[4];
 
     private LegacyHatchMenu(int id, Inventory inventory, Kind kind, BlockEntity hatch, IntFunction<Slot> slots, IntSupplier... data) {
-        super(kind.type(), id);
+        this(kind.type(), id, inventory, kind, hatch, slots, data);
+    }
+
+    LegacyHatchMenu(MenuType<LegacyHatchMenu> menuType, int id, Inventory inventory, Kind kind, BlockEntity hatch, IntFunction<Slot> slots, IntSupplier... data) {
+        super(menuType, id);
         this.kind = kind;
         this.hatch = hatch;
         for (int index = 0; index < kind.machineSlots; index++) {

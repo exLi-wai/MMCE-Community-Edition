@@ -12,6 +12,7 @@ import com.lw.modularmachine.api.client.gui.GuiTextureRegion;
 import com.lw.modularmachine.api.client.gui.MachineGuiBuilder;
 import com.lw.modularmachine.api.client.gui.MachineGuiExtensions;
 import com.lw.modularmachine.client.ui.template.UiControls.Action;
+import com.lw.modularmachine.client.ui.template.UiStyle;
 import com.lw.modularmachine.client.ui.template.UiTemplateLoader;
 import com.lw.modularmachine.machine.component.HatchBuilder;
 import com.lw.modularmachine.machine.component.HatchTier;
@@ -325,7 +326,7 @@ class ClientGuiExtensionApiTest {
     void tabsAndTheExistingHatchOverrideShareOnePhysicalPlan() {
         var mounted = new AtomicInteger();
         assembler.register(MIXED, new UiBlueprint(Map.of(), null, panel -> mounted.incrementAndGet(),
-                new UiBounds(0, 0, 220, 210), com.lw.modularmachine.client.ui.template.UiStyle.DEFAULT));
+                new UiBounds(0, 0, 220, 210), UiStyle.DEFAULT));
         var registration = register(MIXED, gui -> gui.layout(GuiLayoutMode.TABS));
         var screen = open();
         assertEquals(220, screen.panel().bounds().width());

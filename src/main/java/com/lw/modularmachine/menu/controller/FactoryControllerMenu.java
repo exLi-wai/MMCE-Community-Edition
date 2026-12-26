@@ -6,7 +6,9 @@ import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.menu.module.MenuModuleSession;
 import com.lw.modularmachine.menu.module.MenuModuleView;
 import com.lw.modularmachine.menu.module.UiBindingPredicate;
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.gui.MenuModuleNetwork;
+import com.lw.modularmachine.network.gui.MenuModulePayloads;
 import com.lw.modularmachine.network.machine.ControllerGuiDataPayloads;
 import com.lw.modularmachine.network.machine.FactoryStatusSync;
 import com.lw.modularmachine.network.machine.MachinePayloads;
@@ -21,7 +23,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.List;
 import java.util.UUID;
@@ -155,7 +156,7 @@ public final class FactoryControllerMenu extends ControllerBlueprintMenu impleme
                     action == FactoryAction.SET_PARALLEL_LIMIT ? parallelLimit : row.parallelIntent(),
                     row.upgradeRevision());
             if (module < 0) {
-                PacketDistributor.sendToServer(payload);
+                MachineNetwork.sendToServer(MachinePayloads.FACTORY_ACTION_TYPE, payload);
             } else {
                 MenuModuleNetwork.send(moduleView, module, FactoryMenuModules.TOGGLE,
                         FactoryMenuModules.THREADS.encodeAction(FactoryMenuModules.TOGGLE, payload));
@@ -195,25 +196,27 @@ public final class FactoryControllerMenu extends ControllerBlueprintMenu impleme
         }
         var page = sender.poll(factory, serverPlayer.serverLevel().getGameTime(), serverPlayer.registryAccess());
         if (page != null) {
-            PacketDistributor.sendToPlayer(
+            MachineNetwork.sendToPlayer(
                     serverPlayer,
+                    MachinePayloads.FACTORY_STATUS_TYPE,
                     new MachinePayloads.FactoryStatusPage(containerId, session, factory.getBlockPos(), page));
         }
         if (!checkedChannel) {
             checkedChannel = true;
             if (MenuModuleNetwork.supported(serverPlayer)) {
                 modules = FactoryMenuModules.server(this, serverPlayer);
-                PacketDistributor.sendToPlayer(serverPlayer, modules.open());
+                MachineNetwork.sendToPlayer(serverPlayer, MenuModulePayloads.OPEN, modules.open());
             }
         }
         if (modules != null) {
-            modules.broadcast(serverPlayer.serverLevel().getGameTime(), update -> PacketDistributor.sendToPlayer(serverPlayer, update));
+            modules.broadcast(serverPlayer.serverLevel().getGameTime(), update -> MachineNetwork.sendToPlayer(serverPlayer, MenuModulePayloads.STATE, update));
         }
         String data = factory.scriptStateAvailable() ? factory.scriptState().snapshot().customData() : "{}";
         if (!data.equals(lastSentGuiData)) {
             lastSentGuiData = data;
-            PacketDistributor.sendToPlayer(
+            MachineNetwork.sendToPlayer(
                     serverPlayer,
+                    ControllerGuiDataPayloads.TYPE,
                     new ControllerGuiDataPayloads.Update(
                             containerId,
                             factory.getLevel().dimension().location(),

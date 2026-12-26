@@ -5,7 +5,6 @@ import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
@@ -18,7 +17,6 @@ import java.util.Set;
 /**
  * Coalesced main-thread presentation sends after transactions and callbacks.
  */
-@EventBusSubscriber(modid = "mmcece")
 public final class ControllerVisualDataSync {
 
     private static final ArrayDeque<ControllerScriptStateOwner> QUEUE = new ArrayDeque<>();

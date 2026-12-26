@@ -7,6 +7,7 @@ import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.menu.PlayerInventorySlots.Position;
 import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.menu.module.SlotSemantic;
+import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.upgrade.UpgradeBusPages;
 import com.lw.modularmachine.network.upgrade.UpgradeBusPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -25,7 +26,6 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.Map;
 
@@ -212,7 +212,7 @@ public final class UpgradeBusMenu extends AbstractContainerMenu implements Auxil
                     current,
                     ++sequence,
                     serverPlayer.registryAccess(),
-                    page -> PacketDistributor.sendToPlayer(serverPlayer, page));
+                    page -> MachineNetwork.sendToPlayer(serverPlayer, UpgradeBusPayloads.TYPE, page));
             lastSentStatus = current;
         }
     }

@@ -1,5 +1,7 @@
 package com.lw.modularmachine.machine.component;
 
+import net.minecraft.resources.ResourceLocation;
+
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -26,16 +28,18 @@ public final class HatchBuilder {
 
     private final String id;
     private final List<ChannelRequest> channels;
+    private final @Nullable ResourceLocation uiTemplate;
 
-    private HatchBuilder(String id, List<ChannelRequest> channels) {
+    private HatchBuilder(String id, List<ChannelRequest> channels, @Nullable ResourceLocation uiTemplate) {
         this.id = id;
         this.channels = List.copyOf(channels);
+        this.uiTemplate = uiTemplate;
     }
 
     public static HatchBuilder create(String id) {
         HatchChannelSpec.requireIdentifier(id, "port id");
 
-        return new HatchBuilder(id, List.of());
+        return new HatchBuilder(id, List.of(), null);
     }
 
     public HatchBuilder itemInput(String id, HatchTier tier) {
@@ -90,16 +94,20 @@ public final class HatchBuilder {
         return channel(channel.id(), channel.spec(), channel.storageKey());
     }
 
+    public HatchBuilder uiTemplate(@Nullable ResourceLocation uiTemplate) {
+        return new HatchBuilder(id, channels, uiTemplate);
+    }
+
     private HatchBuilder append(ChannelRequest channel) {
         var next = new ArrayList<>(channels);
         next.add(channel);
 
-        return new HatchBuilder(id, next);
+        return new HatchBuilder(id, next, uiTemplate);
     }
 
     public HatchDefinition build() {
         boolean single = channels.size() == 1;
 
-        return new HatchDefinition(id, channels.stream().map(channel -> channel.resolve(single)).toList());
+        return new HatchDefinition(id, channels.stream().map(channel -> channel.resolve(single)).toList(), uiTemplate);
     }
 }
