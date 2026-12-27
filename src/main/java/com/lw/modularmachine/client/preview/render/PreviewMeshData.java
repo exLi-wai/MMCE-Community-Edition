@@ -3,7 +3,6 @@ package com.lw.modularmachine.client.preview.render;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
@@ -90,17 +89,32 @@ final class PreviewMeshData {
     }
 
     static List<Page> pack(List<Quad> quads) {
+        if (quads.isEmpty()) {
+            return List.of();
+        }
+        int translucent = 0;
+        for (var quad : quads) {
+            if (quad.translucent()) {
+                translucent++;
+            }
+        }
         var pages = new ArrayList<Page>();
-        for (boolean transparent : new boolean[] { false, true }) {
-            int[] data = new int[QUADS_PER_PAGE * 4 * 6];
+        for (int pass = 0; pass < 2; pass++) {
+            boolean transparent = pass == 1;
+            int remaining = transparent ? translucent : quads.size() - translucent;
+            if (remaining == 0) {
+                continue;
+            }
+            int[] data = null;
             int cursor = 0;
             for (var quad : quads) {
                 if (quad.translucent() != transparent) {
                     continue;
                 }
-                if (cursor == data.length) {
-                    pages.add(new Page(data, transparent));
-                    data = new int[data.length];
+                if (data == null) {
+                    int count = Math.min(remaining, QUADS_PER_PAGE);
+                    remaining -= count;
+                    data = new int[count * 4 * 6];
                     cursor = 0;
                 }
                 int stride = quad.vertices().length / 4;
@@ -113,9 +127,10 @@ final class PreviewMeshData {
                     data[cursor++] = quad.vertices()[index + 5];
                     data[cursor++] = quad.alpha() << 24 | channel(quad.red()) << 16 | channel(quad.green()) << 8 | channel(quad.blue());
                 }
-            }
-            if (cursor > 0) {
-                pages.add(new Page(Arrays.copyOf(data, cursor), transparent));
+                if (cursor == data.length) {
+                    pages.add(new Page(data, transparent));
+                    data = null;
+                }
             }
         }
         return List.copyOf(pages);

@@ -45,6 +45,10 @@ final class PreviewModelCapture {
             return;
         }
         var model = mc.getBlockRenderer().getBlockModel(state);
+        int faces = view.visibleFaces(entry, state, model);
+        if (faces == 0) {
+            return;
+        }
         var seedData = view.modelData(entry.position(), state);
         var modelData = model.getModelData(view, entry.position(), state, seedData);
         job.modelSensitive |= state.hasBlockEntity() || !modelData.getProperties().isEmpty();
@@ -54,11 +58,15 @@ final class PreviewModelCapture {
         var types = model.getRenderTypes(state, random, modelData);
         for (var type : types) {
             boolean translucent = !preview || type == RenderType.translucent();
-            for (int side = -1; side < 6; side++) {
+            for (int side = faces == PreviewModelFaces.ORIGINAL ? -1 : 0; side < 6; side++) {
                 var face = side < 0 ? null : FACES[side];
                 // Ghost interiors remain visible; opaque blueprint neighbors use the
                 // same face-occlusion rules as vanilla, including layer cut surfaces.
-                if (preview && face != null && !Block.shouldRenderFace(state, view, entry.position(), face, entry.position().relative(face))) {
+                if (faces != PreviewModelFaces.ORIGINAL) {
+                    if ((faces & (1 << side)) == 0) {
+                        continue;
+                    }
+                } else if (preview && face != null && !Block.shouldRenderFace(state, view, entry.position(), face, entry.position().relative(face))) {
                     continue;
                 }
                 random.setSeed(seed);

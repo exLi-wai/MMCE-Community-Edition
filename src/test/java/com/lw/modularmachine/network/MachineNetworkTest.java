@@ -17,16 +17,25 @@ import com.lw.modularmachine.network.selection.RangedSelectionExportPayloads;
 import com.lw.modularmachine.network.upgrade.UpgradeBusPayloads;
 import com.lw.modularmachine.network.upgrade.UpgradeDescriptionPayloads;
 
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
+import io.netty.buffer.Unpooled;
+import io.netty.handler.codec.DecoderException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -118,6 +127,41 @@ final class MachineNetworkTest {
     void clientBindingRejectsNull() {
         assertThrows(NullPointerException.class, () -> MachineNetwork.bindClient(MESSAGE, null));
         assertThrows(NullPointerException.class, () -> MachineNetwork.bindClient(null, ignored -> {}));
+    }
+
+    @Test
+    void incompatibleOptionalEndpointSkipsRequiredPeerMessage() throws ReflectiveOperationException {
+        var message = MachineNetwork.message(Probe.class,
+                ResourceLocation.fromNamespaceAndPath("mmcece", "machine_network_optional_version_test"));
+        StreamCodec<RegistryFriendlyByteBuf, Probe> codec = StreamCodec.of(
+                (buffer, payload) -> {},
+                buffer -> {
+                    throw new DecoderException("Incompatible message body must be skipped");
+                });
+        new MachineNetwork.Registrar(null).add(MachineNetwork.endpoint(
+                2, MachineNetwork.Direction.CLIENTBOUND, true, message, codec, (payload, context) -> {}));
+
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+        try {
+            buffer.writeResourceLocation(message.id());
+            buffer.writeUtf("1", 32);
+            buffer.writeBoolean(false);
+            buffer.writeInt(1);
+            buffer.writeByte(7);
+
+            var codecField = MachineNetwork.class.getDeclaredField("ENVELOPE_CODEC");
+            codecField.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            StreamCodec<RegistryFriendlyByteBuf, CustomPacketPayload> envelopeCodec = (StreamCodec<RegistryFriendlyByteBuf, CustomPacketPayload>) codecField.get(null);
+            var envelope = envelopeCodec.decode(buffer);
+
+            Method dispatch = MachineNetwork.class.getDeclaredMethod(
+                    "dispatch", envelope.getClass(), MachineNetwork.Direction.class, IPayloadContext.class);
+            dispatch.setAccessible(true);
+            assertDoesNotThrow(() -> dispatch.invoke(null, envelope, MachineNetwork.Direction.CLIENTBOUND, null));
+        } finally {
+            buffer.release();
+        }
     }
 
     private static void assertEntry(List<MachineNetwork.Entry> entries, String path,

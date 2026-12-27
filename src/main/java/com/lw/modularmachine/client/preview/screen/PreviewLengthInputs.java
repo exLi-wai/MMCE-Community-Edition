@@ -96,6 +96,9 @@ final class PreviewLengthInputs {
             try {
                 int requested = Integer.parseInt(value);
                 valid = target.setLength(index, requested);
+                if (valid) {
+                    preview.lengthAccepted();
+                }
                 if (valid && input.accepted != requested) {
                     input.accepted = requested;
                     changed.accept(key, requested);

@@ -110,6 +110,10 @@ public abstract class StructurePreviewScreen extends Screen {
         return preview.completedLengths(expected);
     }
 
+    protected final void receiveCatalogScene() {
+        preview.receiveCatalogScene();
+    }
+
     protected final void setPreview(MachinePreviewDefinition next, int nextColor) {
         preview.set(next, nextColor);
     }
@@ -126,7 +130,7 @@ public abstract class StructurePreviewScreen extends Screen {
         showingModel = false;
         modelCamera.reset();
         model = new ViewerModelPreview(machine);
-        setPreview(machine.preview(), machine.color());
+        preview.setMachine(machine);
     }
 
     private boolean hasModel() {
@@ -298,8 +302,12 @@ public abstract class StructurePreviewScreen extends Screen {
                 ButtonPresets.NEXT,
                 () -> adjacentLayer(true) != null,
                 () -> moveLayer(true));
-        rebuildFields();
         preview.lastCycle = Util.getMillis();
+        var previous = preview.selection;
+        preview.receiveCatalogScene();
+        if (previous == preview.selection) {
+            rebuildFields();
+        }
     }
 
     private void rebuildFields() {
@@ -345,7 +353,7 @@ public abstract class StructurePreviewScreen extends Screen {
         }
         long deadline = System.nanoTime() + 2_000_000L;
         int budget = Math.clamp(preparePreview(2048, deadline), 0, 2048);
-        preview.advance(budget, deadline);
+        preview.tick(budget, deadline);
     }
 
     @Override
@@ -401,7 +409,7 @@ public abstract class StructurePreviewScreen extends Screen {
         if (previewFailed()) {
             return tr("dynamic_invalid");
         }
-        if (preparingPreview() || preview.statistics == null || !preview.statistics.ready()) {
+        if (preparingPreview() || preview.statistics == null) {
             return tr("details.statistics_pending");
         }
         if (showingModel || preview.shownY == null) {
@@ -410,15 +418,15 @@ public abstract class StructurePreviewScreen extends Screen {
                     preview.statistics.width(),
                     preview.statistics.height(),
                     preview.statistics.depth(),
-                    preview.statistics.blocks);
+                    preview.statistics.blocks());
         }
         return tr(
                 "details.dimensions_layer",
                 preview.statistics.width(),
                 preview.statistics.height(),
                 preview.statistics.depth(),
-                preview.statistics.blocks,
-                preview.statistics.layers.getOrDefault(preview.shownY, 0));
+                preview.statistics.blocks(),
+                preview.statistics.layers().getOrDefault(preview.shownY, 0));
     }
 
     private void drawStatistics(GuiGraphics graphics, int left, int top, int panelWidth) {
@@ -457,14 +465,15 @@ public abstract class StructurePreviewScreen extends Screen {
     }
 
     private Integer adjacentLayer(boolean next) {
-        if (preview.statistics == null || !preview.statistics.ready() || preview.statistics.layers.isEmpty()) {
+        if (preview.statistics == null || preview.statistics.layers().isEmpty()) {
             return null;
         }
         if (preview.shownY == null) {
-            return next ? preview.statistics.layers.firstKey() : preview.statistics.layers.lastKey();
+            return next ? preview.statistics.layers().firstKey() : preview.statistics.layers().lastKey();
         }
-        return next ? preview.statistics.layers.higherKey(preview.shownY) : preview.statistics.layers
-                .lowerKey(preview.shownY);
+        var levels = preview.statistics.layers();
+
+        return next ? levels.higherKey(preview.shownY) : levels.lowerKey(preview.shownY);
     }
 
     private void showLayer(Integer layer) {
@@ -809,7 +818,7 @@ public abstract class StructurePreviewScreen extends Screen {
             showingModel = false;
         }
         float available = Math.min(area.width(), area.height());
-        float baseScale = Math.max(.01F, Math.min(24F, available * .55F / preview.selection.extent()));
+        float baseScale = Math.max(.01F, Math.min(24F, available * .55F / preview.statistics.extent()));
 
         preview.renderer.render(
                 graphics,
@@ -1039,7 +1048,7 @@ public abstract class StructurePreviewScreen extends Screen {
         if (model != null) {
             model.close();
         }
-        preview.renderer.close();
+        preview.release();
         super.removed();
     }
 }

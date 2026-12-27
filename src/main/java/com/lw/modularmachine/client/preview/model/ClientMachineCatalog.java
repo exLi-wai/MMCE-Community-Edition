@@ -1,5 +1,6 @@
 package com.lw.modularmachine.client.preview.model;
 
+import com.lw.modularmachine.client.preview.render.PreviewSceneCache;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.network.catalog.MachineJeiPayloads;
 
@@ -68,6 +69,7 @@ public final class ClientMachineCatalog {
     private static final Map<ResourceLocation, Pending> pending = new LinkedHashMap<>();
     private static boolean receiving, published;
     private static long epoch = -1;
+    private static long generation;
     private static int expected;
     private static long positions;
 
@@ -85,6 +87,16 @@ public final class ClientMachineCatalog {
     /** An empty, completely received generation is still a published catalog. */
     public static boolean hasPublishedGeneration() {
         return published;
+    }
+
+    /** Local publication identity. A partial stream never advances it, even on a server epoch change. */
+    public static long generation() {
+        return generation;
+    }
+
+    private static void generationChanged() {
+        generation++;
+        PreviewSceneCache.catalogChanged();
     }
 
     public static void receive(MachineJeiPayloads.Snapshot packet) {
@@ -119,6 +131,7 @@ public final class ClientMachineCatalog {
             published = true;
             receiving = false;
             pending.clear();
+            generationChanged();
             return;
         }
         if (packet.parts().isEmpty()) {
@@ -147,5 +160,6 @@ public final class ClientMachineCatalog {
         receiving = false;
         published = false;
         epoch = -1;
+        generationChanged();
     }
 }

@@ -2,10 +2,10 @@ package com.lw.modularmachine.client.preview.render;
 
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.client.preview.PreviewSceneData;
+import com.lw.modularmachine.client.preview.model.PreviewState;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.block.state.BlockState;
@@ -41,15 +41,17 @@ public final class SectionMeshCache implements AutoCloseable {
 
     private static final long GPU_BYTES = 96L << 20;
     private static final long UPDATE_NANOS = 2_000_000L;
+    private static final long CATALOG_UPDATE_NANOS = 3_000_000L;
     private static final int UPLOAD_BYTES = 2 << 20;
     private static final int IN_FLIGHT_BUILDS = 4;
     private final TransparentSectionBatch transparency = new TransparentSectionBatch();
     private final PreviewReplacementOutlines outlines = new PreviewReplacementOutlines();
-    private final LinkedHashMap<Long, Mesh> meshes = new LinkedHashMap<>(16, .75F, true);
+    private LinkedHashMap<Long, Mesh> meshes = new LinkedHashMap<>(16, .75F, true);
     private final Map<Long, Long> revisions = new HashMap<>();
     private final Map<Long, Long> failed = new HashMap<>();
     private final Map<Long, List<BlockState>> observed = new HashMap<>();
     private final BitSet dirty = new BitSet();
+    private final BitSet changed = new BitSet();
     private final Set<Long> worldChecks = new HashSet<>();
     private final Set<Long> modelSensitive = new HashSet<>();
     private final Set<Long> modelChanges = new HashSet<>();
@@ -60,13 +62,15 @@ public final class SectionMeshCache implements AutoCloseable {
     private int visibleMeshCount;
     private PreviewRenderScene scene;
     private PreviewBlockView blockView;
+    private PreparedPreview prepared;
     private PreviewBlockEntityRenderer blockEntities;
+    private PreviewTransitions transitions = PreviewTransitions.DIRECT;
     private boolean preview;
     private int previewLayer = Integer.MIN_VALUE, previewStep, inspect, buildCursor;
     private long usedBytes;
     private final Map<Long, SectionMeshBuild> builds = new LinkedHashMap<>();
 
-    private record Mesh(List<SectionMeshPage> pages, Vec3 origin, int bytes) implements AutoCloseable {
+    record Mesh(List<SectionMeshPage> pages, Vec3 origin, int bytes) implements AutoCloseable {
 
         @Override
         public void close() {
@@ -77,14 +81,49 @@ public final class SectionMeshCache implements AutoCloseable {
     void setScene(PreviewRenderScene value) {
         close();
         scene = value;
-        blockView = new PreviewBlockView(scene, Integer.MIN_VALUE, 0, true);
-        blockEntities = new PreviewBlockEntityRenderer(scene);
+        blockView = new PreviewBlockView(scene, Integer.MIN_VALUE, 0, PreviewBlockView.Source.WORLD);
+        blockEntities = new PreviewBlockEntityRenderer(PreviewBlockEntityRenderer.candidates(scene, PreviewState::entityCandidate, () -> {}));
     }
 
-    public void setPreviewScene(PreviewRenderScene value) {
-        setScene(value);
+    void setPreviewScene(PreviewRenderScene value, int layer, int step) {
+        close();
+        var candidates = PreviewBlockEntityRenderer.candidates(value, PreviewState::entityCandidate, () -> {});
+        prepared = null;
+        initializePreview(value, PreviewBlockView.Source.GUI, layer, step, new PreviewBlockEntityRenderer(candidates));
+    }
+
+    void setPreviewScene(PreparedPreview value, PreviewBlockView.Source source, int layer, int step) {
+        close();
+        initializePreview(value.scene(), source, layer, step, new PreviewBlockEntityRenderer(value.entityCandidates()));
+        transitions = value.transitions();
+        prepared = value;
+        var retained = PreviewMeshRetention.take(value, source, layer, transitions.phase(step), System.nanoTime());
+        if (retained != null) {
+            meshes = new LinkedHashMap<>(16, .75F, true);
+            meshes.putAll(retained.meshes());
+            usedBytes = retained.gpuBytes();
+            visibleMeshCount = -1;
+            for (var mesh : meshes.values()) {
+                for (var page : mesh.pages()) {
+                    if (page.translucent && page.sorting != null) {
+                        page.sortedEye = new Vec3(Double.MAX_VALUE, 0, 0);
+                    }
+                }
+            }
+        }
+    }
+
+    private void initializePreview(PreviewRenderScene value, PreviewBlockView.Source source, int layer, int step, PreviewBlockEntityRenderer entities) {
+        scene = value;
         preview = true;
-        blockView = new PreviewBlockView(scene, Integer.MIN_VALUE, 0);
+        previewLayer = layer;
+        previewStep = step;
+        blockView = new PreviewBlockView(scene, layer, step, source);
+        blockEntities = entities;
+    }
+
+    long revision(long key) {
+        return revisions.getOrDefault(key, 0L);
     }
 
     private void invalidate(PreviewRenderScene.Section section) {
@@ -124,44 +163,23 @@ public final class SectionMeshCache implements AutoCloseable {
         previewLayer = layer;
         previewStep = step;
         blockView.setState(layer, step);
+        changed.clear();
         if (layer != previousLayer) {
             outlines.close();
             buildCursor = 0;
             for (var section : scene.sections()) {
                 if (intersects(section, layer) || intersects(section, previousLayer)) {
-                    invalidate(section);
+                    changed.set(Math.toIntExact(section.key()));
                 }
             }
         }
         if (step != previousStep) {
-            // Connected faces also depend on the diagonal neighbor across a section edge.
-            for (var entry : scene.animated()) {
-                if (Math.floorMod(previousStep, entry.states().size()) == Math.floorMod(step, entry.states().size())) {
-                    continue;
-                }
-                invalidateNeighbors(entry.position());
-            }
+            transitions.markChanged(scene, previousStep, step, changed);
         }
-    }
-
-    private void invalidateNeighbors(BlockPos position) {
-        int maxX = neighborSection(position.getX(), 1);
-        int maxY = neighborSection(position.getY(), 1);
-        int maxZ = neighborSection(position.getZ(), 1);
-        for (int x = neighborSection(position.getX(), -1); x <= maxX; x++) {
-            for (int y = neighborSection(position.getY(), -1); y <= maxY; y++) {
-                for (int z = neighborSection(position.getZ(), -1); z <= maxZ; z++) {
-                    for (var section : scene.atSection(SectionPos.of(x, y, z))) {
-                        invalidate(section);
-                    }
-                }
-            }
+        // A dirty batch may already have a replacement in flight. Deduplicate only within this transition.
+        for (int index = changed.nextSetBit(0); index >= 0; index = changed.nextSetBit(index + 1)) {
+            invalidate(scene.sections().get(index));
         }
-    }
-
-    private static int neighborSection(int coordinate, int offset) {
-        // Apply the offset before narrowing so an int boundary cannot wrap the range.
-        return (int) (((long) coordinate + offset) >> SectionPos.SECTION_BITS);
     }
 
     private static boolean intersects(PreviewRenderScene.Section section, int layer) {
@@ -206,7 +224,8 @@ public final class SectionMeshCache implements AutoCloseable {
         if (scene == null || Minecraft.getInstance().level == null) {
             return;
         }
-        long deadline = System.nanoTime() + UPDATE_NANOS;
+        long updateBudget = prepared == null ? UPDATE_NANOS : CATALOG_UPDATE_NANOS;
+        long deadline = System.nanoTime() + updateBudget;
         if (preview && !highlightReplacements) {
             outlines.close();
         }
@@ -230,15 +249,15 @@ public final class SectionMeshCache implements AutoCloseable {
         var stale = builds.values().iterator();
         while (stale.hasNext()) {
             var job = stale.next();
-            if (job.revision != revisions.getOrDefault(job.section.key(), 0L) || !resident.get(Math.toIntExact(job.section.key()))) {
+            if (job.revision != revision(job.section.key()) || !resident.get(Math.toIntExact(job.section.key()))) {
                 job.close();
                 stale.remove();
             }
         }
-        advanceVisible(eye, highlightReplacements, deadline);
+        advanceVisible(eye, highlightReplacements, deadline, updateBudget);
     }
 
-    private void advanceVisible(Vec3 eye, boolean highlightReplacements, long deadline) {
+    private void advanceVisible(Vec3 eye, boolean highlightReplacements, long deadline, long updateBudget) {
         if (!highlightReplacements) {
             advanceMeshes(eye, deadline, UPLOAD_BYTES);
             return;
@@ -246,7 +265,7 @@ public final class SectionMeshCache implements AutoCloseable {
 
         // Models go first. Reserve the last quarter for outlines and let models
         // reclaim unused time and bytes without starting a second frame budget.
-        long modelDeadline = deadline - UPDATE_NANOS / 4;
+        long modelDeadline = deadline - updateBudget / 4;
         int modelBudget = UPLOAD_BYTES - UPLOAD_BYTES / 4;
         int uploaded = advanceMeshes(eye, modelDeadline, modelBudget);
         boolean paused = uploaded >= modelBudget || System.nanoTime() >= modelDeadline;
@@ -279,18 +298,13 @@ public final class SectionMeshCache implements AutoCloseable {
                     if (current.cursor < current.section.entries().size()) {
                         continue;
                     }
-                    if (current.packing == null) {
-                        current.packing = PreviewMeshData.submit(current.quads);
-                        if (current.packing != null) {
-                            current.quads.clear();
-                            progressed = true;
-                        }
-                    }
-                    if (current.packing == null || !current.packing.isDone()) {
-                        continue;
-                    }
                     if (current.packed == null) {
-                        current.packed = current.packing.join();
+                        if (current.packing == null) {
+                            progressed |= current.submitPacking();
+                        }
+                        if (!current.receivePacking()) {
+                            continue;
+                        }
                     }
                     if (current.uploadCursor < current.packed.size() && uploadBytes < uploadBudget) {
                         var data = current.packed.get(current.uploadCursor++);
@@ -301,6 +315,11 @@ public final class SectionMeshCache implements AutoCloseable {
                         progressed = true;
                     }
                     if (current.uploadCursor < current.packed.size()) {
+                        continue;
+                    }
+                    if (current.revision != revision(current.section.key())) {
+                        current.close();
+                        iterator.remove();
                         continue;
                     }
                     var mesh = new Mesh(List.copyOf(current.uploaded), current.origin, current.bytes);
@@ -318,6 +337,7 @@ public final class SectionMeshCache implements AutoCloseable {
                     } else {
                         modelSensitive.remove(current.section.key());
                     }
+                    failed.remove(current.section.key());
                     dirty.clear(Math.toIntExact(current.section.key()));
                     current.close();
                     iterator.remove();
@@ -339,13 +359,13 @@ public final class SectionMeshCache implements AutoCloseable {
                 }
                 var section = visible.get(buildCursor++);
                 remaining--;
-                if (builds.containsKey(section.key()) || Objects.equals(failed.get(section.key()), revisions.getOrDefault(section.key(), 0L))) {
+                if (builds.containsKey(section.key()) || Objects.equals(failed.get(section.key()), revision(section.key()))) {
                     continue;
                 }
                 if (!meshes.containsKey(section.key()) || dirty.get(Math.toIntExact(section.key()))) {
                     builds.put(
                             section.key(),
-                            new SectionMeshBuild(section, revisions.getOrDefault(section.key(), 0L), captureStates(section)));
+                            new SectionMeshBuild(section, revision(section.key()), captureStates(section)));
                     progressed = true;
                 }
             }
@@ -492,6 +512,15 @@ public final class SectionMeshCache implements AutoCloseable {
 
     @Override
     public void close() {
+        if (prepared != null && PreviewSceneCache.canRetainMeshes(prepared) && blockView != null && blockView.source().catalog() && usedBytes > 0) {
+            var retainable = retainableMeshes();
+            long retainedBytes = retainable.values().stream().mapToLong(Mesh::bytes).sum();
+            if (PreviewMeshRetention.put(prepared, blockView.source(), previewLayer, transitions.phase(previewStep), retainable, retainedBytes, System.nanoTime())) {
+                retainable.keySet().forEach(meshes::remove);
+                usedBytes -= retainedBytes;
+            }
+        }
+        prepared = null;
         outlines.close();
         transparency.close();
         builds.values().forEach(SectionMeshBuild::close);
@@ -502,6 +531,7 @@ public final class SectionMeshCache implements AutoCloseable {
         failed.clear();
         observed.clear();
         dirty.clear();
+        changed.clear();
         worldChecks.clear();
         modelSensitive.clear();
         modelChanges.clear();
@@ -509,6 +539,7 @@ public final class SectionMeshCache implements AutoCloseable {
         resident.clear();
         visibleMeshCount = 0;
         scene = null;
+        transitions = PreviewTransitions.DIRECT;
         blockView = null;
         if (blockEntities != null) {
             blockEntities.close();
@@ -520,5 +551,24 @@ public final class SectionMeshCache implements AutoCloseable {
         preview = false;
         previewLayer = Integer.MIN_VALUE;
         previewStep = 0;
+    }
+
+    private Map<Long, Mesh> retainableMeshes() {
+        var retainable = new LinkedHashMap<Long, Mesh>();
+        for (var section : scene.sections()) {
+            if (!intersects(section, previewLayer)) {
+                continue;
+            }
+            int index = Math.toIntExact(section.key());
+            if (dirty.get(index) || failed.containsKey(section.key()) || builds.containsKey(section.key())) {
+                continue;
+            }
+            var mesh = meshes.get(section.key());
+            if (mesh != null) {
+                retainable.put(section.key(), mesh);
+            }
+        }
+
+        return retainable;
     }
 }

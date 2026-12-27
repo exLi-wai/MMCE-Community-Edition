@@ -19,13 +19,13 @@ import java.util.List;
 
 public final class MachineEmiRecipe extends BasicEmiRecipe {
 
-    private final ClientMachineCatalog.Machine machine;
+    private final ResourceLocation machineId;
 
     public MachineEmiRecipe(EmiRecipeCategory category, ClientMachineCatalog.Machine machine) {
         super(category,
                 ResourceLocation.fromNamespaceAndPath(machine.id().getNamespace(), "/structure/" + machine.id().getPath()),
                 StructureThumbnail.WIDTH, StructureThumbnail.HEIGHT);
-        this.machine = machine;
+        machineId = machine.id();
     }
 
     @Override
@@ -33,9 +33,9 @@ public final class MachineEmiRecipe extends BasicEmiRecipe {
         var result = new ArrayList<EmiIngredient>();
         result.add(EmiStack.of(MachineRegistries.CONTROLLER.get()));
         result.add(EmiStack.of(MachineRegistries.FACTORY_CONTROLLER.get()));
-        add(result, RegisteredMachineItems.controller(machine.id()));
-        add(result, RegisteredMachineItems.factory(machine.id()));
-        add(result, RegisteredMachineItems.blueprint(machine.id()));
+        add(result, RegisteredMachineItems.controller(machineId));
+        add(result, RegisteredMachineItems.factory(machineId));
+        add(result, RegisteredMachineItems.blueprint(machineId));
         return result;
     }
 
@@ -47,6 +47,9 @@ public final class MachineEmiRecipe extends BasicEmiRecipe {
 
     @Override
     public void addWidgets(WidgetHolder widgets) {
-        widgets.add(new EmiStructurePreviewWidget(machine, 0, 0, getDisplayWidth(), getDisplayHeight()));
+        var current = ClientMachineCatalog.machines().get(machineId);
+        if (current != null) {
+            widgets.add(new EmiStructurePreviewWidget(current, 0, 0, getDisplayWidth(), getDisplayHeight()));
+        }
     }
 }

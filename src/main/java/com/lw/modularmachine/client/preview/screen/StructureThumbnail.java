@@ -2,9 +2,7 @@ package com.lw.modularmachine.client.preview.screen;
 
 import com.lw.modularmachine.api.client.preview.PreviewCamera;
 import com.lw.modularmachine.api.client.preview.PreviewRenderer;
-import com.lw.modularmachine.api.client.preview.PreviewSceneData;
 import com.lw.modularmachine.api.client.preview.PreviewViewport;
-import com.lw.modularmachine.client.controller.ViewerModelPreview;
 import com.lw.modularmachine.client.preview.model.ClientMachineCatalog;
 import com.lw.modularmachine.client.preview.render.CachedPreviewRenderer;
 import com.lw.modularmachine.util.client.gui.ButtonPresets;
@@ -14,8 +12,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 
 import org.lwjgl.glfw.GLFW;
-
-import java.util.List;
 
 /** One recipe viewer widget's minimum-length scene, camera and renderer. */
 public final class StructureThumbnail implements AutoCloseable {
@@ -28,7 +24,8 @@ public final class StructureThumbnail implements AutoCloseable {
     private final GuiButtons buttons = new GuiButtons();
 
     public StructureThumbnail(ClientMachineCatalog.Machine machine, int x, int y, int width, int height, int detailsHeight, int gap) {
-        renderer = new CachedPreviewRenderer(new ViewerModelPreview(machine), () -> minimumScene(machine));
+        var id = machine.id();
+        renderer = new CachedPreviewRenderer(id);
         int previewHeight = Math.max(1, height - detailsHeight - gap);
         viewport = new PreviewViewport(x, y, width, previewHeight, 1F);
         buttons.addButton(
@@ -38,14 +35,11 @@ public final class StructureThumbnail implements AutoCloseable {
                 Math.max(1, width - 16),
                 detailsHeight,
                 ButtonPresets.VIEW_DETAILS,
-                () -> Minecraft.getInstance().setScreen(new MachineDetailsScreen(machine)));
-    }
-
-    private static PreviewSceneData minimumScene(ClientMachineCatalog.Machine machine) {
-        return new PreviewSceneData(
-                machine.color(),
-                machine.parts().stream().map(part -> new PreviewSceneData.Entry(part.offset(), part.alternatives(), List.of()))
-                        .toList());
+                () -> {
+                    if (ClientMachineCatalog.machines().containsKey(id)) {
+                        Minecraft.getInstance().setScreen(new MachineDetailsScreen(id));
+                    }
+                });
     }
 
     public void draw(GuiGraphics graphics, int step, double mouseX, double mouseY) {

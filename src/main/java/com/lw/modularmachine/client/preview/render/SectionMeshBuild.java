@@ -18,7 +18,7 @@ final class SectionMeshBuild implements AutoCloseable {
     final long revision;
     final Vec3 origin;
     final List<BlockState> states;
-    final List<PreviewMeshData.Quad> quads = new ArrayList<>();
+    List<PreviewMeshData.Quad> quads = new ArrayList<>();
     final List<SectionMeshPage> uploaded = new ArrayList<>();
     final RandomSource random = RandomSource.create();
     int cursor, uploadCursor, bytes;
@@ -33,11 +33,39 @@ final class SectionMeshBuild implements AutoCloseable {
         origin = Vec3.atLowerCornerOf(section.spatialKey().origin());
     }
 
+    boolean submitPacking() {
+        if (quads.isEmpty()) {
+            packed = List.of();
+            return true;
+        }
+        // freeze once. List.copyOf on an immutable JDK list also reuses it when a busy queue is retried.
+        quads = List.copyOf(quads);
+        packing = PreviewMeshData.submit(quads);
+        if (packing == null) {
+            return false;
+        }
+        quads = List.of();
+        return true;
+    }
+
+    boolean receivePacking() {
+        if (packed != null) {
+            return true;
+        }
+        if (packing == null || !packing.isDone()) {
+            return false;
+        }
+        packed = packing.join();
+        packing = null;
+        return true;
+    }
+
     @Override
     public void close() {
         uploaded.forEach(SectionMeshPage::close);
         uploaded.clear();
-        quads.clear();
+        quads = List.of();
+        packing = null;
         packed = null;
     }
 }

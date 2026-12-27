@@ -263,7 +263,7 @@ public final class MachineNetwork {
         if (!Integer.toString(binding.protocolVersion).equals(protocolVersion)) {
             if (optional || binding.optional) {
                 buffer.skipBytes(bodyLength);
-                return new Envelope(id, protocolVersion, optional, null, null);
+                return new Envelope(id, protocolVersion, optional || binding.optional, null, null);
             }
             throw new DecoderException("Unsupported machine message version " + protocolVersion + " for " + id + ", expected " + binding.protocolVersion);
         }

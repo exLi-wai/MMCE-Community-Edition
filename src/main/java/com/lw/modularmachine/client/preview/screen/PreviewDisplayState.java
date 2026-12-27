@@ -1,9 +1,14 @@
 package com.lw.modularmachine.client.preview.screen;
 
 import com.lw.modularmachine.api.client.preview.PreviewSceneData;
+import com.lw.modularmachine.client.preview.model.ClientMachineCatalog;
 import com.lw.modularmachine.client.preview.model.MachinePreviewDefinition;
 import com.lw.modularmachine.client.preview.model.MachinePreviewSelection;
+import com.lw.modularmachine.client.preview.model.PreviewLayout;
 import com.lw.modularmachine.client.preview.render.CachedPreviewRenderer;
+import com.lw.modularmachine.client.preview.render.PreparedPreview;
+import com.lw.modularmachine.client.preview.render.PreviewRequest;
+import com.lw.modularmachine.client.preview.render.PreviewSceneCache;
 
 import net.minecraft.Util;
 
@@ -34,6 +39,9 @@ final class PreviewDisplayState {
     }
 
     private final Host host;
+    private ClientMachineCatalog.Machine machine;
+    private PreviewRequest request;
+    private PreviewRequest displayed;
     MachinePreviewDefinition definition;
     MachinePreviewDefinition pendingDefinition;
     MachinePreviewSelection pendingSelection;
@@ -45,7 +53,7 @@ final class PreviewDisplayState {
     boolean hasAnimatedEntries;
     int step;
     long lastCycle;
-    PreviewSceneStatistics statistics;
+    PreviewLayout statistics;
     Integer shownY;
     boolean cycle = true;
 
@@ -57,7 +65,7 @@ final class PreviewDisplayState {
      * Live sources can finish the current display before capturing further changes.
      */
     boolean preparing() {
-        return pendingSelection != null && pendingSelection.building() || selection != null && selection.building() || statistics != null && !statistics.ready();
+        return pendingSelection != null && pendingSelection.building() || selection != null && selection.building();
     }
 
     /** Only completed, nonempty scenes may be exported by an editor subclass. */
@@ -77,6 +85,22 @@ final class PreviewDisplayState {
     /**
      * A replacement is published after its complete display layout has been built.
      */
+    void setMachine(ClientMachineCatalog.Machine next) {
+        if (machine != next) {
+            release();
+            selection = null;
+            pendingSelection = null;
+            definition = null;
+            pendingDefinition = null;
+            scene = null;
+            statistics = null;
+            hasAnimatedEntries = false;
+            host.sceneChanged();
+        }
+        machine = next;
+        set(next.preview(), next.color());
+    }
+
     void set(MachinePreviewDefinition next, int nextColor) {
         if (next == null) {
             definition = null;
@@ -88,7 +112,7 @@ final class PreviewDisplayState {
             shownY = null;
             hasAnimatedEntries = false;
             host.sceneChanged();
-            renderer.close();
+            renderer.clearPrepared();
             host.cleared();
             return;
         }
@@ -105,38 +129,112 @@ final class PreviewDisplayState {
         pendingSelection = new MachinePreviewSelection(next, nextColor, lengths);
     }
 
-    void advance(int budget, long deadline) {
-        if (pendingSelection != null) {
-            budget -= pendingSelection.advance(budget, deadline);
-            if (!pendingSelection.building() && (!pendingSelection.failed() || selection == null)) {
-                for (int i = 0; i <= pendingDefinition.segments().size(); i++) {
-                    String key = i == 0 ? "" : pendingDefinition.segments().get(i - 1).id();
-                    if (!includedGroups.getOrDefault(key, true)) {
-                        pendingSelection.toggleIncluded(i);
-                    }
-                }
-                definition = pendingDefinition;
-                color = pendingColor;
-                selection = pendingSelection;
-                pendingDefinition = null;
-                pendingSelection = null;
-                host.selectionPublished();
-            }
-        } else if (selection != null) {
-            budget -= selection.advance(budget, deadline);
+    void receiveCatalogScene() {
+        if (machine == null) {
+            return;
         }
-        if (selection != null && selection.scene() != scene && selection.scene() != null) {
-            scene = selection.scene();
-            hasAnimatedEntries = scene.entries().stream().anyMatch(entry -> entry.states().size() > 1);
-            renderer.setScene(scene);
-            statistics = new PreviewSceneStatistics(scene);
+        if (displayed != null && !displayed.current() || request != null && !request.current()) {
+            release();
+        }
+        if (preparing()) {
+            advance(0, 0);
+        }
+    }
+
+    void lengthAccepted() {
+        var target = pendingSelection == null ? selection : pendingSelection;
+        if (machine == null || target == null || !target.building()) {
+            return;
+        }
+        if (request == null || !request.matches(target.requested())) {
+            if (request != null) {
+                request.close();
+            }
+            request = PreviewSceneCache.details(machine, target.requested());
+        }
+    }
+
+    private PreparedPreview prepare(MachinePreviewSelection target, int budget, long deadline) {
+        if (target == null || !target.building()) {
+            return null;
+        }
+        if (machine == null) {
+            target.advance(budget, deadline);
+            return target.building() || target.failed() ? null : PreparedPreview.draft(target.layout());
+        }
+        lengthAccepted();
+        var ready = request.poll();
+        if (request.failed()) {
+            target.reject();
+            request.close();
+            request = null;
+        } else if (ready != null) {
+            if (displayed != null) {
+                displayed.close();
+            }
+            displayed = request;
+            request = null;
+            target.publish(ready.layout());
+        }
+        return ready;
+    }
+
+    void release() {
+        if (request != null) {
+            request.close();
+            request = null;
+        }
+        if (displayed != null) {
+            displayed.close();
+            displayed = null;
+        }
+        if (selection != null && machine != null) {
+            selection.discardLayout();
+            scene = null;
+            statistics = null;
+            hasAnimatedEntries = false;
             host.sceneChanged();
         }
-        if (statistics != null && !statistics.ready()) {
-            statistics.advance(budget, deadline);
+        renderer.clearPrepared();
+    }
+
+    void advance(int budget, long deadline) {
+        var target = pendingSelection == null ? selection : pendingSelection;
+        var ready = prepare(target, budget, deadline);
+        boolean publishSelection = pendingSelection != null && !pendingSelection.building() && (!pendingSelection.failed() || selection == null);
+        if (publishSelection) {
+            for (int i = 0; i <= pendingDefinition.segments().size(); i++) {
+                String key = i == 0 ? "" : pendingDefinition.segments().get(i - 1).id();
+                if (!includedGroups.getOrDefault(key, true)) {
+                    pendingSelection.toggleIncluded(i);
+                }
+            }
+            definition = pendingDefinition;
+            color = pendingColor;
+            selection = pendingSelection;
+            pendingDefinition = null;
+            pendingSelection = null;
         }
-        if (shownY != null && statistics != null && statistics.ready() && !statistics.layers.containsKey(shownY)) {
-            host.showLayer(null);
+        if (ready != null) {
+            statistics = ready.layout();
+            scene = statistics.scene();
+            hasAnimatedEntries = statistics.animated();
+            renderer.setPrepared(ready, machine != null);
+            host.sceneChanged();
+            if (shownY != null && !statistics.layers().containsKey(shownY)) {
+                host.showLayer(null);
+            }
+        }
+        if (publishSelection) {
+            host.selectionPublished();
+        }
+    }
+
+    void tick(int budget, long deadline) {
+        if (machine == null) {
+            advance(budget, deadline);
+        } else {
+            receiveCatalogScene();
         }
         if (cycle && hasAnimatedEntries && Util.getMillis() - lastCycle >= 1500) {
             step++;

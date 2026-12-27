@@ -1,17 +1,14 @@
 package com.lw.modularmachine.client.preview.render;
 
 import com.lw.modularmachine.api.client.preview.PreviewSceneData;
+import com.lw.modularmachine.client.preview.model.PreviewCoordinates;
+import com.lw.modularmachine.client.preview.model.PreviewLayout;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
-import net.minecraft.core.Vec3i;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
 
-import it.unimi.dsi.fastutil.Hash;
-import it.unimi.dsi.fastutil.HashCommon;
-import it.unimi.dsi.fastutil.objects.Object2IntMap;
-import it.unimi.dsi.fastutil.objects.Object2IntMaps;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenCustomHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenCustomHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenCustomHashMap;
@@ -20,7 +17,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
+import java.util.function.ToIntFunction;
 
 /**
  * Immutable scene with spatial indexes shared by projection and blueprint
@@ -29,20 +26,7 @@ import java.util.Objects;
 public final class PreviewRenderScene {
 
     private static final int BATCH_SIZE = 512;
-    // Relative offsets can exceed world packing limits. Mix the axes to avoid
-    // Vec3i's clustered hashes on large planes, but compare all three coordinates.
-    private static final Hash.Strategy<Vec3i> COORDINATES = new Hash.Strategy<>() {
-
-        @Override
-        public int hashCode(Vec3i pos) {
-            return HashCommon.mix(HashCommon.mix(pos.getX()) + pos.getY()) + pos.getZ();
-        }
-
-        @Override
-        public boolean equals(Vec3i first, Vec3i second) {
-            return Objects.equals(first, second);
-        }
-    };
+    private static final PreviewCoordinates COORDINATES = PreviewCoordinates.INSTANCE;
 
     private final long request;
     private final ResourceLocation dimension;
@@ -51,7 +35,7 @@ public final class PreviewRenderScene {
     private final Map<SectionPos, List<Section>> spatial;
     private final List<PreviewSceneData.Entry> entriesByIndex;
     private final List<PreviewSceneData.Entry> animated;
-    private final Object2IntMap<BlockPos> indices;
+    private final ToIntFunction<BlockPos> indices;
 
     public record Section(
                           long key,
@@ -65,7 +49,7 @@ public final class PreviewRenderScene {
         }
     }
 
-    private PreviewRenderScene(long request, ResourceLocation dimension, int machineColor, List<Section> sections, Map<SectionPos, List<Section>> spatial, List<PreviewSceneData.Entry> entriesByIndex, Object2IntMap<BlockPos> indices, List<PreviewSceneData.Entry> animated) {
+    private PreviewRenderScene(long request, ResourceLocation dimension, int machineColor, List<Section> sections, Map<SectionPos, List<Section>> spatial, List<PreviewSceneData.Entry> entriesByIndex, ToIntFunction<BlockPos> indices, List<PreviewSceneData.Entry> animated) {
         this.request = request;
         this.dimension = dimension;
         this.machineColor = machineColor & 0xFFFFFF;
@@ -73,7 +57,7 @@ public final class PreviewRenderScene {
         this.entriesByIndex = List.copyOf(entriesByIndex);
         // These maps are built privately and never mutated after scene publication.
         this.spatial = Collections.unmodifiableMap(spatial);
-        this.indices = Object2IntMaps.unmodifiable(indices);
+        this.indices = indices;
         this.animated = List.copyOf(animated);
     }
 
@@ -107,7 +91,7 @@ public final class PreviewRenderScene {
     }
 
     public int indexAt(BlockPos position) {
-        return indices.getInt(position);
+        return indices.applyAsInt(position);
     }
 
     public static PreviewRenderScene create(PreviewSceneData data) {
@@ -115,22 +99,38 @@ public final class PreviewRenderScene {
     }
 
     public static PreviewRenderScene create(long request, ResourceLocation dimension, PreviewSceneData data) {
+        return create(request, dimension, data, null, () -> {});
+    }
+
+    static PreviewRenderScene create(PreviewLayout layout, Runnable checkpoint) {
+        return create(0, ResourceLocation.withDefaultNamespace("overworld"), layout.scene(), layout, checkpoint);
+    }
+
+    private static PreviewRenderScene create(long request, ResourceLocation dimension, PreviewSceneData data, PreviewLayout layout, Runnable checkpoint) {
         var entries = data.entries();
-        int machineColor = data.machineColor();
         var grouped = new Object2ObjectLinkedOpenCustomHashMap<SectionPos, ArrayList<PreviewSceneData.Entry>>(COORDINATES);
-        var entriesByIndex = new ArrayList<PreviewSceneData.Entry>(entries.size());
-        var indices = new Object2IntOpenCustomHashMap<BlockPos>(entries.size(), COORDINATES);
-        indices.defaultReturnValue(-1);
+        // Catalog layouts have already checked uniqueness and built this index while expanding.
+        var entriesByIndex = layout == null ? new ArrayList<PreviewSceneData.Entry>(entries.size()) : entries;
+        var indices = layout == null ? new Object2IntOpenCustomHashMap<BlockPos>(entries.size(), COORDINATES) : null;
+        if (indices != null) {
+            indices.defaultReturnValue(-1);
+        }
         var animated = new ArrayList<PreviewSceneData.Entry>();
-        for (var entry : entries) {
+        for (int i = 0; i < entries.size(); i++) {
+            if ((i & 511) == 0) {
+                checkpoint.run();
+            }
+            var entry = entries.get(i);
             var position = entry.position();
             grouped.computeIfAbsent(SectionPos.of(position), ignored -> new ArrayList<>()).add(entry);
-            // A repeated position keeps its first selection index and its last entry.
-            int index = indices.putIfAbsent(position, entriesByIndex.size());
-            if (index < 0) {
-                entriesByIndex.add(entry);
-            } else {
-                entriesByIndex.set(index, entry);
+            if (indices != null) {
+                // A repeated position keeps its first selection index and its last entry.
+                int index = indices.putIfAbsent(position, entriesByIndex.size());
+                if (index < 0) {
+                    entriesByIndex.add(entry);
+                } else {
+                    entriesByIndex.set(index, entry);
+                }
             }
             if (entry.states().size() > 1) {
                 animated.add(entry);
@@ -141,10 +141,13 @@ public final class PreviewRenderScene {
         for (var entry : grouped.object2ObjectEntrySet()) {
             var batches = new ArrayList<Section>();
             for (int start = 0; start < entry.getValue().size(); start += BATCH_SIZE) {
+                checkpoint.run();
                 var batch = entry.getValue().subList(start, Math.min(start + BATCH_SIZE, entry.getValue().size()));
                 int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
                 int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
+                boolean hasAlternatives = false;
                 for (var part : batch) {
+                    hasAlternatives |= part.states().size() > 1;
                     var pos = part.position();
                     minX = Math.min(minX, pos.getX());
                     minY = Math.min(minY, pos.getY());
@@ -159,7 +162,7 @@ public final class PreviewRenderScene {
                         entry.getKey(),
                         batch,
                         new AABB(minX, minY, minZ, maxX + 1D, maxY + 1D, maxZ + 1D),
-                        batch.stream().anyMatch(part -> part.states().size() > 1));
+                        hasAlternatives);
 
                 sections.add(section);
                 batches.add(section);
@@ -170,11 +173,11 @@ public final class PreviewRenderScene {
         return new PreviewRenderScene(
                 request,
                 dimension,
-                machineColor,
+                data.machineColor(),
                 sections,
                 spatial,
                 entriesByIndex,
-                indices,
+                indices == null ? layout::indexAt : indices::getInt,
                 animated);
     }
 }

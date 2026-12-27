@@ -19,11 +19,14 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import org.joml.Matrix4f;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Internal rendering of unticked, detached visual block entities for both
@@ -31,28 +34,41 @@ import java.util.Set;
  */
 final class PreviewBlockEntityRenderer implements AutoCloseable {
 
-    private final Map<Long, List<PreviewSceneData.Entry>> entries = new HashMap<>();
+    private final Map<Long, List<PreviewSceneData.Entry>> entries;
     private final Map<RenderType, RenderType> ghosts = new HashMap<>();
     private final Set<BlockState> failed = new HashSet<>();
     private final Map<BlockState, Boolean> supported = new HashMap<>();
-    private final Set<Long> classified = new HashSet<>();
+    private final Map<Long, List<PreviewSceneData.Entry>> classified = new HashMap<>();
+    private int emptySections;
     private ByteBufferBuilder storage;
     private MultiBufferSource.BufferSource buffers;
 
-    PreviewBlockEntityRenderer(PreviewRenderScene scene) {
+    PreviewBlockEntityRenderer(Map<Long, List<PreviewSceneData.Entry>> entries) {
+        this.entries = entries;
+    }
+
+    static Map<Long, List<PreviewSceneData.Entry>> candidates(PreviewRenderScene scene, Predicate<BlockState> candidate, Runnable checkpoint) {
+        var result = new HashMap<Long, List<PreviewSceneData.Entry>>();
         for (var section : scene.sections()) {
-            var selected = section.entries().stream().filter(
-                    entry -> entry.states().stream()
-                            .anyMatch(state -> state.hasBlockEntity() || state.getRenderShape() == RenderShape.ENTITYBLOCK_ANIMATED))
-                    .toList();
+            checkpoint.run();
+            var selected = new ArrayList<PreviewSceneData.Entry>();
+            for (var entry : section.entries()) {
+                for (var state : entry.states()) {
+                    if (candidate.test(state)) {
+                        selected.add(entry);
+                        break;
+                    }
+                }
+            }
             if (!selected.isEmpty()) {
-                entries.put(section.key(), selected);
+                result.put(section.key(), List.copyOf(selected));
             }
         }
+        return Collections.unmodifiableMap(result);
     }
 
     void draw(List<PreviewRenderScene.Section> visible, PreviewBlockView view, boolean preview, int layer, Matrix4f matrix, Vec3 translation) {
-        if (entries.isEmpty()) {
+        if (emptySections == entries.size()) {
             return;
         }
         if (storage == null) {
@@ -71,20 +87,23 @@ final class PreviewBlockEntityRenderer implements AutoCloseable {
         long classificationDeadline = System.nanoTime() + 1_000_000L;
         try (var color = PreviewBlockView.pushMachineColor(view.machineColor())) {
             for (var section : visible) {
-                if (!classified.contains(section.key()) && entries.containsKey(section.key())) {
+                var candidates = entries.get(section.key());
+                if (candidates == null) {
+                    continue;
+                }
+                var drawable = classified.get(section.key());
+                if (drawable == null) {
                     if (System.nanoTime() >= classificationDeadline) {
                         continue;
                     }
-                    var drawable = entries.get(section.key()).stream()
+                    drawable = candidates.stream()
                             .filter(entry -> entry.states().stream().anyMatch(state -> supports(state, entry, view))).toList();
                     if (drawable.isEmpty()) {
-                        entries.remove(section.key());
-                    } else {
-                        entries.put(section.key(), drawable);
+                        emptySections++;
                     }
-                    classified.add(section.key());
+                    classified.put(section.key(), drawable);
                 }
-                for (var entry : entries.getOrDefault(section.key(), List.of())) {
+                for (var entry : drawable) {
                     if (preview && layer != Integer.MIN_VALUE && entry.position().getY() != layer) {
                         continue;
                     }
@@ -224,6 +243,6 @@ final class PreviewBlockEntityRenderer implements AutoCloseable {
         failed.clear();
         supported.clear();
         classified.clear();
-        entries.clear();
+        emptySections = 0;
     }
 }

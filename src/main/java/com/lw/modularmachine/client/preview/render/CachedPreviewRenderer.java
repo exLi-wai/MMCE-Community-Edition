@@ -5,16 +5,19 @@ import com.lw.modularmachine.api.client.preview.PreviewRenderer;
 import com.lw.modularmachine.api.client.preview.PreviewSceneData;
 import com.lw.modularmachine.api.client.preview.PreviewViewport;
 import com.lw.modularmachine.client.controller.ViewerModelPreview;
+import com.lw.modularmachine.client.preview.model.ClientMachineCatalog;
 import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -26,15 +29,17 @@ import java.lang.ref.WeakReference;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.Supplier;
 
 /** Shared GUI projection, clipping, picking and mesh ownership. */
 public final class CachedPreviewRenderer implements PreviewRenderer {
 
+    private static final long FALLBACK_RETRY_DELAY_NANOS = 1_000_000_000L;
     private static final Map<CachedPreviewRenderer, WeakReference<Screen>> VISIBLE = new IdentityHashMap<>();
     private static long frame;
     private final SectionMeshCache cache = new SectionMeshCache();
     private PreviewRenderScene scene;
+    private PreparedPreview prepared;
+    private PreviewBlockView.Source source;
     private AABB bounds;
     private Matrix4f inverse;
     private Matrix4f guiTransform;
@@ -42,18 +47,19 @@ public final class CachedPreviewRenderer implements PreviewRenderer {
     private int shownLayer = ALL_LAYERS;
     private boolean cacheReady;
     private long drawnFrame;
-    private final ViewerModelPreview thumbnail;
-    private final Supplier<PreviewSceneData> fallback;
+    private final ResourceLocation thumbnailId;
+    private ViewerModelPreview thumbnail;
+    private ClientMachineCatalog.Machine machine;
+    private PreviewRequest request;
     private float fallbackScale;
+    private long fallbackRetryAt;
 
     public CachedPreviewRenderer() {
-        thumbnail = null;
-        fallback = null;
+        thumbnailId = null;
     }
 
-    public CachedPreviewRenderer(ViewerModelPreview thumbnail, Supplier<PreviewSceneData> fallback) {
-        this.thumbnail = Objects.requireNonNull(thumbnail);
-        this.fallback = Objects.requireNonNull(fallback);
+    public CachedPreviewRenderer(ResourceLocation thumbnailId) {
+        this.thumbnailId = Objects.requireNonNull(thumbnailId);
     }
 
     @Override
@@ -61,12 +67,64 @@ public final class CachedPreviewRenderer implements PreviewRenderer {
         RenderSystem.assertOnRenderThread();
         Objects.requireNonNull(data, "scene");
         close();
-        initializeScene(data);
-    }
-
-    private void initializeScene(PreviewSceneData data) {
+        prepared = null;
         scene = PreviewRenderScene.create(data);
         bounds = data.bounds();
+    }
+
+    /** Internal. Binding an already indexed layout never inspects its positions. */
+    public void setPrepared(PreparedPreview value, boolean catalog) {
+        RenderSystem.assertOnRenderThread();
+        close();
+        bind(value, catalog ? PreviewBlockView.Source.DETAILS : PreviewBlockView.Source.GUI);
+    }
+
+    private void bind(PreparedPreview value, PreviewBlockView.Source source) {
+        this.source = source;
+        prepared = value;
+        scene = value.scene();
+        bounds = value.layout().bounds();
+        inverse = null;
+        guiTransform = null;
+        clip = null;
+    }
+
+    private boolean resolveThumbnail() {
+        var current = ClientMachineCatalog.machines().get(thumbnailId);
+        if (current != machine || request != null && !request.current()) {
+            invalidate();
+            machine = current;
+            if (machine != null) {
+                thumbnail = new ViewerModelPreview(machine);
+            }
+        }
+        return machine != null;
+    }
+
+    private boolean prepareFallback(PreviewViewport viewport) {
+        long now = System.nanoTime();
+        if (request == null) {
+            if (now < fallbackRetryAt) {
+                return false;
+            }
+            request = PreviewSceneCache.thumbnail(machine);
+        }
+        var ready = request.poll();
+        if (ready == null) {
+            if (request.failed()) {
+                request.close();
+                request = null;
+                fallbackRetryAt = now + FALLBACK_RETRY_DELAY_NANOS;
+            }
+            return false;
+        }
+        // The model's failure state must survive binding the ordinary structure.
+        bind(ready, PreviewBlockView.Source.THUMBNAIL);
+        float available = Math.min(viewport.width(), viewport.height());
+        fallbackScale = Math.max(.1F, Math.min(24F, available * .55F / ready.layout().extent()));
+        fallbackRetryAt = 0;
+
+        return true;
     }
 
     @Override
@@ -82,7 +140,10 @@ public final class CachedPreviewRenderer implements PreviewRenderer {
         inverse = null;
         guiTransform = null;
         clip = null;
-        if ((scene == null && thumbnail == null) || viewport.width() == 0 || viewport.height() == 0 || Minecraft.getInstance().level == null) {
+        if (viewport.width() == 0 || viewport.height() == 0 || Minecraft.getInstance().level == null) {
+            return;
+        }
+        if (thumbnailId == null ? scene == null : !resolveThumbnail()) {
             return;
         }
         var screen = Minecraft.getInstance().screen;
@@ -91,33 +152,34 @@ public final class CachedPreviewRenderer implements PreviewRenderer {
         }
         drawnFrame = frame;
         shownLayer = layer;
-        guiTransform = new Matrix4f(graphics.pose().last().pose());
+        var transformGui = new Matrix4f(graphics.pose().last().pose());
         var rectangle = GuiPanelDraw.screenBounds(
-                guiTransform,
+                transformGui,
                 new ScreenRectangle(viewport.x(), viewport.y(), viewport.width(), viewport.height()));
         graphics.flush();
         graphics.enableScissor(rectangle.left(), rectangle.top(), rectangle.right(), rectangle.bottom());
         graphics.pose().pushPose();
         try {
             if (thumbnail != null && thumbnail.draw(graphics.pose(), viewport, camera)) {
-                if (cacheReady) {
-                    cache.close();
-                    cacheReady = false;
+                if (request != null) {
+                    releaseFallback();
                 }
                 return;
             }
-            if (scene == null) {
-                // setScene would reset the failed model and retry it next frame.
-                var data = fallback.get();
-                initializeScene(data);
-                fallbackScale = Math
-                        .max(.1F, Math.min(24F, Math.min(viewport.width(), viewport.height()) * .55F / data.extent()));
+            if (scene == null && !prepareFallback(viewport)) {
+                return;
             }
+            guiTransform = transformGui;
             if (!cacheReady) {
-                cache.setPreviewScene(scene);
+                if (prepared == null) {
+                    cache.setPreviewScene(scene, layer, step);
+                } else {
+                    cache.setPreviewScene(prepared, source, layer, step);
+                }
                 cacheReady = true;
+            } else {
+                cache.setPreviewState(layer, step);
             }
-            cache.setPreviewState(layer, step);
             float scale = (thumbnail == null ? viewport.baseScale() : fallbackScale) * camera.zoom();
             var center = bounds.getCenter();
             boolean layered = layer != ALL_LAYERS;
@@ -178,14 +240,40 @@ public final class CachedPreviewRenderer implements PreviewRenderer {
         return selected;
     }
 
+    private void releaseFallback() {
+        if (request != null) {
+            request.close();
+            request = null;
+        }
+        fallbackRetryAt = 0;
+        cache.close();
+        cacheReady = false;
+        prepared = null;
+        scene = null;
+        bounds = null;
+    }
+
+    public void clearPrepared() {
+        close();
+        prepared = null;
+        scene = null;
+        bounds = null;
+    }
+
     @Override
     public void invalidate() {
         RenderSystem.assertOnRenderThread();
-        cache.close();
         if (thumbnail != null) {
             thumbnail.close();
+            thumbnail = null;
         }
-        cacheReady = false;
+        if (thumbnailId != null) {
+            releaseFallback();
+            machine = null;
+        } else {
+            cache.close();
+            cacheReady = false;
+        }
         inverse = null;
         guiTransform = null;
         clip = null;
@@ -200,6 +288,13 @@ public final class CachedPreviewRenderer implements PreviewRenderer {
     public static void invalidateAll() {
         RenderSystem.assertOnRenderThread();
         VISIBLE.keySet().forEach(CachedPreviewRenderer::invalidate);
+        PreviewMeshRetention.clear();
+    }
+
+    @SubscribeEvent
+    public static void tick(ClientTickEvent.Post event) {
+        // Preparation advances once per client tick. Render-frame listeners only publish completed results.
+        PreviewSceneCache.update();
     }
 
     @SubscribeEvent

@@ -71,10 +71,10 @@ final class PreviewCandidatePanel {
     }
 
     Panel panel(StructurePreviewScreen.PreviewArea area) {
-        if (preview.selection == null || selected < 0 || selected >= preview.selection.parts().size()) {
+        if (preview.scene == null || selected < 0 || selected >= preview.scene.entries().size()) {
             return null;
         }
-        int count = preview.selection.parts().get(selected).alternatives().size();
+        int count = preview.scene.entries().get(selected).states().size();
         if (count == 0) {
             return null;
         }
@@ -95,7 +95,7 @@ final class PreviewCandidatePanel {
         if (panel == null) {
             return;
         }
-        var alternatives = preview.selection.parts().get(selected).alternatives();
+        var alternatives = preview.scene.entries().get(selected).states();
         candidateScroll = Math.max(0L, Math.min(candidateScroll, panel.maximumScroll()));
         graphics.fill(panel.left(), panel.top(), panel.left() + panel.width(), panel.top() + panel.height(), 0xE6D5D5D5);
         graphics.renderOutline(panel.left(), panel.top(), panel.width(), panel.height(), 0xFF555555);

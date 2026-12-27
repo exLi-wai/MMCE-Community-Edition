@@ -27,7 +27,7 @@ public final class MachineDetailsScreen extends StructurePreviewScreen {
     private boolean highlightReplacements;
 
     public MachineDetailsScreen(ClientMachineCatalog.Machine machine) {
-        this(machine.id(), machine);
+        this(machine.id());
     }
 
     public MachineDetailsScreen(ResourceLocation machineId) {
@@ -79,22 +79,35 @@ public final class MachineDetailsScreen extends StructurePreviewScreen {
         return highlightReplacements;
     }
 
-    @Override
-    public void tick() {
+    private boolean refreshMachine() {
         if (minecraft.level == null) {
             onClose();
-            return;
+            return false;
         }
         var current = ClientMachineCatalog.machines().get(machineId);
         if (current == null && (machine != null || ClientMachineCatalog.hasPublishedGeneration())) {
             onClose();
-            return;
+            return false;
         }
         if (current != machine) {
             machine = current;
             setMachinePreview(machine);
         }
-        super.tick();
+        return true;
+    }
+
+    /** Before the screen is rendered, never from inside its widget traversal. */
+    public void receivePreview() {
+        if (refreshMachine()) {
+            receiveCatalogScene();
+        }
+    }
+
+    @Override
+    public void tick() {
+        if (refreshMachine()) {
+            super.tick();
+        }
     }
 
     @Override

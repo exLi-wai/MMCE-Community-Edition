@@ -1,11 +1,13 @@
 package com.lw.modularmachine.client.preview.render;
 
 import com.lw.modularmachine.ModularMachine;
+import com.lw.modularmachine.api.client.preview.PreviewSceneData;
 import com.lw.modularmachine.api.preview.PreviewBlockData;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockAndTintGetter;
@@ -29,6 +31,21 @@ public final class PreviewBlockView implements BlockAndTintGetter {
     private static final ThreadLocal<Integer> ACTIVE_MACHINE_COLOR = new ThreadLocal<>();
     private final PreviewRenderScene scene;
     private int layer, step;
+
+    enum Source {
+
+        WORLD,
+        GUI,
+        THUMBNAIL,
+        DETAILS;
+
+        boolean catalog() {
+            return this == THUMBNAIL || this == DETAILS;
+        }
+    }
+
+    private final Source source;
+    private final PreviewModelFaces faces;
     private final boolean worldNeighbors;
     private PreviewLevel level;
 
@@ -38,14 +55,20 @@ public final class PreviewBlockView implements BlockAndTintGetter {
     private final Set<BlockState> failedEntities = new HashSet<>();
 
     public PreviewBlockView(PreviewRenderScene scene, int layer, int step) {
-        this(scene, layer, step, false);
+        this(scene, layer, step, Source.GUI);
     }
 
-    PreviewBlockView(PreviewRenderScene scene, int layer, int step, boolean worldNeighbors) {
+    PreviewBlockView(PreviewRenderScene scene, int layer, int step, Source source) {
         this.scene = scene;
         this.layer = layer;
         this.step = step;
-        this.worldNeighbors = worldNeighbors;
+        this.source = source;
+        faces = source.catalog() ? new PreviewModelFaces() : null;
+        worldNeighbors = source == Source.WORLD;
+    }
+
+    Source source() {
+        return source;
     }
 
     void setState(int layer, int step) {
@@ -99,6 +122,15 @@ public final class PreviewBlockView implements BlockAndTintGetter {
         return getBlockState(pos).getFluidState();
     }
 
+    PreviewBlockData previewData(BlockPos position) {
+        if (source == Source.THUMBNAIL) {
+            return PreviewBlockData.EMPTY;
+        }
+        var entry = scene.at(position);
+
+        return entry == null ? PreviewBlockData.EMPTY : entry.previewData(step);
+    }
+
     @Override
     public BlockEntity getBlockEntity(BlockPos pos) {
         var state = getBlockState(pos);
@@ -111,8 +143,7 @@ public final class PreviewBlockView implements BlockAndTintGetter {
             return null;
         }
         var cached = entities.get(pos);
-        var entry = scene.at(pos);
-        var data = entry == null ? PreviewBlockData.EMPTY : entry.previewData(step);
+        var data = previewData(pos);
         if (cached != null && cached.entity().getBlockState() == state && cached.data().equals(data)) {
             return cached.entity();
         }
@@ -141,7 +172,14 @@ public final class PreviewBlockView implements BlockAndTintGetter {
         }
     }
 
+    int visibleFaces(PreviewSceneData.Entry entry, BlockState state, BakedModel model) {
+        return faces == null ? PreviewModelFaces.ORIGINAL : faces.visible(this, entry, state, model, step);
+    }
+
     ModelData modelData(BlockPos pos, BlockState state) {
+        if (source.catalog() && !state.hasBlockEntity()) {
+            return ModelData.EMPTY;
+        }
         var world = Minecraft.getInstance().level;
         if (worldNeighbors && world != null && world.hasChunkAt(pos) && world.getBlockState(pos).getBlock() == state.getBlock()) {
             var entity = world.getBlockEntity(pos);

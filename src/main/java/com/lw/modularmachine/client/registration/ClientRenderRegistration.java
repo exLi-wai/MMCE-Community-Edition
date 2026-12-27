@@ -4,6 +4,7 @@ import com.lw.modularmachine.client.appearance.MachineVisibilityClient;
 import com.lw.modularmachine.client.controller.ControllerClientPublisher;
 import com.lw.modularmachine.client.controller.ControllerGeoRenderer;
 import com.lw.modularmachine.client.preview.render.CachedPreviewRenderer;
+import com.lw.modularmachine.client.preview.render.PreviewSceneCache;
 import com.lw.modularmachine.client.preview.render.WorldProjection;
 import com.lw.modularmachine.client.ui.template.UiTemplateLoader;
 import com.lw.modularmachine.integration.athena.AthenaConnectedTextures;
@@ -26,6 +27,7 @@ public final class ClientRenderRegistration {
 
     public static void registerPreviewReload(RegisterClientReloadListenersEvent event) {
         event.registerReloadListener((ResourceManagerReloadListener) resources -> {
+            PreviewSceneCache.reload();
             CachedPreviewRenderer.invalidateAll();
             WorldProjection.invalidateMeshes();
             MachineVisibilityClient.invalidateMeshes();

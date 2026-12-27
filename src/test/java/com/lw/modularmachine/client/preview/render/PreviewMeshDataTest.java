@@ -1,5 +1,9 @@
 package com.lw.modularmachine.client.preview.render;
 
+import com.lw.modularmachine.api.client.preview.PreviewSceneData;
+
+import net.minecraft.core.BlockPos;
+
 import org.junit.jupiter.api.Test;
 
 import java.nio.ByteBuffer;
@@ -75,5 +79,61 @@ class PreviewMeshDataTest {
         assertTrue(pages.getLast().translucent());
         assertEquals(48, pages.getLast().vertices().length);
         assertTrue(PreviewMeshData.pack(List.of()).isEmpty());
+    }
+
+    @Test
+    void stablePagesMatchThePerQuadUploadAcrossEveryBoundary() {
+        for (int count : new int[] { 0, 1, 64, 2047, 2048, 2049, 4097, 9001 }) {
+            for (int mode = 0; mode < 3; mode++) {
+                var quads = new ArrayList<PreviewMeshData.Quad>();
+                for (int i = 0; i < count; i++) {
+                    boolean translucent = mode == 1 || mode == 2 && i % 3 == 0;
+                    quads.add(new PreviewMeshData.Quad(vertices(), i, 0, 0, 310, 128, -2, i & 255, translucent));
+                }
+                var pages = PreviewMeshData.pack(quads);
+                int page = 0;
+                for (boolean translucent : List.of(false, true)) {
+                    var subset = quads.stream().filter(q -> q.translucent() == translucent).toList();
+                    for (int i = 0; i < subset.size(); i += PreviewMeshData.QUADS_PER_PAGE) {
+                        var actual = pages.get(page++);
+                        int size = Math.min(PreviewMeshData.QUADS_PER_PAGE, subset.size() - i);
+                        assertEquals(size * 24, actual.vertices().length);
+                        assertEquals(size * 96, actual.uploadBytes().length);
+                        assertEquals(translucent, actual.translucent());
+                        var upload = ByteBuffer.wrap(actual.uploadBytes()).order(ByteOrder.nativeOrder());
+                        for (int j = 0; j < size; j++) {
+                            var quad = subset.get(i + j);
+                            for (int v = 0; v < 4; v++) {
+                                int index = 24 * j + 6 * v;
+                                assertEquals(quad.x() + v, Float.intBitsToFloat(actual.vertices()[index]));
+                                assertEquals(quad.alpha() << 24 | 0xFF8000, actual.vertices()[index + 5]);
+                                for (int k = 0; k < 5; k++) {
+                                    assertEquals(actual.vertices()[index + k], upload.getInt());
+                                }
+                                assertEquals(255, Byte.toUnsignedInt(upload.get()));
+                                assertEquals(128, Byte.toUnsignedInt(upload.get()));
+                                assertEquals(0, Byte.toUnsignedInt(upload.get()));
+                                assertEquals(quad.alpha(), Byte.toUnsignedInt(upload.get()));
+                            }
+                        }
+                        assertFalse(upload.hasRemaining());
+                    }
+                }
+                assertEquals(page, pages.size());
+            }
+        }
+    }
+
+    @Test
+    void emptyBuildIsReadyWithoutQueuingAPackingTask() {
+        var entry = new PreviewSceneData.Entry(BlockPos.ZERO, List.of(), List.of());
+        var section = PreviewRenderScene.create(new PreviewSceneData(0, List.of(entry))).sections().getFirst();
+        try (var build = new SectionMeshBuild(section, 1, List.of())) {
+            assertTrue(build.submitPacking());
+            assertNull(build.packing);
+            assertTrue(build.receivePacking());
+            assertTrue(build.packed.isEmpty());
+            assertEquals(0, build.bytes);
+        }
     }
 }

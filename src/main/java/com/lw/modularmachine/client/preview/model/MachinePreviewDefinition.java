@@ -1,5 +1,6 @@
 package com.lw.modularmachine.client.preview.model;
 
+import com.lw.modularmachine.api.client.preview.PreviewSceneData;
 import com.lw.modularmachine.machine.structure.definition.DynamicPatternDefinition;
 import com.lw.modularmachine.network.catalog.MachineJeiPayloads;
 import com.lw.modularmachine.network.catalog.MachineJeiPayloads.Part;
@@ -13,6 +14,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.RandomAccess;
+import java.util.function.BiFunction;
 
 /**
  * Internal immutable display templates. They confer no world or production
@@ -54,7 +56,7 @@ public final class MachinePreviewDefinition {
         this.declarations = List.copyOf(declarations);
         this.segments = List.copyOf(segments);
         this.fixed = fixed;
-        if (fixed < (captured ? 0 : 1) || fixed > declarations.size()) {
+        if (fixed < (captured ? 0 : 1) || fixed > declarations.size() || fixed > MachineJeiPayloads.MAX_PARTS) {
             throw new IllegalArgumentException("Invalid display template size");
         }
         templateStarts = new int[segments.size()];
@@ -71,6 +73,11 @@ public final class MachinePreviewDefinition {
             throw new IllegalArgumentException("Incomplete display templates");
         }
         minimum = layout(segments.stream().mapToInt(Segment::minimum).toArray());
+    }
+
+    /** Unexpanded, immutable template references for on-demand state discovery. */
+    public List<Part> declarations() {
+        return declarations;
     }
 
     public List<Segment> segments() {
@@ -104,7 +111,7 @@ public final class MachinePreviewDefinition {
             long size = fixed;
             for (int i = 0; i < segments.size(); i++) {
                 var segment = segments.get(i);
-                int length = lengths[i];
+                int length = this.lengths[i];
                 if (length < segment.minimum() || length > segment.maximum()) {
                     throw new IllegalArgumentException("Display length outside bounds");
                 }
@@ -114,6 +121,14 @@ public final class MachinePreviewDefinition {
                 }
                 ends[i + 1] = (int) size;
             }
+        }
+
+        public MachinePreviewDefinition definition() {
+            return MachinePreviewDefinition.this;
+        }
+
+        public List<Integer> lengthVector() {
+            return java.util.Arrays.stream(lengths).boxed().toList();
         }
 
         public int groupAt(int index) {
@@ -141,6 +156,27 @@ public final class MachinePreviewDefinition {
             if (group == 0) {
                 return declarations.get(index);
             }
+            return translated(index, group, (pos, part) -> new Part(pos, part.alternatives(), part.previewTags()));
+        }
+
+        int groups() {
+            return ends.length;
+        }
+
+        PreviewSceneData.Entry entryAt(int index, int group) {
+            if (group == 0) {
+                var part = declarations.get(index);
+                return entry(part.offset(), part);
+            }
+            return translated(index, group, Layout::entry);
+        }
+
+        private static PreviewSceneData.Entry entry(BlockPos pos, Part part) {
+            return new PreviewSceneData.Entry(pos, part.alternatives(), List.of(), part.previewTags());
+        }
+
+        // The lazy catalog list and expansion share the same head/body/tail arithmetic.
+        private <T> T translated(int index, int group, BiFunction<BlockPos, Part, T> create) {
             int segmentIndex = group - 1;
             var segment = segments.get(segmentIndex);
             int local = index - ends[group - 1];
@@ -161,10 +197,9 @@ public final class MachinePreviewDefinition {
             }
             var part = declarations.get(template);
 
-            return new Part(
-                    DynamicPatternDefinition.translated(part.offset(), segment.origin(), segment.step(), repetition),
-                    part.alternatives(),
-                    part.previewTags());
+            var position = DynamicPatternDefinition.translated(part.offset(), segment.origin(), segment.step(), repetition);
+
+            return create.apply(position, part);
         }
     }
 }

@@ -10,6 +10,7 @@ import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.navigation.ScreenPosition;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.resources.ResourceLocation;
 
 import mezz.jei.api.gui.builder.ITooltipBuilder;
 import mezz.jei.api.gui.inputs.IJeiGuiEventListener;
@@ -25,12 +26,12 @@ final class LegacyStructureJeiWidget implements IRecipeWidget, IJeiGuiEventListe
             StructureThumbnail.WIDTH,
             StructureThumbnail.HEIGHT);
     private static final int BUTTON_HEIGHT = Math.min(20, Math.max(14, AREA.height() / 11));
-    private final ClientMachineCatalog.Machine machine;
+    private final ResourceLocation machineId;
     private final StructureThumbnail thumbnail;
     private boolean dragging;
 
     LegacyStructureJeiWidget(ClientMachineCatalog.Machine machine) {
-        this.machine = machine;
+        machineId = machine.id();
         thumbnail = new StructureThumbnail(machine, 0, 0, AREA.width(), AREA.height(), BUTTON_HEIGHT, 0);
     }
 
@@ -94,7 +95,7 @@ final class LegacyStructureJeiWidget implements IRecipeWidget, IJeiGuiEventListe
     @Override
     public boolean keyPressed(double x, double y, int key, int scan, int modifiers) {
         if (x >= 0 && x < AREA.width() && y >= 0 && y < 26 && key == GLFW.GLFW_KEY_A) {
-            MachineJeiPlugin.bookmark(RegisteredMachineItems.blueprint(machine.id()));
+            MachineJeiPlugin.bookmark(RegisteredMachineItems.blueprint(machineId));
             return true;
         }
         return false;
