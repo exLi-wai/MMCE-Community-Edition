@@ -87,14 +87,14 @@ public final class LogicalHatchIds {
     }
 
     private static void reserve(Set<String> combined, Part part, String id) {
-        for (var alternative : part.rule().alternatives()) {
-            if (alternative.block() instanceof HatchBlock block && !block.hatchDefinition().hasSingleChannel()) {
+        part.rule().candidateBlocks().forEach(candidate -> {
+            if (candidate instanceof HatchBlock block && !block.hatchDefinition().hasSingleChannel()) {
                 var definition = block.hatchDefinition();
                 for (var channel : definition.channels()) {
                     combined.add(of(id, definition, channel.id()));
                 }
             }
-        }
+        });
     }
 
     private static void rejectCollisions(Set<String> physical, Set<String> combined) {
@@ -138,8 +138,8 @@ public final class LogicalHatchIds {
             return;
         }
         var literals = fixed.getOrDefault(segment + ":" + group, List.of());
-        boolean multi = parts.stream().flatMap(part -> part.rule().alternatives().stream())
-                .anyMatch(alt -> alt.block() instanceof HatchBlock block && !block.hatchDefinition().hasSingleChannel());
+        boolean multi = parts.stream().flatMap(part -> part.rule().candidateBlocks())
+                .anyMatch(candidate -> candidate instanceof HatchBlock block && !block.hatchDefinition().hasSingleChannel());
         if (!multi && literals.stream().noneMatch(FixedId::channel)) {
             return;
         }

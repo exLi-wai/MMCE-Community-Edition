@@ -47,9 +47,9 @@ public final class HatchConfigurationCardGameTests {
         var fluid = hatch(helper, 6, HatchKind.FLUID_INPUT);
         var output = hatch(helper, 8, HatchKind.FLUID_OUTPUT);
         int mask = (1 << Direction.WEST.get3DDataValue()) | (1 << Direction.UP.get3DDataValue());
-        source.resources().configuration().configureInputGroup(7, source.resources().configuration().groupRevision());
-        source.resources().configuration().configure(mask, null, source.resources().configuration().groupRevision());
-        fluid.resources().configuration().configureInputGroup(3, fluid.resources().configuration().groupRevision());
+        source.inputGroup().configureInputGroup(7, source.inputGroup().revision());
+        source.resources().configuration().setAutoIoMask(mask);
+        fluid.inputGroup().configureInputGroup(3, fluid.inputGroup().revision());
         fluid.resources().configuration().setAutoIoEnabled(Direction.DOWN, true);
         output.resources().configuration().setAutoIoEnabled(Direction.SOUTH, true);
         var player = player(helper, 1);
@@ -67,9 +67,9 @@ public final class HatchConfigurationCardGameTests {
         click(player, item, false);
         click(player, fluid, false);
         click(player, output, false);
-        helper.assertValueEqual(item.resources().configuration().inputGroup(), 7, "Compatible item input group");
+        helper.assertValueEqual(item.inputGroup().number(), 7, "Compatible item input group");
         helper.assertValueEqual(
-                fluid.resources().configuration().inputGroup(),
+                fluid.inputGroup().number(),
                 3,
                 "Cross-kind paste overwrote a fluid group");
         helper.assertTrue(
@@ -84,7 +84,7 @@ public final class HatchConfigurationCardGameTests {
         var target = hatch(helper, 4, HatchKind.FLUID_INPUT);
         var energy = hatch(helper, 6, HatchKind.ENERGY_OUTPUT);
         var player = player(helper, 2);
-        target.resources().configuration().configureInputGroup(4, target.resources().configuration().groupRevision());
+        target.inputGroup().configureInputGroup(4, target.inputGroup().revision());
         target.resources().configuration().setAutoIoEnabled(Direction.SOUTH, true);
         helper.assertValueEqual(
                 output.resources().configuration().autoIoMask(),
@@ -108,14 +108,14 @@ public final class HatchConfigurationCardGameTests {
                 target.resources().configuration().autoIoMask(),
                 0,
                 "Explicit zero should clear previously enabled faces");
-        helper.assertValueEqual(target.resources().configuration().inputGroup(), 4, "Output source has no input group");
+        helper.assertValueEqual(target.inputGroup().number(), 4, "Output source has no input group");
         if (Mods.MEKANISM.isLoaded()) {
             var chemical = hatch(helper, 8, HatchKind.CHEMICAL_INPUT);
             target.resources().configuration().setAutoIoEnabled(Direction.NORTH, true);
             click(player, target, true);
             click(player, chemical, false);
             helper.assertTrue(
-                    chemical.resources().configuration().inputGroup() == 4 && chemical.resources().configuration().autoIoMask() == target.resources().configuration().autoIoMask(),
+                    chemical.inputGroup().number() == 4 && chemical.resources().configuration().autoIoMask() == target.resources().configuration().autoIoMask(),
                     "Chemical input did not retain the existing fluid-group compatibility and faces");
         }
         helper.succeed();
@@ -135,22 +135,22 @@ public final class HatchConfigurationCardGameTests {
                 networkPos,
                 MachineRegistries.NETWORK_HATCHES.get("me_item_input_bus").get().defaultBlockState());
         var network = (ResourceHatchHost) level.getBlockEntity(networkPos);
-        ordinary.resources().configuration().configureInputGroup(3, ordinary.resources().configuration().groupRevision());
+        ordinary.inputGroup().configureInputGroup(3, ordinary.inputGroup().revision());
         ordinary.resources().configuration().setAutoIoEnabled(Direction.UP, false);
         var player = player(helper, 3);
         click(player, ordinary, true);
         click(player, network, false);
         helper.assertTrue(
-                network.resources().configuration().inputGroup() == 3 && network.resources().configuration().autoIoMask() == 0,
+                network.inputGroup().number() == 3 && network.resources().configuration().autoIoMask() == 0,
                 "Network input should accept the group from an ordinary input");
-        network.resources().configuration().configureInputGroup(5, network.resources().configuration().groupRevision());
+        network.inputGroup().configureInputGroup(5, network.inputGroup().revision());
         target.resources().configuration().setAutoIoEnabled(Direction.DOWN, false);
         int oldMask = target.resources().configuration().autoIoMask();
         click(player, network, true);
         helper.assertValueEqual(player.getMainHandItem().get(MachineDataComponents.CONFIGURATION_CARD.get()).entries().size(), 1, "Network copy left previous settings on card");
         click(player, target, false);
         helper.assertTrue(
-                target.resources().configuration().inputGroup() == 5 && target.resources().configuration().autoIoMask() == oldMask,
+                target.inputGroup().number() == 5 && target.resources().configuration().autoIoMask() == oldMask,
                 "Group-only card should preserve the target's faces");
         helper.succeed();
     }
@@ -172,9 +172,9 @@ public final class HatchConfigurationCardGameTests {
         click(player, source, true);
         helper.assertValueEqual(player.getMainHandItem().get(type), original, "Oversized inventory replaced held configuration");
         var settings = source.resources().configuration();
-        long revision = settings.groupRevision();
+        long revision = source.inputGroup().revision();
         click(player, source, false);
-        helper.assertTrue(settings.groupRevision() == revision && settings.inputGroup() == -1 && settings.autoIoMask() == 63,
+        helper.assertTrue(source.inputGroup().revision() == revision && source.inputGroup().number() == -1 && settings.autoIoMask() == 63,
                 "Incompatible paste changed hatch settings");
         player.inventoryMenu.setCarried(ItemStack.EMPTY);
         click(player, source, true);

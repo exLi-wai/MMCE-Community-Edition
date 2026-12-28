@@ -31,6 +31,9 @@ public interface ResourceHatchHost {
         }
     }
 
+    /** One input group for the physical block, independent of channel ordering. */
+    HatchInputGroup inputGroup();
+
     /** Single-channel compatibility only. Compound hosts require a channel id. */
     ResourceHatchComponent resources();
 

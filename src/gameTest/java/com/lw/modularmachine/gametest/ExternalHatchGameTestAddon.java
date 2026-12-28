@@ -5,11 +5,15 @@ import com.lw.modularmachine.api.hatch.ExternalHatchSpec;
 import com.lw.modularmachine.api.hatch.HatchChannelDeclaration;
 import com.lw.modularmachine.api.hatch.HatchDirection;
 import com.lw.modularmachine.api.hatch.HatchRegistration;
+import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.HatchBlock;
 import com.lw.modularmachine.block.mmcece.MachineHatchBlock;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
+import com.lw.modularmachine.machine.component.HatchBlockVariants;
 import com.lw.modularmachine.machine.component.HatchKind;
+import com.lw.modularmachine.machine.selection.RangedSelectionService;
 import com.lw.modularmachine.machine.structure.StructureService;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParser;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
 
@@ -30,10 +34,10 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
+import com.google.gson.JsonParser;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 /** Loaded only by the explicitly enabled external-hatch GameTest run. */
@@ -59,6 +63,9 @@ public final class ExternalHatchGameTestAddon {
         registerItem("duplex_bus", hatches.duplexBus());
         registerItem("multi_hatch", hatches.multiHatch());
         registerItem("energy_fluid_hatch", hatches.energyFluidHatch());
+        registerItem("powered_bus", hatches.poweredBus());
+        registerItem("dual_input", hatches.dualInput());
+        registerItem("energy_pair", hatches.energyPair());
     }
 
     private static RegisteredHatches declareHatches() {
@@ -79,7 +86,19 @@ public final class ExternalHatchGameTestAddon {
                 registerHatch(
                         "energy_fluid_hatch",
                         channel("energy", ResourceType.ENERGY, HatchDirection.OUTPUT, "normal"),
-                        channel("fluid", ResourceType.FLUID, HatchDirection.INPUT, "normal")));
+                        channel("fluid", ResourceType.FLUID, HatchDirection.INPUT, "normal")),
+                registerHatch(
+                        "powered_bus",
+                        channel("items", ResourceType.ITEM, HatchDirection.INPUT, "normal"),
+                        channel("supply", ResourceType.ENERGY, HatchDirection.INPUT, "normal")),
+                registerHatch(
+                        "dual_input",
+                        channel("left", ResourceType.ENERGY, HatchDirection.INPUT, "normal"),
+                        channel("right", ResourceType.ENERGY, HatchDirection.INPUT, "normal")),
+                registerHatch(
+                        "energy_pair",
+                        channel("supply", ResourceType.ENERGY, HatchDirection.INPUT, "normal"),
+                        channel("return_power", ResourceType.ENERGY, HatchDirection.OUTPUT, "normal")));
     }
 
     private static DeferredBlock<? extends Block> registerHatch(String path, HatchChannelDeclaration... channels) {
@@ -90,7 +109,7 @@ public final class ExternalHatchGameTestAddon {
         return HatchRegistration.register(BLOCKS, spec.build());
     }
 
-    private static RegisteredHatches requireRegisteredHatches() {
+    static RegisteredHatches requireRegisteredHatches() {
         if (registeredHatches == null) {
             throw new IllegalStateException("External hatch GameTest add-on was not enabled during mod construction");
         }
@@ -118,6 +137,35 @@ public final class ExternalHatchGameTestAddon {
     }
 
     @GameTest(template = "empty16")
+    public static void combinedInputsMatchBothAliasesAndKeepAllChannels(GameTestHelper helper) {
+        var hatches = requireRegisteredHatches();
+        var mixed = hatches.mixedHatch().get();
+        var state = mixed.defaultBlockState();
+        var parts = MachineDefinitionParser.parse(ResourceLocation.parse("mmcece_testaddon:alias_check"), JsonParser.parseString("""
+                {"parts":[
+                  {"offset":[1,0,0],"block":"item_input"},
+                  {"offset":[2,0,0],"block":"fluid_input"},
+                  {"offset":[3,0,0],"block":["item_input","fluid_input","minecraft:stone"]},
+                  {"offset":[4,0,0],"block":"mmcece_testaddon:mixed_hatch"}
+                ]}
+                """).getAsJsonObject()).parts();
+        for (var part : parts) {
+            helper.assertTrue(part.rule().matches(state), "Mixed input did not match " + part.id());
+            var resolved = part.resolveHatch(mixed);
+            helper.assertTrue(
+                    resolved.acceptsHatch(HatchKind.ITEM_INPUT) && resolved.acceptsHatch(HatchKind.FLUID_INPUT),
+                    "Alias matching discarded a channel at " + part.id());
+        }
+        helper.assertTrue(
+                parts.get(2).rule().alternatives().stream().filter(candidate -> candidate.block() == mixed).count() == 1,
+                "Overlapping aliases must expand the mixed hatch exactly once");
+        helper.assertTrue(
+                !parts.get(3).rule().matches(hatches.duplexBus().get().defaultBlockState()),
+                "Exact mixed hatch ID accepted another item input");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty16")
     public static void sparkManaOutputItemShowsStorageTooltip(GameTestHelper helper) {
         if (!Mods.BOTANIA.isLoaded()) {
             helper.succeed();
@@ -137,11 +185,14 @@ public final class ExternalHatchGameTestAddon {
         helper.assertTrue(tooltip.size() == 3, "Default external BlockItem must show all input and output channel details");
     }
 
-    private record RegisteredHatches(
-                                     DeferredBlock<? extends Block> mixedHatch,
-                                     DeferredBlock<? extends Block> duplexBus,
-                                     DeferredBlock<? extends Block> multiHatch,
-                                     DeferredBlock<? extends Block> energyFluidHatch) {}
+    record RegisteredHatches(
+                             DeferredBlock<? extends Block> mixedHatch,
+                             DeferredBlock<? extends Block> duplexBus,
+                             DeferredBlock<? extends Block> multiHatch,
+                             DeferredBlock<? extends Block> energyFluidHatch,
+                             DeferredBlock<? extends Block> poweredBus,
+                             DeferredBlock<? extends Block> dualInput,
+                             DeferredBlock<? extends Block> energyPair) {}
 
     private static void verifyHatch(
                                     GameTestHelper helper,
@@ -159,9 +210,15 @@ public final class ExternalHatchGameTestAddon {
         helper.assertTrue(entity instanceof MachineHatchBlockEntity, "Shared port entity missing");
         var hatch = (MachineHatchBlockEntity) entity;
         helper.assertTrue(hatch.hatchChannels().stream().map(channel -> channel.id()).toList().equals(channels), "Channel order changed");
-        helper.assertTrue(
-                Arrays.stream(HatchKind.values()).noneMatch(((HatchBlock) block)::matchesAlias) && ((HatchBlock) block).selectionId(holder.getId()).equals(holder.getId().toString()),
-                "External port structure identity must use its full block ID");
+        for (var kind : HatchKind.values()) {
+            boolean expected = hatch.hatchChannels().stream().anyMatch(channel -> channel.kind() == kind);
+            helper.assertTrue(((HatchBlock) block).matchesAlias(kind) == expected, "Wrong alias for " + holder.getId() + " / " + kind);
+            helper.assertTrue(
+                    HatchBlockVariants.forKind(kind).ids().contains(holder.getId()) == expected,
+                    "Wrong assembly candidate for " + holder.getId() + " / " + kind);
+        }
+        var exported = RangedSelectionService.exportPart(block.defaultBlockState(), MachineOrientation.IDENTITY, BlockPos.ZERO);
+        helper.assertTrue(exported.get("block").getAsString().equals(holder.getId().toString()), "Combined hatch export must preserve its full block ID");
         helper.assertTrue(
                 MachineRegistries.BLOCK_CATALOG.hasMachineTint(block),
                 "External port tint metadata missing");

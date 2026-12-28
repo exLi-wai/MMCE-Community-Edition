@@ -27,10 +27,6 @@ public final class TabPaneElement extends UiContainer {
         return add(new AbsoluteLayer(new UiBounds(0, bar, bounds().width(), bounds().height() - bar), false));
     }
 
-    public int active() {
-        return active;
-    }
-
     public void select(int index) {
         Objects.checkIndex(index, labels.size());
         if (index != active) {

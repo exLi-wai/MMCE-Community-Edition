@@ -5,8 +5,10 @@ import com.lw.modularmachine.block.HatchBlock;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.machine.component.HatchAutoTransfer;
+import com.lw.modularmachine.machine.component.HatchCardConfiguration;
 import com.lw.modularmachine.machine.component.HatchChannel;
 import com.lw.modularmachine.machine.component.HatchDefinition;
+import com.lw.modularmachine.machine.component.HatchInputGroup;
 import com.lw.modularmachine.machine.component.RemovalDrops;
 import com.lw.modularmachine.machine.component.ResourceHatchComponent;
 import com.lw.modularmachine.machine.component.ResourceHatchHost;
@@ -40,6 +42,13 @@ import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
 public final class MachineHatchBlockEntity extends MMBaseBlockEntity implements HatchMenuHost, ResourceHatchHost.Ordinary, ServerTicking {
+
+    private final HatchInputGroup inputGroup = addComponent(new HatchInputGroup(this));
+
+    @Override
+    public HatchInputGroup inputGroup() {
+        return inputGroup;
+    }
 
     /**
      * The private constructor keeps live inventory access inside this menu
@@ -151,6 +160,9 @@ public final class MachineHatchBlockEntity extends MMBaseBlockEntity implements 
         }
         byId = Collections.unmodifiableMap(index);
         channels = List.copyOf(index.values());
+        if (definition.hasSingleChannel()) {
+            addComponent(new HatchCardConfiguration(this));
+        }
         transfers = new HatchAutoTransfer.Schedule(channels);
     }
 

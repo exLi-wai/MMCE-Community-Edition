@@ -13,6 +13,7 @@ import net.minecraft.world.level.block.Block;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,6 +21,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.stream.Stream;
 
 /**
@@ -28,20 +30,28 @@ import java.util.stream.Stream;
  */
 public final class HatchBlockVariants {
 
-    private static final Map<HatchKind, HatchBlockVariants> VARIANTS = new EnumMap<>(HatchKind.class);
+    private static volatile Map<HatchKind, HatchBlockVariants> variants = catalog(Map.of());
 
-    static {
+    /** Publish once after block registration, before machine definitions are loaded on workers. */
+    public static void installRegistered(Map<ResourceLocation, Block> registered) {
+        variants = catalog(registered);
+    }
+
+    private static Map<HatchKind, HatchBlockVariants> catalog(Map<ResourceLocation, Block> registered) {
+        var result = new EnumMap<HatchKind, HatchBlockVariants>(HatchKind.class);
         for (var kind : HatchKind.values()) {
-            VARIANTS.put(kind, new HatchBlockVariants(kind));
+            result.put(kind, new HatchBlockVariants(kind, registered));
         }
+        return Map.copyOf(result);
     }
 
     private final HatchKind kind;
     private final Map<HatchTier, ResourceLocation> tiers;
     private final Optional<ResourceLocation> network;
+    private final Map<ResourceLocation, Block> additional;
     private final List<ResourceLocation> ids;
 
-    private HatchBlockVariants(HatchKind kind) {
+    private HatchBlockVariants(HatchKind kind, Map<ResourceLocation, Block> registered) {
         this.kind = kind;
         var nativeHatches = new LinkedHashMap<HatchTier, ResourceLocation>();
         if (kind.resource() != ResourceType.CHEMICAL || ChemicalPlatform.available()) {
@@ -58,6 +68,13 @@ public final class HatchBlockVariants {
         }
         var blocks = new ArrayList<>(tiers.values());
         network.ifPresent(blocks::add);
+        var extra = new LinkedHashMap<ResourceLocation, Block>();
+        registered.entrySet().stream()
+                .filter(entry -> !blocks.contains(entry.getKey()) && entry.getValue() instanceof HatchBlock hatch && hatch.matchesAlias(kind))
+                .sorted(Map.Entry.comparingByKey(Comparator.comparing(ResourceLocation::toString)))
+                .forEachOrdered(entry -> extra.put(entry.getKey(), entry.getValue()));
+        additional = Collections.unmodifiableMap(extra);
+        blocks.addAll(additional.keySet());
         ids = List.copyOf(blocks);
     }
 
@@ -70,7 +87,7 @@ public final class HatchBlockVariants {
     }
 
     public static HatchBlockVariants forKind(HatchKind kind) {
-        return VARIANTS.get(kind);
+        return variants.get(kind);
     }
 
     /**
@@ -78,22 +95,33 @@ public final class HatchBlockVariants {
      * invalid IDs.
      */
     public static boolean collectCandidate(String name, Set<ResourceLocation> result) {
+        return collectCandidate(name, (id, alias) -> result.add(id));
+    }
+
+    /** Report the declared alias before deduplication. A literal block ID has no alias. */
+    public static boolean collectCandidate(String name, BiConsumer<ResourceLocation, HatchKind> result) {
         var hatch = HatchKind.tryParseAlias(name);
         if (hatch != null) {
-            result.addAll(forKind(hatch).ids);
+            for (var id : forKind(hatch).ids()) {
+                result.accept(id, hatch);
+            }
             return true;
         }
         var id = ResourceLocation.tryParse(name);
         if (id == null) {
             return false;
         }
-        result.add(id);
+        result.accept(id, null);
         return true;
     }
 
-    /** Tier order, then the optional network variant. Used only for legacy aliases. */
+    /** Tier order, optional network variant, then other matching blocks by full ID. */
     public List<ResourceLocation> ids() {
         return ids;
+    }
+
+    public Map<ResourceLocation, Block> additional() {
+        return additional;
     }
 
     /** Main-thread only. Resolve lazily so assembly can charge one candidate per step. */

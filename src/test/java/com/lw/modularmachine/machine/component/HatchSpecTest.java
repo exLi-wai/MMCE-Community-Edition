@@ -27,7 +27,7 @@ class HatchSpecTest {
                 assertEquals(!network && (kind.resource() == ResourceType.FLUID || kind.resource() == ResourceType.CHEMICAL), spec.supportsContainer());
                 var modules = HatchMenuModules.descriptors(HatchDefinition.single(kind.path(), spec));
                 assertEquals(!energy && !network, modules.stream().anyMatch(m -> m.instanceId().startsWith("io_")));
-                assertEquals(!energy && kind.isInput(), modules.stream().anyMatch(m -> m.instanceId().startsWith("group_")));
+                assertEquals(!energy && kind.isInput(), modules.stream().anyMatch(m -> m.instanceId().equals("input_group")));
                 assertEquals(kind.resource() != ResourceType.ITEM, modules.stream().anyMatch(m -> m.instanceId().startsWith("gauge_")));
             }
         }

@@ -193,8 +193,7 @@ public final class HatchAutoTransferFairnessGameTests {
         var input = HatchAutoTransferGameTests.configuredItemBus(helper, pos, HatchKind.ITEM_INPUT, "tiny", 1);
         var chest = chest(helper, pos.west());
         chest.setItem(0, new ItemStack(Items.IRON_INGOT, 64));
-        input.resources().configuration()
-                .configure(1 << Direction.WEST.get3DDataValue(), null, input.resources().configuration().groupRevision());
+        input.resources().configuration().setAutoIoMask(1 << Direction.WEST.get3DDataValue());
         helper.startSequence().thenWaitUntil(() -> {
             var stack = input.resources().inventory().getStackInSlot(0);
             helper.assertTrue(stack.is(Items.IRON_INGOT) && stack.getCount() == 64, "Waiting for the first iron stack");
@@ -221,7 +220,7 @@ public final class HatchAutoTransferFairnessGameTests {
         var output = HatchAutoTransferGameTests.configuredItemBus(helper, pos, HatchKind.ITEM_OUTPUT, "tiny", 1);
         var west = chest(helper, pos.west());
         var east = HatchAutoTransferGameTests.configuredItemBus(helper, pos.east(), HatchKind.ITEM_INPUT, "normal", 512);
-        east.resources().configuration().configure(0, null, east.resources().configuration().groupRevision());
+        east.resources().configuration().setAutoIoMask(0);
         enableBothFaces(output);
         var sequence = helper.startSequence();
         int batches = 6;
@@ -311,9 +310,8 @@ public final class HatchAutoTransferFairnessGameTests {
         var pos = helper.absolutePos(new BlockPos(5, 4, 5));
         var output = HatchAutoTransferGameTests.configuredItemBus(helper, pos, HatchKind.ITEM_OUTPUT, "tiny", 1);
         var processor = HatchAutoTransferGameTests.configuredItemBus(helper, pos.east(), HatchKind.ITEM_INPUT, "normal", 2);
-        processor.resources().configuration().configure(0, null, processor.resources().configuration().groupRevision());
-        output.resources().configuration()
-                .configure(1 << Direction.EAST.get3DDataValue(), null, output.resources().configuration().groupRevision());
+        processor.resources().configuration().setAutoIoMask(0);
+        output.resources().configuration().setAutoIoMask(1 << Direction.EAST.get3DDataValue());
         int[] processed = new int[2];
         helper.onEachTick(() -> {
             for (int slot = 0; slot < processed.length; slot++) {
@@ -356,8 +354,7 @@ public final class HatchAutoTransferFairnessGameTests {
         var output = HatchAutoTransferGameTests.configuredItemBus(helper, pos, HatchKind.ITEM_OUTPUT, "tiny", 1);
         var neighbor = new FullInventory();
         passiveInventory(helper, pos.east(), neighbor);
-        output.resources().configuration()
-                .configure(1 << Direction.EAST.get3DDataValue(), null, output.resources().configuration().groupRevision());
+        output.resources().configuration().setAutoIoMask(1 << Direction.EAST.get3DDataValue());
         output.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND));
         long[] shrinkTick = new long[1];
         helper.startSequence()
@@ -404,7 +401,7 @@ public final class HatchAutoTransferFairnessGameTests {
                                 return handler;
                             }
                         }));
-        bus.resources().configuration().configure(0, null, bus.resources().configuration().groupRevision());
+        bus.resources().configuration().setAutoIoMask(0);
     }
 
     private static ChestBlockEntity chest(GameTestHelper helper, BlockPos pos) {
@@ -414,7 +411,7 @@ public final class HatchAutoTransferFairnessGameTests {
 
     private static void enableBothFaces(MachineHatchBlockEntity output) {
         int mask = (1 << Direction.WEST.get3DDataValue()) | (1 << Direction.EAST.get3DDataValue());
-        output.resources().configuration().configure(mask, null, output.resources().configuration().groupRevision());
+        output.resources().configuration().setAutoIoMask(mask);
     }
 
     private static final class FullInventory implements IItemHandler {

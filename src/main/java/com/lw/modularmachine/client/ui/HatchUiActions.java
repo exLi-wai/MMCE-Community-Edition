@@ -24,8 +24,8 @@ public record HatchUiActions(Map<String, Action> buttons, UiRoot.Actions send) {
         buttons = Map.copyOf(buttons);
     }
 
-    public boolean hasFaces(String channel) {
-        return buttons.containsKey(Module.AUTO_IO.instanceId(channel) + "." + Direction.UP.getName());
+    public Action face(String channel, Direction face) {
+        return buttons.getOrDefault(Module.AUTO_IO.instanceId(channel) + "." + face.getName(), Action.DISABLED);
     }
 
     public static HatchUiActions single(HatchDefinition definition, Action group, Action gauge, Action settings, BooleanSupplier editable, Consumer<Direction> toggle) {
@@ -39,7 +39,7 @@ public record HatchUiActions(Map<String, Action> buttons, UiRoot.Actions send) {
             buttons.put("gauge.activate", activate);
         }
         if (spec.supportsInputGroup() && group != null) {
-            buttons.put(Module.GROUP.instanceId(id) + ".open", group);
+            buttons.put(HatchMenuModules.INPUT_GROUP + ".open", group);
             buttons.put("group.open", group);
         }
         if (spec.supportsAutoIoSettings() && settings != null) {
@@ -53,7 +53,7 @@ public record HatchUiActions(Map<String, Action> buttons, UiRoot.Actions send) {
         return new HatchUiActions(buttons, (index, action, bytes) -> {});
     }
 
-    public static HatchUiActions combined(HatchDefinition definition, List<ModuleDescriptor> modules, UiBindingSource source, UiRoot.Actions send, BooleanSupplier allowed, BooleanSupplier holding) {
+    public static HatchUiActions combined(HatchDefinition definition, List<ModuleDescriptor> modules, UiBindingSource source, UiRoot.Actions send, BooleanSupplier allowed, BooleanSupplier holding, Action settings) {
         if (definition.hasSingleChannel() || !HatchMenuModules.descriptors(definition).equals(modules)) {
             throw new IllegalArgumentException("Unexpected port modules");
         }
@@ -62,6 +62,7 @@ public record HatchUiActions(Map<String, Action> buttons, UiRoot.Actions send) {
             String name = descriptor.instanceId();
             int index = descriptor.moduleIndex();
             if (Module.AUTO_IO.matches(name)) {
+                buttons.put("auto_io.open", settings);
                 var editable = UiBindingPredicate.flag(name + ".editable");
                 for (var face : Direction.values()) {
                     buttons.put(name + "." + face.getName(), new Action(() -> allowed.getAsBoolean() && editable.test(source), () -> {
@@ -70,7 +71,7 @@ public record HatchUiActions(Map<String, Action> buttons, UiRoot.Actions send) {
                         send.send(index, HatchMenuModules.SET_FACE, HatchMenuModules.AUTO_IO.encodeAction(HatchMenuModules.SET_FACE, change));
                     }));
                 }
-            } else if (Module.GROUP.matches(name)) {
+            } else if (HatchMenuModules.INPUT_GROUP.equals(name)) {
                 var ready = UiBindingPredicate.exists(name + ".value");
                 buttons.put(name + ".open", new Action(() -> allowed.getAsBoolean() && ready.test(source), () -> send.send(index, HatchMenuModules.ACTIVATE, new byte[0])));
             } else {

@@ -1,5 +1,6 @@
 package com.lw.modularmachine.client.screen.hatch;
 
+import com.lw.modularmachine.api.hatch.HatchFeatures.Module;
 import com.lw.modularmachine.client.screen.InputGroupWidgets;
 import com.lw.modularmachine.client.screen.MachineContainerScreen;
 import com.lw.modularmachine.client.ui.AbsoluteLayer;
@@ -9,6 +10,7 @@ import com.lw.modularmachine.client.ui.HatchUiAutoAssembler;
 import com.lw.modularmachine.client.ui.UiBounds;
 import com.lw.modularmachine.client.ui.UiLayer;
 import com.lw.modularmachine.client.ui.template.UiControls.Action;
+import com.lw.modularmachine.machine.component.HatchChannelSpec;
 import com.lw.modularmachine.machine.component.HatchDefinition;
 import com.lw.modularmachine.menu.PlayerInventorySlots.Position;
 import com.lw.modularmachine.menu.hatch.HatchAutoIoMenu;
@@ -44,6 +46,8 @@ abstract class HatchAutoIoScreen<M extends AbstractContainerMenu & HatchAutoIoMe
     private int capturedButtons;
     private int pressedButtons;
     private @Nullable Button group;
+    private HatchUiAutoAssembler.Host currentHost;
+    private List<HatchChannelSpec> ioChannels = List.of();
     private HatchUiAutoAssembler.Screen assembled;
 
     HatchAutoIoScreen(M menu, Inventory inventory, Component title) {
@@ -58,7 +62,11 @@ abstract class HatchAutoIoScreen<M extends AbstractContainerMenu & HatchAutoIoMe
     protected final void init() {
         capturedButtons |= pressedButtons;
         pressedButtons = 0;
-        assembled = HatchUiAutoAssembler.DEFAULT.assemble(host(), width, height, this::mount);
+        currentHost = host();
+        var definition = currentHost.definition();
+        ioChannels = definition.hasSingleChannel() ? List.of() : definition.channels().stream()
+                .filter(channel -> channel.spec().supportsAutoIoSettings()).toList();
+        assembled = HatchUiAutoAssembler.DEFAULT.assemble(currentHost, width, height, this::mount);
         installUi(assembled.root(), assembled.panel().bounds(), assembled.generation());
         super.init();
         if (group != null) {
@@ -82,7 +90,7 @@ abstract class HatchAutoIoScreen<M extends AbstractContainerMenu & HatchAutoIoMe
             mountLegacy(screen);
         }
         var entry = menu.canGroupInput() ? InputGroupWidgets.entry(menu.containerId, bounds.x() + bounds.width(), bounds.y() + 4) : null;
-        var gear = menu.canConfigureAutoIo() ? settingsButton(bounds.x(), bounds.y()) : null;
+        var gear = currentHost.actions().buttons().containsKey("auto_io.open") ? settingsButton(bounds.x(), bounds.y()) : null;
         if (entry != null) {
             candidate.root().exclude(() -> entry.visible ? entry.getRectangle() : null);
         }
@@ -121,9 +129,13 @@ abstract class HatchAutoIoScreen<M extends AbstractContainerMenu & HatchAutoIoMe
 
     protected final HatchUiActions singleActions(HatchDefinition definition, Action gauge) {
         var openGroup = menu.canGroupInput() ? new Action(this::mayAct, () -> group.onPress()) : null;
-        var openSettings = menu.canConfigureAutoIo() ? new Action(() -> panel == null, this::openPanel) : null;
+        var openSettings = menu.canConfigureAutoIo() ? settingsAction() : null;
         return HatchUiActions.single(definition, openGroup, gauge, openSettings,
                 () -> mayAct() && menu.mayEditAutoIo() && edits.canSend(), this::toggleFace);
+    }
+
+    protected final Action settingsAction() {
+        return new Action(() -> panel == null, this::openPanel);
     }
 
     protected final UiBindingValue autoIoBinding(String key) {
@@ -137,7 +149,7 @@ abstract class HatchAutoIoScreen<M extends AbstractContainerMenu & HatchAutoIoMe
     }
 
     private Button settingsButton(int left, int top) {
-        var label = HatchAutoIoPanel.title(menu);
+        var label = ioChannels.isEmpty() ? HatchAutoIoPanel.title(menu) : Component.translatable("gui.mmcece.port_auto_io.settings");
         var button = new Button(
                 Math.max(0, left - 20),
                 top + 4,
@@ -161,6 +173,10 @@ abstract class HatchAutoIoScreen<M extends AbstractContainerMenu & HatchAutoIoMe
     }
 
     private void toggleFace(Direction face) {
+        if (!ioChannels.isEmpty()) {
+            currentHost.actions().face(panel.selectedChannel(), face).invoke();
+            return;
+        }
         syncEdits();
         if (menu.canConfigureAutoIo() && minecraft.gameMode != null) {
             int button = edits.click(face);
@@ -171,12 +187,11 @@ abstract class HatchAutoIoScreen<M extends AbstractContainerMenu & HatchAutoIoMe
     }
 
     private void openPanel() {
-        if (panel != null || !menu.canConfigureAutoIo()) {
+        if (panel != null || settings == null) {
             return;
         }
         cancelSlotGesture();
         setFocused(null);
-        syncEdits();
         panel = new HatchAutoIoPanel(
                 settings.getMessage(),
                 minecraft.level,
@@ -184,8 +199,11 @@ abstract class HatchAutoIoScreen<M extends AbstractContainerMenu & HatchAutoIoMe
                 edits,
                 this::toggleFace,
                 this::closePanel,
+                ioChannels,
+                this::syncEdits,
                 leftPos,
                 topPos + 4);
+        syncEdits();
         panel.init(minecraft, width, height);
     }
 
@@ -198,13 +216,23 @@ abstract class HatchAutoIoScreen<M extends AbstractContainerMenu & HatchAutoIoMe
 
     private void syncEdits() {
         if (panel != null && minecraft.getLastInputType().isKeyboard()) {
-            panel.syncKeyboardEdits(
-                    menu.autoIoMask(),
-                    menu.autoIoAcknowledgement(),
-                    menu.mayEditAutoIo(),
-                    this::afterKeyboardAction);
+            panel.syncKeyboardEdits(this::readFaces, this::afterKeyboardAction);
         } else {
+            readFaces();
+        }
+    }
+
+    private void readFaces() {
+        if (currentHost.definition().hasSingleChannel()) {
             edits.synchronize(menu.autoIoMask(), menu.autoIoAcknowledgement(), menu.mayEditAutoIo());
+        } else if (panel != null) {
+            String name = Module.AUTO_IO.instanceId(panel.selectedChannel());
+            var source = currentHost.bindings();
+            boolean editable = source.get(name + ".editable") instanceof UiBindingValue.BooleanValue(boolean allowed) && allowed;
+            edits.displayModule(source.integer(name + ".mask"), editable && mayAct());
+        }
+        if (panel != null) {
+            panel.updatePermissions();
         }
     }
 
@@ -213,7 +241,7 @@ abstract class HatchAutoIoScreen<M extends AbstractContainerMenu & HatchAutoIoMe
         if (panel == null) {
             super.updateNarrationState(output);
         } else {
-            edits.synchronize(menu.autoIoMask(), menu.autoIoAcknowledgement(), menu.mayEditAutoIo());
+            readFaces();
             panel.narrate(output, minecraft.getLastInputType().isKeyboard());
         }
     }
@@ -264,6 +292,7 @@ abstract class HatchAutoIoScreen<M extends AbstractContainerMenu & HatchAutoIoMe
         if (button == 0 && !panel.bounds().containsPoint((int) Math.floor(x), (int) Math.floor(y))) {
             closePanel();
         } else {
+            syncEdits();
             panel.mouseClicked(x, y, button);
         }
         return true;
@@ -302,6 +331,7 @@ abstract class HatchAutoIoScreen<M extends AbstractContainerMenu & HatchAutoIoMe
     public boolean keyPressed(int key, int scanCode, int modifiers) {
         refreshLayout();
         if (panel != null) {
+            syncEdits();
             panel.keyPressed(key, scanCode, modifiers);
             return true;
         }

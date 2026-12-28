@@ -2,6 +2,7 @@ package com.lw.modularmachine.client.screen;
 
 import com.lw.modularmachine.api.upgrade.UpgradeRatio.Display;
 import com.lw.modularmachine.block.MMBaseBlock;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.client.screen.hatch.GroupInputScreen;
 import com.lw.modularmachine.client.screen.hatch.LegacyHatchScreen;
@@ -177,10 +178,28 @@ class AuxiliaryScreenTest {
         }
     }
 
+    @Test
+    void combinedGroupMenuOpensWithOnlyTheHatchPosition() throws ReflectiveOperationException {
+        var hatch = mock(MachineHatchBlockEntity.class, RETURNS_DEEP_STUBS);
+        when(hatch.getBlockPos()).thenReturn(BlockPos.ZERO);
+        when(hatch.inputGroup().canGroupInput()).thenReturn(true);
+        when(minecraft.level.getBlockEntity(BlockPos.ZERO)).thenReturn(hatch);
+        var buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            buffer.writeBlockPos(BlockPos.ZERO);
+            var menu = construct(MachineRegistries.GROUP_INPUT_MENU, () -> new GroupInputMenu(1, inventory, buffer));
+            assertSame(hatch, menu.hatch());
+            assertFalse(buffer.isReadable());
+            verify(hatch, never()).hatchChannel(anyString());
+        } finally {
+            buffer.release();
+        }
+    }
+
     private GroupInputScreen group() throws ReflectiveOperationException {
         var hatch = mock(HatchMenuHost.class, RETURNS_DEEP_STUBS);
         when(hatch.getBlockPos()).thenReturn(BlockPos.ZERO);
-        when(hatch.resources().id()).thenReturn("main");
+        when(hatch.inputGroup().canGroupInput()).thenReturn(true);
         var menu = spy(construct(MachineRegistries.GROUP_INPUT_MENU, () -> new GroupInputMenu(1, inventory, hatch)));
         doNothing().when(menu).requestGroup(anyInt());
         doReturn(true).when(menu).stillValid(minecraft.player);

@@ -38,8 +38,8 @@ public final class MachineHatchScreen extends HatchAutoIoScreen<MachineHatchMenu
         }
         var view = menu.moduleView();
         var actions = HatchUiActions.combined(definition, view.descriptors(), view,
-                (index, id, data) -> MenuModuleNetwork.send(view, index, id, data), this::mayAct, this::holdingItem);
-        return new HatchUiAutoAssembler.Host(menu.hatchId(), definition, menu.slotPlan(), combined.channels(), view, actions);
+                (index, id, data) -> MenuModuleNetwork.send(view, index, id, data), this::mayAct, this::holdingItem, settingsAction());
+        return new HatchUiAutoAssembler.Host(menu.hatchId(), definition, menu.slotPlan(), combined.channels(), bindings(), actions);
     }
 
     @Override
@@ -56,7 +56,8 @@ public final class MachineHatchScreen extends HatchAutoIoScreen<MachineHatchMenu
 
     public UiBindingSource bindings() {
         if (menu.combinedSlots() != null) {
-            return menu.moduleView();
+            var view = menu.moduleView();
+            return key -> "auto_io.open".equals(key) ? autoIoBinding(key) : view.get(key);
         }
         return key -> switch (key) {
             case "port.slots" -> new UiBindingValue.LongValue(menu.hatchSlots());

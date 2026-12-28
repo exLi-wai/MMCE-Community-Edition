@@ -12,6 +12,7 @@ import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBloc
 import com.lw.modularmachine.machine.component.HatchBuilder;
 import com.lw.modularmachine.machine.component.HatchChannel;
 import com.lw.modularmachine.machine.component.HatchDefinition;
+import com.lw.modularmachine.machine.component.HatchInputGroup;
 import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.component.ResourceHatchComponent;
 import com.lw.modularmachine.machine.component.ResourceHatchHost;
@@ -100,6 +101,13 @@ class MultiChannelRecipeTest {
     }
 
     private static final class Host extends MMBaseBlockEntity implements ResourceHatchHost {
+
+        private final HatchInputGroup inputGroup = addComponent(new HatchInputGroup(this));
+
+        @Override
+        public HatchInputGroup inputGroup() {
+            return inputGroup;
+        }
 
         private final List<HatchChannel> channels = new ArrayList<>();
 
@@ -664,9 +672,10 @@ class MultiChannelRecipeTest {
                 .channel("second", HatchKind.ITEM_INPUT, HatchTier.ITEMS.getFirst()).build());
         items.inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 1));
         second.inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 1));
-        assertTrue(second.configuration().configureInputGroup(3, 0));
+        assertTrue(host.inputGroup().configureInputGroup(3, 0));
         var shared = capture();
-        assertEquals(List.of("line/feed/first"), shared.hatches().stream().map(RecipeHatchSnapshot::logicalPartId).toList());
+        assertTrue(shared.hatches().isEmpty());
+        assertTrue(shared.withInputGroup(2).hatches().isEmpty());
         PatternProductionService.discover(factory, level);
         var capture = shared.beginMissingFactoryInputs("main", mock(RecipeCatalog.class));
         assertNotNull(capture);
@@ -675,7 +684,7 @@ class MultiChannelRecipeTest {
         assertNotNull(miss);
         assertFalse(miss.hatchChanged(second));
         var grouped = shared.withInputGroup(3);
-        assertEquals(2, grouped.hatches().size());
+        assertEquals(List.of("line/feed/first", "line/feed/second"), grouped.hatches().stream().map(RecipeHatchSnapshot::logicalPartId).toList());
         try (var held = second.items().acquire(second.resourceRevision())) {
             var transaction = new RecipeResourceTransaction();
             var inputs = new RecipeStartupInputs(transaction);
@@ -819,12 +828,15 @@ class MultiChannelRecipeTest {
     @Test
     void run5KeepsLogicalGroupsAndRejectsRoleOrChannelReplacement() throws Exception {
         install(MIXED);
-        assertTrue(second.configuration().configureInputGroup(7, 0));
+        assertTrue(host.inputGroup().configureInputGroup(7, 0));
         var ticket = capture().withInputGroup(7);
         var run = prepare(ticket, recipe(true, false)).run();
         var tag = run.save();
         assertEquals(5, tag.getInt("schema"));
-        assertEquals(2, tag.getList("ports", Tag.TAG_COMPOUND).size());
+        var ports = tag.getList("ports", Tag.TAG_COMPOUND);
+        assertEquals(2, ports.size());
+        assertEquals(7, ports.getCompound(0).getInt("input_group"));
+        assertEquals(7, ports.getCompound(1).getInt("input_group"));
         var restored = FrozenRecipeRun.read(tag, registries);
         assertEquals(Map.of("line/feed/items", HatchKind.ITEM_INPUT, "line/feed/fluids", HatchKind.FLUID_INPUT), restored.logicalHatches());
         assertTrue(restored.matchesBindings(registration));
@@ -836,7 +848,7 @@ class MultiChannelRecipeTest {
         assertFalse(restored.matchesBindings(RecipeHatchStructure.create(factory, changed, "")));
         assertFalse(restored.matchesBindings(RecipeHatchStructure.create(factory, DUPLEX, "")));
         assertFalse(restored.matchesBindings(RecipeHatchStructure.create(factory, MIXED, "other")));
-        assertTrue(second.configuration().configureInputGroup(8, 1));
+        assertTrue(host.inputGroup().configureInputGroup(8, 1));
         assertFalse(ticket.matchesLive());
         assertFalse(restored.matchesInputGroups(capture().withInputGroup(8)));
     }

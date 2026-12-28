@@ -2,6 +2,7 @@ package com.lw.modularmachine.machine.assembly;
 
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.HatchBlock;
+import com.lw.modularmachine.machine.component.HatchBlockVariants;
 import com.lw.modularmachine.machine.orientation.PropertySpace;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
@@ -16,6 +17,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CancellationException;
 
 /**
@@ -202,10 +204,21 @@ public final class ProjectionRules {
                 return left;
             }
             var hatch = left.hatch() == null ? right : left;
-            var exact = left.hatch() == null ? left : right;
-            budget.use(exact.alternatives().size());
-            var matches = exact.alternatives().stream()
-                    .filter(alt -> alt.block() instanceof HatchBlock block && block.matchesAlias(hatch.hatch())).toList();
+            var other = left.hatch() == null ? left : right;
+            List<MachineDefinition.Alternative> matches;
+            if (other.hatch() == null) {
+                budget.use(other.alternatives().size());
+                matches = other.alternatives().stream()
+                        .filter(alt -> alt.block() instanceof HatchBlock block && block.matchesAlias(hatch.hatch())).toList();
+            } else {
+                // Only combined hatches can satisfy two different aliases at one position.
+                var candidates = HatchBlockVariants.forKind(other.hatch()).additional();
+                budget.use(candidates.size());
+                matches = candidates.entrySet().stream()
+                        .filter(entry -> entry.getValue() instanceof HatchBlock block && block.matchesAlias(hatch.hatch()))
+                        .map(entry -> new MachineDefinition.Alternative(new StateOrientationAdapters.BlockSnapshot(entry.getKey(), entry.getValue(), Map.of()), Map.of()))
+                        .toList();
+            }
             if (matches.isEmpty()) {
                 throw failure(Failure.CONFLICT, group, part);
             }

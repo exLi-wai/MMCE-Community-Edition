@@ -26,7 +26,7 @@ public interface HatchBlock {
     }
 
     default boolean matchesAlias(HatchKind alias) {
-        return hatchDefinition().hasSingleChannel() && kind() == alias;
+        return hasChannel(alias);
     }
 
     default String selectionId(ResourceLocation blockId) {

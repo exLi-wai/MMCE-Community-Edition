@@ -3,6 +3,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.machine.component.HatchChannel;
+import com.lw.modularmachine.machine.component.HatchInputGroup;
 import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.component.HatchResourceAccess;
 import com.lw.modularmachine.machine.component.ResourceHatchComponent;
@@ -168,11 +169,11 @@ final class RecipeTicketProof {
     record GroupStamp(String part, ResourceHatchHost host, HatchChannel channel, ResourceHatchComponent resources, int group, long revision) {
 
         GroupStamp(String part, HatchChannel channel) {
-            this(part, channel.host(), channel, channel.resources(), channel.resources().configuration().inputGroup(), channel.resources().configuration().groupRevision());
+            this(part, channel.host(), channel, channel.resources(), HatchInputGroup.numberFor(channel), HatchInputGroup.revisionFor(channel));
         }
 
         boolean current(ServerLevel level) {
-            return HatchResourceAccess.current(level, host.getBlockPos(), host, channel, resources) && resources.configuration().groupRevision() == revision && resources.configuration().inputGroup() == group;
+            return HatchResourceAccess.current(level, host.getBlockPos(), host, channel, resources) && HatchInputGroup.revisionFor(channel) == revision && HatchInputGroup.numberFor(channel) == group;
         }
     }
 
@@ -305,7 +306,7 @@ final class RecipeTicketProof {
                         Fence.INPUT_GROUP,
                         group.part(),
                         group.revision(),
-                        group.resources().configuration().groupRevision());
+                        HatchInputGroup.revisionFor(group.channel()));
             }
         }
         scriptFailure = scriptInvalidation();

@@ -103,7 +103,7 @@ class HatchTemplateHostTest {
                 assertEquals(0, bytes.length);
             }
             sent.add(name);
-        }, permitted::get, () -> true);
+        }, permitted::get, () -> true, new Action(() -> true, () -> sent.add("settings")));
         return new Host(id, definition, slots.plan(), slots.channels(), source, actions);
     }
 
@@ -359,11 +359,14 @@ class HatchTemplateHostTest {
         assertEquals(new Position(165, 149), screen.positions().get(85));
         assertEquals(new Position(33, 175), screen.positions().get(86));
         assertEquals(new Position(177, 175), screen.positions().get(94));
+        assertEquals(1, screen.root().exclusionAreas().size());
+        assertTrue(screen.root().covers(LARGE.x() + 13, LARGE.y() + 91));
+        assertFalse(screen.root().covers(LARGE.x() + LARGE.width() + 4, LARGE.y() + 130));
         click(screen, 13, 91);
         click(screen, 66, 91);
         click(screen, 121, 91);
         assertTrue(sent.isEmpty());
-        values.put("group_items.value", new UiBindingValue.LongValue(-1));
+        values.put("input_group.value", new UiBindingValue.LongValue(-1));
         values.put("gauge_water.capacity", new UiBindingValue.LongValue(100));
         values.put("io_items.editable", new UiBindingValue.BooleanValue(true));
         click(screen, 13, 91);
@@ -372,7 +375,7 @@ class HatchTemplateHostTest {
         click(screen, 170, 14);
         permitted.set(false);
         click(screen, 121, 91);
-        assertEquals(List.of("group_items", "gauge_water", "io_items", "gauge_water"), sent);
+        assertEquals(List.of("input_group", "gauge_water", "io_items", "gauge_water"), sent);
         for (int i = 0; i < 12; i++) {
             wheel(screen, 13, 11, -1);
         }
@@ -392,9 +395,9 @@ class HatchTemplateHostTest {
         assertEquals(new Position(13, 13), screen.positions().get(0));
         assertEquals(new Position(119, 13), screen.positions().get(40));
         assertEquals(new Position(30, 118), screen.positions().get(44));
-        assertEquals(2, screen.root().exclusionAreas().size());
-        assertTrue(screen.root().covers(47, 58));
-        click(screen, -43, 7);
+        assertEquals(1, screen.root().exclusionAreas().size());
+        assertFalse(screen.root().covers(47, 58));
+        assertTrue(screen.root().covers(311, 56));
         wheel(screen, 13, 14, -1);
         assertEquals(new Position(13, 13), screen.positions().get(5));
         assertEquals(new Position(119, 13), screen.positions().get(40));
@@ -404,7 +407,7 @@ class HatchTemplateHostTest {
     }
 
     @Test
-    void tabsHideOldSidebarAndRestoreScrolledSlotsIncludingChemicalPage() {
+    void tabsShareHatchGroupAndRestoreScrolledSlotsIncludingChemicalPage() {
         var definition = IN.itemOutput("out", HatchTier.ITEMS.getFirst()).chemicalInput("gas", HatchTier.CHEMICALS.getFirst()).build();
         var screen = open(combined(id("multi_hatch"), definition, BOTH));
         assertEquals(new UiBounds(6, 5, 208, 109), screen.tabs().bounds());
@@ -413,16 +416,20 @@ class HatchTemplateHostTest {
         assertEquals(new Position(15, 25), before.get(6));
         assertTrue(screen.root().covers(311, 56));
         click(screen, 76, 10);
-        assertFalse(screen.root().covers(311, 56));
-        assertTrue(screen.root().covers(47, 58));
+        assertTrue(screen.root().covers(311, 56));
+        values.put("input_group.value", new UiBindingValue.LongValue(-1));
+        click(screen, 225, 10);
+        assertFalse(screen.root().covers(47, 58));
         assertFalse(screen.positions().containsKey(6));
         assertEquals(new Position(21, 28), screen.positions().get(40));
         click(screen, 185, 10);
         assertEquals(36, screen.positions().size());
         assertFalse(screen.root().covers(47, 58));
+        assertTrue(screen.root().covers(311, 56));
+        click(screen, 225, 10);
         values.put("gauge_gas.capacity", new UiBindingValue.LongValue(10));
         click(screen, 150, 35);
-        assertEquals(List.of("gauge_gas"), sent);
+        assertEquals(List.of("input_group", "input_group", "gauge_gas"), sent);
         click(screen, 10, 10);
         assertEquals(before, screen.positions());
     }
@@ -451,6 +458,7 @@ class HatchTemplateHostTest {
             "\"rules\":[{\"id\":\"player.inventory\",\"x\":4,\"y\":90,\"width\":161,\"height\":54}]",
             "\"rules\":[{\"id\":\"player.hotbar\",\"x\":12,\"y\":190,\"width\":162,\"height\":18}]",
             "\"rules\":[{\"id\":\"in\",\"x\":8,\"y\":2,\"width\":108,\"height\":72,\"columns\":7}]",
+            "\"rules\":[{\"id\":\"io_out\",\"x\":-44,\"y\":6,\"width\":44,\"height\":72}]",
             "\"layout\":\"absolute\"",
             "\"elements\":[{\"kind\":\"button\",\"id\":\"b\",\"x\":1,\"y\":2,\"width\":10,\"height\":10,\"text\":\"x\",\"layer\":\"OVERLAY\",\"action\":\"group_out.open\"}]",
             "\"elements\":[{\"kind\":\"button\",\"id\":\"b\",\"x\":1,\"y\":2,\"width\":10,\"height\":10,\"text\":\"x\",\"layer\":\"OVERLAY\",\"action\":\"send_packet\"}]",

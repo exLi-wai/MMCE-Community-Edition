@@ -41,7 +41,7 @@ public final class MachineHatchBlock extends MMBaseBlock<MachineHatchBlockEntity
             ResourceType.CHEMICAL,
             MachineHatchBlock::appendChemicalTooltip);
     private final HatchDefinition definition;
-    private final boolean legacyAliases;
+    private final boolean aliasesEnabled;
     private final boolean analogOutput;
     private final HatchResourceAccess.Containers containers;
 
@@ -49,7 +49,7 @@ public final class MachineHatchBlock extends MMBaseBlock<MachineHatchBlockEntity
         this(properties, definition, true);
     }
 
-    private MachineHatchBlock(Properties properties, HatchDefinition definition, boolean legacyAliases) {
+    private MachineHatchBlock(Properties properties, HatchDefinition definition, boolean aliasesEnabled) {
         super(properties);
         if (definition.channels().stream().anyMatch(channel -> channel.spec().network())) {
             throw new IllegalArgumentException("Network channels require a network block");
@@ -57,25 +57,25 @@ public final class MachineHatchBlock extends MMBaseBlock<MachineHatchBlockEntity
         this.definition = definition;
         analogOutput = definition.channels().stream().anyMatch(channel -> channel.spec().supportsComparator());
         containers = new HatchResourceAccess.Containers(definition);
-        this.legacyAliases = legacyAliases;
+        this.aliasesEnabled = aliasesEnabled;
     }
 
-    public static MachineHatchBlock registered(Properties properties, HatchDefinition definition, boolean legacyAliases) {
-        return new MachineHatchBlock(properties, definition, legacyAliases);
+    public static MachineHatchBlock registered(Properties properties, HatchDefinition definition, boolean aliasesEnabled) {
+        return new MachineHatchBlock(properties, definition, aliasesEnabled);
     }
 
     public static MachineHatchBlock external(Properties properties, HatchDefinition definition) {
-        return new MachineHatchBlock(properties, definition, false);
+        return new MachineHatchBlock(properties, definition, !definition.hasSingleChannel());
     }
 
     @Override
     public boolean matchesAlias(HatchKind alias) {
-        return legacyAliases && HatchBlock.super.matchesAlias(alias);
+        return aliasesEnabled && HatchBlock.super.matchesAlias(alias);
     }
 
     @Override
     public String selectionId(ResourceLocation blockId) {
-        return legacyAliases ? HatchBlock.super.selectionId(blockId) : blockId.toString();
+        return aliasesEnabled ? HatchBlock.super.selectionId(blockId) : blockId.toString();
     }
 
     @Override
@@ -102,7 +102,9 @@ public final class MachineHatchBlock extends MMBaseBlock<MachineHatchBlockEntity
         for (var channel : definition.channels()) {
             var spec = channel.spec();
             TOOLTIPS.get(spec.kind().resource()).accept(spec, tooltip);
-            appendInputGroupTooltip(spec, tooltip);
+        }
+        if (definition.supportsInputGroup()) {
+            tooltip.add(Component.translatable("tooltip.mmcece.input_group").withStyle(ChatFormatting.GRAY));
         }
         return List.copyOf(tooltip);
     }
@@ -134,12 +136,6 @@ public final class MachineHatchBlock extends MMBaseBlock<MachineHatchBlockEntity
 
     private static void appendChemicalTooltip(HatchSpec spec, List<Component> tooltip) {
         tooltip.add(Component.translatable("tooltip.mmcece.chemical_hatch.capacity", spec.chemicalCapacity()).withStyle(ChatFormatting.GRAY));
-    }
-
-    private static void appendInputGroupTooltip(HatchSpec spec, List<Component> tooltip) {
-        if (spec.supportsInputGroup()) {
-            tooltip.add(Component.translatable("tooltip.mmcece.input_group").withStyle(ChatFormatting.GRAY));
-        }
     }
 
     @Override

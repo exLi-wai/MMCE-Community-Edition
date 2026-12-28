@@ -2,6 +2,7 @@ package com.lw.modularmachine.client.ui;
 
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.api.hatch.HatchTier;
+import com.lw.modularmachine.client.ui.template.UiControls.Action;
 import com.lw.modularmachine.machine.component.HatchBuilder;
 import com.lw.modularmachine.machine.component.HatchDefinition;
 import com.lw.modularmachine.menu.PlayerInventorySlots.Position;
@@ -53,10 +54,6 @@ class UiLayoutAndBlueprintTest {
         var column = panel.add(new ColumnLayout(new UiBounds(3, 7, 24, 0), 1, 2, LinearLayout.Align.STRETCH));
         column.add(rect(5, 8));
         var bottom = column.add(rect(6, 7));
-        var grid = panel.add(new GridLayout(0, 0, 2, 9, 10, 1));
-        grid.add(rect(1, 1));
-        grid.add(rect(1, 1));
-        var third = grid.add(rect(1, 1));
         var layout = root(panel).layout();
         assertEquals(new UiBounds(1, 3, 30, 18), row.bounds());
         assertEquals(new UiBounds(3, 6, 10, 6), first.bounds());
@@ -64,8 +61,6 @@ class UiLayoutAndBlueprintTest {
         assertEquals(new UiBounds(4, 9, 10, 6), layout.getFirst().bounds());
         assertEquals(new UiBounds(3, 7, 24, 20), column.bounds());
         assertEquals(new UiBounds(2, 11, 20, 7), bottom.bounds());
-        assertEquals(new UiBounds(0, 0, 19, 21), grid.bounds());
-        assertEquals(new UiBounds(0, 11, 9, 10), third.bounds());
     }
 
     @Test
@@ -88,7 +83,7 @@ class UiLayoutAndBlueprintTest {
         assertEquals(46, area.getY());
         assertEquals(17, area.getWidth());
         assertTrue(root.dispatch(press(21, 31)));
-        assertEquals(0, tabs.active());
+        assertTrue(root.layout().stream().anyMatch(p -> p.element() == first));
         assertTrue(root.exclusionAreas().isEmpty());
     }
 
@@ -101,7 +96,7 @@ class UiLayoutAndBlueprintTest {
             }
         }
         var actions = definition.hasSingleChannel() ? HatchUiActions.single(definition, null, null, null, () -> false, face -> fail()) : HatchUiActions.combined(
-                definition, HatchMenuModules.descriptors(definition), bindings, send, () -> true, () -> true);
+                definition, HatchMenuModules.descriptors(definition), bindings, send, () -> true, () -> true, Action.DISABLED);
         var host = new HatchUiAutoAssembler.Host(ID, definition, plan, segments, bindings, actions);
         return assembler.assemble(host, 176, 166, screen -> {});
     }
@@ -127,19 +122,26 @@ class UiLayoutAndBlueprintTest {
         var mixed = ITEMS.fluidInput("water", HatchTier.FLUIDS.getFirst()).build();
         var events = new ArrayList<Integer>();
         var modules = HatchMenuModules.descriptors(mixed);
-        var readings = UiBindingSource.snapshot(Map.of("gauge_water.capacity", new UiBindingValue.LongValue(100), "group_water.value", new UiBindingValue.LongValue(3)));
+        var readings = UiBindingSource.snapshot(Map.of("gauge_water.capacity", new UiBindingValue.LongValue(100), "input_group.value", new UiBindingValue.LongValue(3)));
         var screen = assemble(assembler, mixed, plan, readings, (index, id, data) -> events.add(index));
         assertEquals(4, machine(screen).size());
-        assertEquals(2, screen.root().exclusionAreas().size());
+        assertEquals(1, screen.root().exclusionAreas().size());
+        assertFalse(screen.root().covers(182, 34));
+        assertFalse(screen.root().dispatch(press(182, 70)));
         assertTrue(screen.root().dispatch(press(150, 34)));
         assertEquals("gauge_water", modules.get(events.getFirst()).instanceId());
-        assertTrue(screen.root().dispatch(press(182, 135)));
-        assertEquals("group_water", modules.get(events.getLast()).instanceId());
+        assertTrue(screen.root().dispatch(press(182, 10)));
+        assertEquals("input_group", modules.get(events.getLast()).instanceId());
         var duplex = ITEMS.itemOutput("out", HatchTier.ITEMS.getFirst()).build();
         var slots = HatchItemSlots.create(duplex, Map.of("items", new HatchItemSlots.Size(4, 4), "out", new HatchItemSlots.Size(1, 0)));
-        var both = assemble(assembler, duplex, slots.plan(), UiBindingSource.EMPTY);
+        var duplexActions = new ArrayList<String>();
+        var duplexModules = HatchMenuModules.descriptors(duplex);
+        var both = assemble(assembler, duplex, slots.plan(), readings, (index, id, data) -> duplexActions.add(duplexModules.get(index).instanceId()));
         assertEquals(4, machine(both).size());
+        assertTrue(both.root().dispatch(press(182, 10)));
         assertTrue(both.root().dispatch(press(140, 9)));
+        assertTrue(both.root().dispatch(press(182, 10)));
+        assertEquals(List.of("input_group", "input_group"), duplexActions);
         assertEquals(List.of(4), List.copyOf(machine(both).keySet()));
         assertFalse(both.plan().writable(4));
         assertEquals(SlotSemantic.OUTPUT, both.plan().segment(4).semantic());

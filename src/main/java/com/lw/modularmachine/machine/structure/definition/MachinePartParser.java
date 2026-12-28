@@ -22,6 +22,7 @@ import com.mojang.logging.LogUtils;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -31,6 +32,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
+import java.util.function.BiConsumer;
 
 import static com.lw.modularmachine.machine.structure.definition.MachineDefinitionJson.*;
 
@@ -74,16 +76,29 @@ final class MachinePartParser {
                 throw error(partPath, "Expected block");
             }
             HatchKind hatch = candidateHatch(part);
-            List<Alternative> alternatives = new ArrayList<>();
+            Rule rule;
             if (hatch != null) {
                 if (part.has("properties") || part.has("properties_space")) {
                     throw error(partPath, "Core ports do not have state properties");
                 }
+                rule = new Rule(hatch, List.of());
             } else {
+                List<Alternative> alternatives = new ArrayList<>();
                 JsonObject properties = part
                         .has("properties") ? object(part.get("properties"), partPath + ".properties") : new JsonObject();
                 var options = propertyOptions(properties, partPath + ".properties");
-                for (var blockId : blockIds(part, partPath + ".block", InvalidBlockId.WARN)) {
+                var aliases = EnumSet.noneOf(HatchKind.class);
+                var literals = new HashSet<ResourceLocation>();
+                var ids = blockIds(part, partPath + ".block", InvalidBlockId.WARN, (blockId, alias) -> {
+                    if (snapshot.has(blockId)) {
+                        if (alias == null) {
+                            literals.add(blockId);
+                        } else {
+                            aliases.add(alias);
+                        }
+                    }
+                });
+                for (var blockId : ids) {
                     if (!snapshot.has(blockId)) {
                         LOGGER.debug("{}: skipping unknown block {}", partPath, blockId);
                         continue;
@@ -102,6 +117,7 @@ final class MachinePartParser {
                     LOGGER.debug("{}: no loadable blocks left; skipping the whole part", partPath);
                     continue;
                 }
+                rule = aliases.isEmpty() ? new Rule(null, alternatives) : new Rule(null, alternatives, aliases, literals);
             }
             FieldCondition condition = null;
             if (part.has("field")) {
@@ -130,7 +146,7 @@ final class MachinePartParser {
             String selector = part.has("selector") ? string(part.get("selector"), partPath + ".selector") : "";
             var script = part.has("script_condition") ? StructureScriptChecks
                     .find(string(part.get("script_condition"), partPath + ".script_condition")) : null;
-            parts.add(new Part(partId, offset, new Rule(hatch, alternatives), condition, space, selector, script));
+            parts.add(new Part(partId, offset, rule, condition, space, selector, script));
         }
         if (skippedParts > 0) {
             LOGGER.warn(
@@ -196,6 +212,10 @@ final class MachinePartParser {
 
     /** Single hatch aliases stay typed. Mixed candidates become ordinary block IDs before capture. */
     static List<ResourceLocation> blockIds(JsonObject part, String blockPath, InvalidBlockId invalid) {
+        return blockIds(part, blockPath, invalid, (id, alias) -> {});
+    }
+
+    private static List<ResourceLocation> blockIds(JsonObject part, String blockPath, InvalidBlockId invalid, BiConsumer<ResourceLocation, HatchKind> declaration) {
         if (part.get("block").isJsonPrimitive()) {
             String name = string(part.get("block"), blockPath);
             var id = ResourceLocation.tryParse(name);
@@ -213,7 +233,10 @@ final class MachinePartParser {
         for (int i = 0; i < elements.size(); i++) {
             String candidatePath = blockPath + "[" + i + "]";
             String name = string(elements.get(i), candidatePath);
-            if (!HatchBlockVariants.collectCandidate(name, result)) {
+            if (!HatchBlockVariants.collectCandidate(name, (id, alias) -> {
+                result.add(id);
+                declaration.accept(id, alias);
+            })) {
                 invalid.handle(name, candidatePath);
             }
         }

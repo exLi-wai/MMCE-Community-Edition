@@ -7,13 +7,13 @@ import com.lw.modularmachine.client.ui.template.UiTemplateLoader;
 import com.lw.modularmachine.machine.component.HatchChannelSpec;
 import com.lw.modularmachine.machine.component.HatchDefinition;
 import com.lw.modularmachine.menu.PlayerInventorySlots.Position;
+import com.lw.modularmachine.menu.hatch.HatchMenuModules;
 import com.lw.modularmachine.menu.hatch.MachineHatchMenu;
 import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.menu.module.SlotSemantic;
 import com.lw.modularmachine.menu.module.UiBindingSource;
 import com.lw.modularmachine.util.client.gui.GuiTextures;
 
-import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
@@ -22,7 +22,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -36,6 +35,7 @@ public final class HatchUiAutoAssembler {
     private static final UiBounds PANEL = new UiBounds(0, 0, 176, 166);
     private static final String INVENTORY = "player.inventory";
     private static final String HOTBAR = "player.hotbar";
+    private static final String GROUP_CONTROL = "hatch.group";
     private final Map<ResourceLocation, UiBlueprint> overrides = new HashMap<>();
     private final UiTemplateLoader loader;
 
@@ -59,11 +59,11 @@ public final class HatchUiAutoAssembler {
 
         Set<String> controls() {
             var ids = new HashSet<>(List.of(INVENTORY, HOTBAR));
+            if (!definition.hasSingleChannel() && actions.buttons().containsKey(HatchMenuModules.INPUT_GROUP + ".open")) {
+                ids.add(GROUP_CONTROL);
+            }
             for (var channel : definition.channels()) {
                 ids.add(channel.id());
-                if (!definition.hasSingleChannel() && actions.hasFaces(channel.id())) {
-                    ids.add(Module.AUTO_IO.instanceId(channel.id()));
-                }
             }
             return ids;
         }
@@ -117,8 +117,7 @@ public final class HatchUiAutoAssembler {
         int inventoryTop = mountPlayer(panel, host.plan(), blueprint, window, occupied);
         var pane = tabs ? panel.add(new TabPaneElement(new UiBounds(6, 5, window.width() - 12, inventoryTop - 8), 16)) : null;
         int bar = 0;
-        for (int page = 0; page < ordered.size(); page++) {
-            var channel = ordered.get(page);
+        for (var channel : ordered) {
             String id = channel.id();
             var rule = blueprint.rule(id);
             var parent = tabs ? pane.page(id) : panel;
@@ -153,9 +152,9 @@ public final class HatchUiAutoAssembler {
                 var action = host.actions().buttons().get(name + ".activate");
                 parent.add(new ResourceGaugeElement(area, name, direction, color, action).visibleWhen(rule.visible()));
             }
-            if (!single && host.actions().hasFaces(id)) {
-                mountSettings(panel, window, pane, page, id, blueprint, host.actions());
-            }
+        }
+        if (!single) {
+            mountGroup(panel, new UiBounds(window.width(), 4, 44, 18), blueprint, host.actions());
         }
         blueprint.decorate().accept(panel);
         var result = new Screen(panel, root, pane, host.plan(), legacy, loader.generation());
@@ -282,48 +281,28 @@ public final class HatchUiAutoAssembler {
         parent.add(new ItemSlotGridElement(area, plan, segment, columns, frames, blueprint.style().slot()).visibleWhen(rule.visible()));
     }
 
-    private static void mountSettings(AbsoluteLayer panel, UiBounds window, TabPaneElement pane, int page, String id, UiBlueprint blueprint, HatchUiActions actions) {
-        var rule = blueprint.rule(Module.AUTO_IO.instanceId(id));
-        int perColumn = Math.max(1, (window.height() - 2) / 74);
-        int index = pane == null ? page : 0;
-        var fallback = new UiBounds(window.width() + index / perColumn * 46, 4 + index % perColumn * 74, 44, 72);
-        var area = rule.place(fallback, window.width(), blueprint.style().padding());
-        if (area.width() < 44 || area.height() < 72 || rule.columns() != 0) {
-            throw new IllegalArgumentException("Invalid IO panel");
+    private static void mountGroup(AbsoluteLayer panel, UiBounds fallback, UiBlueprint blueprint, HatchUiActions actions) {
+        var group = actions.buttons().get(HatchMenuModules.INPUT_GROUP + ".open");
+        if (group == null) {
+            return;
+        }
+        var rule = blueprint.rule(GROUP_CONTROL);
+        var area = rule.place(fallback, panel.bounds().width(), blueprint.style().padding());
+        if (area.width() < 44 || area.height() < 18 || rule.columns() != 0) {
+            throw new IllegalArgumentException("Invalid input group panel");
         }
         var side = panel.add(new SidePanelElement(area));
-        side.visibleWhen(source -> (pane == null || pane.active() == page) && blueprint.rule(id).visible().test(source) && rule.visible().test(source));
+        side.visibleWhen(rule.visible());
         side.add(new GradientRectElement(UiLayer.BEHIND_SLOTS, new UiBounds(0, 0, area.width(), area.height()), 0xFFC6C6C6));
-        side.add(new CustomDrawElement(UiLayer.FOREGROUND, new UiBounds(2, 2, 40, 10), c -> {
-            c.graphics().drawString(c.font(), c.font().plainSubstrByWidth(id, 40), 0, 0, 0xFF404040, false);
+        int width = area.width() - 4;
+        int height = area.height() - 4;
+        side.add(new CustomDrawElement(UiLayer.FOREGROUND, new UiBounds(2, 2, width, height), c -> {
+            c.graphics().fill(0, 0, width, height, 0xFF606B76);
+            String value = c.bindings().get(HatchMenuModules.INPUT_GROUP + ".value").text();
+            c.graphics().drawCenteredString(c.font(), c.font().plainSubstrByWidth("#" + value, width - 2), width / 2, (height - 8) / 2, 0xFFFFFFFF);
             if (c.hovered()) {
-                c.tooltip(List.of(Component.literal(id)));
+                c.tooltip(List.of(Component.translatable("menu.mmcece.group.title"), Component.literal(value)));
             }
-        }));
-        var faces = side.add(new GridLayout(2, 13, 2, 19, 13, 1));
-        for (var face : Direction.values()) {
-            String prefix = Module.AUTO_IO.instanceId(id) + ".";
-            var toggle = actions.buttons().get(prefix + face.getName());
-            int bit = 1 << face.get3DDataValue();
-            faces.add(new CustomDrawElement(UiLayer.FOREGROUND, new UiBounds(0, 0, 19, 13), c -> {
-                boolean enabled = (c.bindings().integer(prefix + "mask") & bit) != 0;
-                c.graphics().fill(0, 0, 19, 13, enabled ? 0xFF347968 : 0xFF707070);
-                c.graphics().drawCenteredString(c.font(), face.getName().substring(0, 1).toUpperCase(Locale.ROOT), 9, 2, toggle.enabled().getAsBoolean() ? 0xFFFFFFFF : 0xFFAAAAAA);
-                if (c.hovered()) {
-                    c.tooltip(List.of(Component.literal(id + " / " + face.getName())));
-                }
-            }, (event, source, ignored) -> toggle.press(event)));
-        }
-        var group = actions.buttons().get(Module.GROUP.instanceId(id) + ".open");
-        if (group != null) {
-            side.add(new CustomDrawElement(UiLayer.FOREGROUND, new UiBounds(2, 56, 39, 14), c -> {
-                c.graphics().fill(0, 0, 39, 14, 0xFF606B76);
-                String value = c.bindings().get(Module.GROUP.instanceId(id) + ".value").text();
-                c.graphics().drawCenteredString(c.font(), c.font().plainSubstrByWidth("#" + value, 38), 19, 3, 0xFFFFFFFF);
-                if (c.hovered()) {
-                    c.tooltip(List.of(Component.translatable("menu.mmcece.group.title"), Component.literal(value)));
-                }
-            }, (event, source, ignored) -> group.press(event)));
-        }
+        }, (event, source, ignored) -> group.press(event)));
     }
 }

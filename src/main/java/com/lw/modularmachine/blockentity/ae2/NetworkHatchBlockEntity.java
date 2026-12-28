@@ -5,6 +5,8 @@ import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.block.HatchBlock;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
+import com.lw.modularmachine.machine.component.HatchCardConfiguration;
+import com.lw.modularmachine.machine.component.HatchInputGroup;
 import com.lw.modularmachine.machine.component.ResourceHatchComponent;
 import com.lw.modularmachine.machine.network.MachineNetworkPlatform;
 import com.lw.modularmachine.machine.network.NetworkHatchRecipePlan;
@@ -47,6 +49,13 @@ import java.util.Optional;
  * its local quantity change resolve in the same main-thread visit.
  */
 public final class NetworkHatchBlockEntity extends MMBaseBlockEntity implements HatchMenuHost {
+
+    private final HatchInputGroup inputGroup = addComponent(new HatchInputGroup(this));
+
+    @Override
+    public HatchInputGroup inputGroup() {
+        return inputGroup;
+    }
 
     private final ResourceHatchComponent resources;
 
@@ -195,6 +204,7 @@ public final class NetworkHatchBlockEntity extends MMBaseBlockEntity implements 
                         this::extraChemical));
         addComponent(resources);
         addComponent(resources.storage());
+        addComponent(new HatchCardConfiguration(this));
         bufferAdapter();
     }
 

@@ -630,7 +630,7 @@ public final class FactorySearchCoordinator {
         if (!RecipeSearch.wakesOnHatchChange(searchCatalog, hatch.kind())) {
             return;
         }
-        if (hatch.configuration().canGroupInput()) {
+        if (hatch.spec().supportsInputGroup()) {
             inputRevision++;
             missingInputs.entrySet().removeIf(entry -> {
                 if (!entry.getValue().hatchChanged(hatch)) {

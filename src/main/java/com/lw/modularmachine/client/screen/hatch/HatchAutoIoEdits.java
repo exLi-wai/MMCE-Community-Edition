@@ -7,8 +7,7 @@ import net.minecraft.core.Direction;
 import java.util.ArrayDeque;
 
 /**
- * Tracks clicks sent by this menu while its server acknowledgements are in
- * flight.
+ * Holds the displayed faces. Only single hatches predict clicks while DataSlot acknowledgements are in flight.
  */
 final class HatchAutoIoEdits {
 
@@ -24,6 +23,11 @@ final class HatchAutoIoEdits {
     private int lastServerMask;
     private int shownMask;
     private boolean editable;
+
+    void displayModule(int mask, boolean mayEdit) {
+        shownMask = mask;
+        editable = mayEdit;
+    }
 
     void synchronize(int serverMask, int acknowledgement, boolean mayEdit) {
         if (serverMask == lastServerMask && acknowledgement == acknowledged && mayEdit == editable) {

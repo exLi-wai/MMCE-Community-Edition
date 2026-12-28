@@ -106,13 +106,10 @@ public final class HatchResourceAccess {
         return host;
     }
 
-    /** The fixed energy bridge still uses the single, primary hatch. */
-    public static @Nullable ResourceHatchHost loaded(ServerLevel level, BlockPos position, HatchKind kind) {
+    /** Resolve the exact channel captured by the structure, regardless of the host's other channels. */
+    public static @Nullable HatchChannel loadedChannel(ServerLevel level, BlockPos position, String id, HatchKind kind) {
         var host = loaded(level, position);
-        if (host == null || host.hatchChannels().size() != 1 || host.resources().owner() != host || host.resources().kind() != kind || !host.resources().schemaSupported()) {
-            return null;
-        }
-        return host;
+        return host == null ? null : channel(host, id, kind);
     }
 
     /** Reject foreign owners and aliases which expose another channel's storage. */

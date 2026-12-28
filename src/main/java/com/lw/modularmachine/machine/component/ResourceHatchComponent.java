@@ -10,10 +10,6 @@ import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.component.ItemStorageComponent.HatchInventory;
 import com.lw.modularmachine.machine.component.ItemStorageComponent.MenuInventory;
-import com.lw.modularmachine.machine.configuration.ConfigurationData;
-import com.lw.modularmachine.machine.configuration.ConfigurationSnapshot;
-import com.lw.modularmachine.machine.configuration.ConfigurationSource;
-import com.lw.modularmachine.machine.configuration.ConfigurationTarget;
 import com.lw.modularmachine.machine.structure.StructureChangeRouter;
 
 import net.minecraft.core.HolderLookup;
@@ -21,17 +17,14 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.items.IItemHandler;
 
-import com.mojang.datafixers.util.Either;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.List;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntFunction;
@@ -40,7 +33,7 @@ import java.util.function.IntFunction;
  * Internal role, configuration, structure notifications and recipe access for
  * one independently stored channel on a physical hatch.
  */
-public class ResourceHatchComponent implements BlockEntityComponent, HatchChannel, ConfigurationSource, ConfigurationTarget {
+public class ResourceHatchComponent implements BlockEntityComponent, HatchChannel {
 
     private final MMBaseBlockEntity owner;
     private final ResourceHatchHost host;
@@ -176,9 +169,11 @@ public class ResourceHatchComponent implements BlockEntityComponent, HatchChanne
                 throw new IllegalArgumentException("Unsupported resource port schema");
             }
             boolean previouslySupported = schemaSupported();
-            var apply = configuration.prepareLoad(data, tag.contains(channel.storageKey(), Tag.TAG_COMPOUND));
+            var restoreGroup = host.inputGroup().prepareChannel(tag, data, spec());
+            var restoreFaces = configuration.prepareLoad(data, tag.contains(channel.storageKey(), Tag.TAG_COMPOUND));
             return new PreparedLoad(() -> {
-                apply.run();
+                restoreGroup.run();
+                restoreFaces.run();
                 unsupportedData = null;
             }, () -> {
                 if (!previouslySupported) {
@@ -379,6 +374,9 @@ public class ResourceHatchComponent implements BlockEntityComponent, HatchChanne
         }
         var data = new CompoundTag();
         data.putInt("schema", schema());
+        if (host.hatchChannels().size() == 1) {
+            host.inputGroup().writeFields(data);
+        }
         configuration.save(data);
         tag.put(channel.storageKey(), data);
     }
@@ -410,14 +408,13 @@ public class ResourceHatchComponent implements BlockEntityComponent, HatchChanne
         return adapter.status().apply(this);
     }
 
-    // Cards have no channel address. Never infer one for a compound host.
-    @Override
-    public Either<List<ConfigurationData>, Component> captureConfiguration(ServerPlayer player) {
-        return host.hatchChannels().size() == 1 ? configuration.capture() : Either.left(List.of());
-    }
-
-    @Override
-    public Preparation prepareConfiguration(ServerPlayer player, ConfigurationSnapshot saved) {
-        return host.hatchChannels().size() == 1 ? configuration.prepare(saved) : Skip.INSTANCE;
+    static int readInt(CompoundTag data, String key, int fallback) {
+        if (!data.contains(key)) {
+            return fallback;
+        }
+        if (!data.contains(key, Tag.TAG_INT)) {
+            throw new IllegalArgumentException("Invalid port field " + key);
+        }
+        return data.getInt(key);
     }
 }

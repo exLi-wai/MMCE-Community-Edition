@@ -318,10 +318,7 @@ public final class HatchAutoTransferGameTests {
         var level = helper.getLevel();
         var pos = helper.absolutePos(new BlockPos(4, 4, 4));
         var source = hatch(helper, pos, HatchKind.ITEM_INPUT);
-        source.resources().configuration().configure(
-                (1 << Direction.UP.get3DDataValue()) | (1 << Direction.WEST.get3DDataValue()),
-                null,
-                source.resources().configuration().groupRevision());
+        source.resources().configuration().setAutoIoMask((1 << Direction.UP.get3DDataValue()) | (1 << Direction.WEST.get3DDataValue()));
         var saved = source.saveWithoutMetadata(level.registryAccess());
         level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
         var restored = hatch(helper, pos, HatchKind.ITEM_INPUT);
@@ -332,7 +329,7 @@ public final class HatchAutoTransferGameTests {
                     face == Direction.UP || face == Direction.WEST,
                     face.getName());
         }
-        restored.resources().configuration().configure(0, null, restored.resources().configuration().groupRevision());
+        restored.resources().configuration().setAutoIoMask(0);
         var allOff = restored.saveWithoutMetadata(level.registryAccess());
         level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
         var disabled = hatch(helper, pos, HatchKind.ITEM_INPUT);

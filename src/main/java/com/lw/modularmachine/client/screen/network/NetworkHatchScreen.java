@@ -56,7 +56,7 @@ public final class NetworkHatchScreen extends AuxiliaryScreen<NetworkHatchMenu> 
     private NetworkHatchScreen(NetworkHatchMenu menu, Inventory inventory, Component title, boolean input) {
         super(menu, inventory, title, input ? INPUT_TEXTURE : OUTPUT_TEXTURE, input ? 207 : 195, NetworkHatchMenu.DEFAULT_TEMPLATE);
         this.input = input;
-        group = menu.hatch().resources().configuration().canGroupInput();
+        group = menu.hatch().inputGroup().canGroupInput();
         rows = HatchSpec.networkRows(input);
         titleLabelY = 8;
         inventoryLabelY = input ? 112 : 101;

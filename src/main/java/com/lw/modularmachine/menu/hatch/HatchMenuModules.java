@@ -57,8 +57,9 @@ public final class HatchMenuModules {
                 b.writeVarLong(state.capacity());
                 b.writeUtf(state.label(), 512);
             }, b -> new Reading(b.readVarLong(), b.readVarLong(), b.readUtf(512))), Map.of(ACTIVATE, CLICK));
+    public static final String INPUT_GROUP = "input_group";
     public static final ModuleCodecRegistry.Type<Group, Boolean> GROUP = REGISTRY.register(
-            ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "input_group"), 1,
+            ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, INPUT_GROUP), 2,
             StreamCodec.of((b, state) -> b.writeVarInt(state.value()), b -> new Group(b.readVarInt())), Map.of(ACTIVATE, CLICK));
 
     public record Reading(long amount, long capacity, String label) implements UiBindingSource {
@@ -91,9 +92,11 @@ public final class HatchMenuModules {
                 modules.add(switch (module) {
                     case GAUGE -> GAUGE.descriptor(name, modules.size());
                     case AUTO_IO -> AUTO_IO.descriptor(name, modules.size());
-                    case GROUP -> GROUP.descriptor(name, modules.size());
                 });
             }
+        }
+        if (definition.supportsInputGroup()) {
+            modules.add(GROUP.descriptor(INPUT_GROUP, modules.size()));
         }
         return List.copyOf(modules);
     }
@@ -107,17 +110,19 @@ public final class HatchMenuModules {
         for (var descriptor : descriptors(host.definition())) {
             String name = descriptor.instanceId();
             int index = descriptor.moduleIndex();
+            if (INPUT_GROUP.equals(name)) {
+                var settings = host.inputGroup();
+                modules.add(GROUP.bind(name, index,
+                        () -> new MenuModule.Snapshot<>(settings.revision(), new Group(settings.number())),
+                        () -> host.inputGroupMenuValid(viewer),
+                        (revision, click) -> settings.revision() == revision && GroupInputMenu.open(viewer, host, GroupInputMenu.OPEN_BUTTON)));
+                continue;
+            }
             String id = name.substring(name.indexOf('_') + 1);
-            var target = host.resources(id);
-            var settings = target.configuration();
             if (Module.AUTO_IO.matches(name)) {
                 modules.add(faces(host, viewer, id, name, index));
-            } else if (Module.GROUP.matches(name)) {
-                modules.add(GROUP.bind(name, index,
-                        () -> new MenuModule.Snapshot<>(settings.groupRevision(), new Group(settings.inputGroup())),
-                        () -> settings.canGroupInput() && host.menuValid(viewer, id) && !viewer.isSpectator(),
-                        (revision, click) -> settings.groupRevision() == revision && GroupInputMenu.open(viewer, host, id, GroupInputMenu.OPEN_BUTTON)));
             } else {
+                var target = host.resources(id);
                 modules.add(GAUGE.bind(name, index, () -> {
                     var reading = target.schemaSupported() && !target.resourceTransactionInProgress() ? new Reading(target.displayAmount(), target.tankCapacity(0), id) : new Reading(0, 0, id);
                     return new MenuModule.Snapshot<>(target.resourceRevision(), reading);

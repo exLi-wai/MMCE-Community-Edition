@@ -27,6 +27,8 @@ final class ConfigurationCardBoundaryTest {
         noClasses().that().resideInAPackage("com.lw.modularmachine.blockentity..")
                 .or().haveSimpleNameEndingWith("ConfigurationData")
                 .or().haveSimpleName("ResourceHatchComponent")
+                .or().haveSimpleName("HatchCardConfiguration")
+                .or().haveSimpleName("HatchInputGroup")
                 .or().haveSimpleName("FactoryThreadConfiguration")
                 .should().dependOnClassesThat().haveFullyQualifiedName(
                         "com.lw.modularmachine.machine.configuration.ConfigurationCardService")

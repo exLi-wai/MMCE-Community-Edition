@@ -8,6 +8,7 @@ import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.block.HatchBlock;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.appearance.MachineComponentType;
+import com.lw.modularmachine.machine.component.HatchBlockVariants;
 import com.lw.modularmachine.machine.component.HatchChannel;
 import com.lw.modularmachine.machine.component.HatchDefinition;
 import com.lw.modularmachine.machine.component.HatchKind;
@@ -39,6 +40,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
+import java.util.stream.Stream;
 
 /**
  * Immutable machine declarations and resolved dynamic layouts. The declared
@@ -403,7 +405,7 @@ public record MachineDefinition(
         }
 
         public boolean sameRole(Part other) {
-            return rule.hatch() == other.rule().hatch() && Objects.equals(resolvedHatch, other.resolvedHatch) && selector.equals(other.selector);
+            return Objects.equals(resolvedHatch, other.resolvedHatch) && (resolvedHatch != null || rule.hatch() == other.rule().hatch()) && selector.equals(other.selector);
         }
 
         public boolean recipeCandidate() {
@@ -414,13 +416,7 @@ public record MachineDefinition(
             if (resolvedHatch != null) {
                 return resolvedHatch.channels().stream().anyMatch(channel -> channel.spec().kind() == kind);
             }
-            return rule.hatch() == kind || rule.alternatives().stream()
-                    .anyMatch(alt -> alt.block() instanceof HatchBlock block && block.hasChannel(kind));
-        }
-
-        boolean requiresHatch(HatchKind kind) {
-            return rule.hatch() == kind || !rule.alternatives().isEmpty() && rule.alternatives().stream()
-                    .allMatch(alt -> alt.block() instanceof HatchBlock block && block.hasChannel(kind));
+            return rule.declaresHatch(kind);
         }
 
         /** Resolve only the matched candidate. Combined hatches have no single-kind compatibility view. */
@@ -442,10 +438,37 @@ public record MachineDefinition(
         }
     }
 
-    public record Rule(HatchKind hatch, List<Alternative> alternatives) {
+    public record Rule(HatchKind hatch, List<Alternative> alternatives, Set<HatchKind> mixedAliases, Set<ResourceLocation> literalIds) {
+
+        public Rule(HatchKind hatch, List<Alternative> alternatives) {
+            this(hatch, alternatives, Set.of(), Set.of());
+        }
 
         public Rule {
             alternatives = List.copyOf(alternatives);
+            mixedAliases = Set.copyOf(mixedAliases);
+            literalIds = Set.copyOf(literalIds);
+        }
+
+        /** Aliases declare a single role. Only explicit block IDs declare every channel of their block. */
+        boolean declaresHatch(HatchKind kind) {
+            return hatch == kind || mixedAliases.contains(kind) || literalBlocks().anyMatch(block -> block instanceof HatchBlock port && port.hasChannel(kind));
+        }
+
+        boolean requiresHatch(HatchKind kind) {
+            if (hatch != null) {
+                return hatch == kind;
+            }
+            return !alternatives.isEmpty() && mixedAliases.stream().allMatch(alias -> alias == kind) && literalBlocks().allMatch(block -> block instanceof HatchBlock port && port.hasChannel(kind));
+        }
+
+        private Stream<Block> literalBlocks() {
+            return alternatives.stream().filter(alt -> mixedAliases.isEmpty() || literalIds.contains(alt.snapshot().id())).map(Alternative::block);
+        }
+
+        /** Only candidates beyond the typed alias can contribute additional channels. */
+        Stream<Block> candidateBlocks() {
+            return hatch == null ? alternatives.stream().map(Alternative::block) : HatchBlockVariants.forKind(hatch).additional().values().stream();
         }
 
         public boolean matches(BlockState state) {
@@ -488,11 +511,14 @@ public record MachineDefinition(
 
     public record FieldCondition(String name, long min, long max) {
 
-        public boolean matches(ResourceHatchHost hatch) {
+        public boolean matches(ResourceHatchHost hatch, HatchKind kind) {
             long total = 0;
             for (var channel : hatch.hatchChannels()) {
                 if (!channel.resources().schemaSupported()) {
                     return false;
+                }
+                if (kind != null && channel.kind() != kind) {
+                    continue;
                 }
                 long amount = amount(channel);
                 total = amount > Long.MAX_VALUE - total ? Long.MAX_VALUE : total + amount;

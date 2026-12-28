@@ -1,5 +1,6 @@
 package com.lw.modularmachine.menu.hatch;
 
+import com.lw.modularmachine.machine.component.HatchInputGroup;
 import com.lw.modularmachine.menu.AuxiliaryMenu;
 import com.lw.modularmachine.menu.MenuBlockEntities;
 import com.lw.modularmachine.menu.PlayerInventoryMenu;
@@ -25,56 +26,35 @@ public final class GroupInputMenu extends PlayerInventoryMenu implements Auxilia
     public static final ResourceLocation DEFAULT_TEMPLATE = ResourceLocation.fromNamespaceAndPath("mmcece", "group_input");
     public static final int OPEN_BUTTON = 100;
 
-    private record Target(HatchMenuHost hatch, String id) {}
-
     private final HatchMenuHost hatch;
-    private final String channelId;
+    private final HatchInputGroup settings;
     private final UUID session = UUID.randomUUID();
     private GroupInputPayloads.Status status;
     private GroupInputPayloads.Status lastSent;
 
     public GroupInputMenu(int id, Inventory inventory, FriendlyByteBuf data) {
-        this(id, inventory, requireHatch(inventory, data));
-    }
-
-    private static Target requireHatch(Inventory inventory, FriendlyByteBuf data) {
-        var hatch = MenuBlockEntities.read(inventory, data, HatchMenuHost.class, "groupable input port");
-        String id = hatch.hatchChannels().size() == 1 ? hatch.resources().id() : data.readUtf(64);
-        if (hatch.hatchChannel(id).isPresent() && hatch.resources(id).configuration().canGroupInput()) {
-            return new Target(hatch, id);
-        }
-        throw new IllegalStateException("Missing groupable input port while opening menu");
+        this(id, inventory, MenuBlockEntities.read(inventory, data, HatchMenuHost.class, "groupable input port"));
     }
 
     public GroupInputMenu(int id, Inventory inventory, HatchMenuHost hatch) {
-        this(id, inventory, new Target(hatch, hatch.resources().id()));
-    }
-
-    private GroupInputMenu(int id, Inventory inventory, Target target) {
         super(MachineRegistries.GROUP_INPUT_MENU.get(), id, inventory, 84);
-        this.hatch = target.hatch();
-        this.channelId = target.id();
+        this.hatch = hatch;
+        this.settings = hatch.inputGroup();
+        if (!settings.canGroupInput()) {
+            throw new IllegalStateException("Missing groupable input port while opening menu");
+        }
     }
 
     public static boolean open(Player player, HatchMenuHost hatch, int button) {
-        return hatch.hatchChannels().size() == 1 && open(player, hatch, hatch.resources().id(), button);
-    }
-
-    public static boolean open(Player player, HatchMenuHost hatch, String channelId, int button) {
-        if (button != OPEN_BUTTON || player.isSpectator() || !hatch.menuValid(player, channelId) || !hatch.resources(channelId).configuration().canGroupInput()) {
+        if (button != OPEN_BUTTON || !hatch.inputGroupMenuValid(player)) {
             return false;
         }
         if (player instanceof ServerPlayer serverPlayer) {
             serverPlayer.openMenu(
                     new SimpleMenuProvider(
-                            (id, inventory, viewer) -> new GroupInputMenu(id, inventory, new Target(hatch, channelId)),
+                            (id, inventory, viewer) -> new GroupInputMenu(id, inventory, hatch),
                             Component.translatable("menu.mmcece.group.title")),
-                    buffer -> {
-                        buffer.writeBlockPos(hatch.getBlockPos());
-                        if (hatch.hatchChannels().size() > 1) {
-                            buffer.writeUtf(channelId, 64);
-                        }
-                    });
+                    buffer -> buffer.writeBlockPos(hatch.getBlockPos()));
         }
 
         return true;
@@ -114,35 +94,30 @@ public final class GroupInputMenu extends PlayerInventoryMenu implements Auxilia
     }
 
     public void apply(ServerPlayer player, GroupInputPayloads.Action action) {
-        if (player.containerMenu == this && action.containerId() == containerId && action.position().equals(hatch.getBlockPos()) && action.session().equals(session) && canEdit(player)) {
-            hatch.resources(channelId).configuration().configureInputGroup(action.group(), action.revision());
+        if (player.containerMenu == this && action.containerId() == containerId && action.position().equals(hatch.getBlockPos()) && action.session().equals(session) && hatch.mayConfigureInputGroup(player)) {
+            settings.configureInputGroup(action.group(), action.revision());
         }
         lastSent = null;
         broadcastChanges();
     }
 
-    private boolean canEdit(Player player) {
-        return hatch.resources(channelId).configuration().canGroupInput() && hatch.mayConfigure(player, channelId);
-    }
-
     @Override
     public boolean stillValid(Player player) {
-        return hatch.resources(channelId).configuration().canGroupInput() && hatch.menuValid(player, channelId);
+        return hatch.inputGroupMenuValid(player);
     }
 
     @Override
     public void broadcastChanges() {
         super.broadcastChanges();
         if (viewer instanceof ServerPlayer serverPlayer && stillValid(viewer)) {
-            var settings = hatch.resources(channelId).configuration();
             var current = new GroupInputPayloads.Status(
                     containerId,
                     hatch.getBlockPos(),
                     session,
-                    settings.groupRevision(),
-                    settings.inputGroup(),
-                    settings.preferredInputGroup(),
-                    canEdit(viewer));
+                    settings.revision(),
+                    settings.number(),
+                    settings.preferred(),
+                    hatch.mayConfigureInputGroup(viewer));
             if (!current.equals(lastSent)) {
                 lastSent = current;
                 MachineNetwork.sendToPlayer(serverPlayer, GroupInputPayloads.STATUS, current);

@@ -163,7 +163,7 @@ public final class RecipeResourceRegressionGameTests {
                 "A same-tick search returned stale item components");
 
         helper.assertTrue(
-                input.resources().configuration().configureInputGroup(1, input.resources().configuration().groupRevision()),
+                input.inputGroup().configureInputGroup(1, input.inputGroup().revision()),
                 "Could not isolate the edited input");
         var regrouped = RecipeExecutionTicket.captureForSearch(owner).orElseThrow();
         helper.assertTrue(
@@ -177,12 +177,12 @@ public final class RecipeResourceRegressionGameTests {
         var ticket = build(helper, false);
         var items = input(helper, ticket);
         helper.assertTrue(
-                items.resources().configuration().configureInputGroup(1, items.resources().configuration().groupRevision()),
+                items.inputGroup().configureInputGroup(1, items.inputGroup().revision()),
                 "Could not isolate the dirt input");
         var fluid = (MachineHatchBlockEntity) helper.getLevel()
                 .getBlockEntity(ticket.owner().structurePosition().offset(0, 1, 1));
         helper.assertTrue(
-                fluid.resources().configuration().inputGroup() == InputGroup.SHARED,
+                fluid.inputGroup().number() == InputGroup.SHARED,
                 "Fixture needs a shared water input");
         setFluid(fluid.resources(), new FluidStack(Fluids.WATER, 100));
 
@@ -263,7 +263,7 @@ public final class RecipeResourceRegressionGameTests {
         helper.assertTrue(item.currentForCommit().isEmpty(), "In-place stack edit escaped same-tick validation");
         helper.assertTrue(RecipeCommitGuard.validate(fluid), "Unrelated item contents invalidated the fluid ticket");
         helper.assertTrue(
-                items.resources().configuration().configureInputGroup(1, items.resources().configuration().groupRevision()),
+                items.inputGroup().configureInputGroup(1, items.inputGroup().revision()),
                 "Group edit failed");
         helper.assertTrue(!RecipeCommitGuard.validate(fluid), "Group change escaped the narrow fluid capture");
         helper.succeed();

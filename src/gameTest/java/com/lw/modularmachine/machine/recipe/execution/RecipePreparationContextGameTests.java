@@ -95,16 +95,15 @@ public final class RecipePreparationContextGameTests {
         var input = hatch(helper, controller, "item_in");
         var original = RecipeExecutionTicket.capture(controller).orElseThrow();
         var scoped = original.forRecipeHatches(roles(original));
-        int originalGroup = input.resources().configuration().inputGroup();
+        int originalGroup = input.inputGroup().number();
         helper.assertTrue(
-                input.resources().configuration().configureInputGroup(4, input.resources().configuration().groupRevision()),
+                input.inputGroup().configureInputGroup(4, input.inputGroup().revision()),
                 "Cannot change input group");
         helper.assertTrue(
                 !original.searchContextCurrent() && !scoped.preparationContextCurrent() && scoped.refreshForResourcePreparation().isEmpty(),
                 "An input-group generation change retained the old context");
         helper.assertTrue(
-                input.resources().configuration()
-                        .configureInputGroup(originalGroup, input.resources().configuration().groupRevision()),
+                input.inputGroup().configureInputGroup(originalGroup, input.inputGroup().revision()),
                 "Cannot restore input group");
         var replacementProof = RecipeExecutionTicket.capture(controller).orElseThrow();
         var output = hatch(helper, controller, "item_out");

@@ -3,6 +3,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.machine.component.HatchChannel;
+import com.lw.modularmachine.machine.component.HatchInputGroup;
 import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.component.HatchResourceAccess;
 import com.lw.modularmachine.machine.component.ResourceHatchComponent;
@@ -95,7 +96,7 @@ public final class RecipeHatchSnapshot {
         this.tankCount = tankCount;
         bulkItems = resources.kind().resource() == ResourceType.ITEM && resources.inventory().bulk();
         this.selector = ResourceSelector.require(selector);
-        inputGroup = resources.configuration().inputGroup();
+        inputGroup = HatchInputGroup.numberFor(channel);
         this.position = position.immutable();
         identity = channel.host();
         this.level = level;
@@ -497,7 +498,7 @@ public final class RecipeHatchSnapshot {
     }
 
     private boolean sameLiveIdentity(ServerLevel level) {
-        return this.level == level && HatchResourceAccess.current(level, position, identity, channel, resources) && resources.kind() == kind && (kind.resource() != ResourceType.ITEM || resources.inventory().bulk() == bulkItems) && resources.configuration().inputGroup() == inputGroup;
+        return this.level == level && HatchResourceAccess.current(level, position, identity, channel, resources) && resources.kind() == kind && (kind.resource() != ResourceType.ITEM || resources.inventory().bulk() == bulkItems) && HatchInputGroup.numberFor(channel) == inputGroup;
     }
 
     /**

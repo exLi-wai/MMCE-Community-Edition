@@ -3,6 +3,7 @@ package com.lw.modularmachine.registry;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.hatch.ExternalHatchSpec;
 import com.lw.modularmachine.api.hatch.HatchTier;
+import com.lw.modularmachine.block.HatchBlock;
 import com.lw.modularmachine.block.MMBaseBlock;
 import com.lw.modularmachine.block.ae2.NetworkHatchBlock;
 import com.lw.modularmachine.block.embers.EmberInputHatchBlock;
@@ -174,7 +175,11 @@ public final class MachineRegistrar {
         if (!event.getRegistryKey().equals(Registries.BLOCK_ENTITY_TYPE)) {
             return;
         }
+        var hatches = new LinkedHashMap<ResourceLocation, Block>();
         for (var holder : REGISTRATE.blocks.getEntries()) {
+            if (holder.get() instanceof HatchBlock) {
+                hatches.put(holder.getId(), holder.get());
+            }
             if (holder.get() instanceof MMBaseBlock<?> block && !block.hasEntityBinding()) {
                 throw new IllegalStateException("Missing block entity registration for " + holder.getId());
             }
@@ -183,7 +188,9 @@ public final class MachineRegistrar {
             if (!holder.get().hasEntityBinding()) {
                 throw new IllegalStateException("Missing shared port entity registration for external block " + holder.getId());
             }
+            hatches.put(holder.getId(), holder.get());
         }
+        HatchBlockVariants.installRegistered(hatches);
     }
 
     public List<MachineMenu<?>> registeredMenus() {
@@ -344,8 +351,7 @@ public final class MachineRegistrar {
                         .creative(CreativeSection.RESOURCE_HATCHES)
                         .group(MachineRegistries.HATCHES)
                         .simpleItem()
-                        .tooltips(MachineHatchBlock::registrationTooltipLines)
-                        .legacyAliases();
+                        .tooltips(MachineHatchBlock::registrationTooltipLines);
                 if (MachineRegistries.HATCHES.isEmpty()) {
                     declaration.entity(
                             "machine_port",
@@ -962,12 +968,12 @@ public final class MachineRegistrar {
 
         private final BlockBuilder<MachineHatchBlock> block;
         private HatchBuilder channels;
-        private boolean legacyAliases = true;
+        private boolean aliasesEnabled = true;
         private boolean registered;
 
         private HatchRegistrationBuilder(MachineRegistrar registrate, String name) {
             channels = HatchBuilder.create(name);
-            block = registrate.block(name, properties -> MachineHatchBlock.registered(properties, channels.build(), legacyAliases));
+            block = registrate.block(name, properties -> MachineHatchBlock.registered(properties, channels.build(), aliasesEnabled));
         }
 
         public HatchRegistrationBuilder channel(String id, HatchKind kind, HatchTier tier) {
@@ -1026,16 +1032,16 @@ public final class MachineRegistrar {
             return this;
         }
 
-        /** Marks this built-in hatch as eligible for the existing legacy resource aliases. */
-        public HatchRegistrationBuilder legacyAliases() {
+        /** Enables structure aliases for this hatch (the default). */
+        public HatchRegistrationBuilder aliases() {
             ensureOpen();
-            legacyAliases = true;
+            aliasesEnabled = true;
             return this;
         }
 
-        public HatchRegistrationBuilder legacyAliases(boolean enabled) {
+        public HatchRegistrationBuilder aliases(boolean enabled) {
             ensureOpen();
-            legacyAliases = enabled;
+            aliasesEnabled = enabled;
             return this;
         }
 

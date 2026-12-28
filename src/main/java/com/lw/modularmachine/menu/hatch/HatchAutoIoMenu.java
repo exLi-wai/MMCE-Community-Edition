@@ -34,7 +34,7 @@ public interface HatchAutoIoMenu {
     }
 
     default boolean canGroupInput() {
-        return faceSettings().hatch.resources().configuration().canGroupInput();
+        return faceSettings().hatch.inputGroup().canGroupInput();
     }
 
     FaceSettings faceSettings();

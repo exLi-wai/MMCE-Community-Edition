@@ -30,7 +30,7 @@ public interface HatchFeatures {
     }
 
     default boolean supportsInputGroup() {
-        return direction() == HatchDirection.INPUT && resource() != ResourceType.ENERGY;
+        return direction() == HatchDirection.INPUT && (resource() == ResourceType.ITEM || resource() == ResourceType.FLUID || resource() == ResourceType.CHEMICAL);
     }
 
     default boolean supportsContainer() {
@@ -53,8 +53,7 @@ public interface HatchFeatures {
     enum Module {
 
         GAUGE("gauge_"),
-        AUTO_IO("io_"),
-        GROUP("group_");
+        AUTO_IO("io_");
 
         private final String prefix;
 
@@ -71,24 +70,21 @@ public interface HatchFeatures {
         }
     }
 
-    /** This order also determines the module indices sent on the wire. */
+    /** Channel modules in wire order. A shared input group, when present, follows all channels. */
     default List<Module> modules() {
-        var modules = new ArrayList<Module>(3);
+        var modules = new ArrayList<Module>(2);
         if (hasGauge()) {
             modules.add(Module.GAUGE);
         }
         if (supportsAutoIoSettings()) {
             modules.add(Module.AUTO_IO);
         }
-        if (supportsInputGroup()) {
-            modules.add(Module.GROUP);
-        }
         return List.copyOf(modules);
     }
 
     /** Check the nominal layout. A live menu additionally checks retained inventory slots. */
     static void validateLayout(String name, Map<String, ? extends HatchFeatures> channels) {
-        int modules = 0;
+        int modules = channels.values().stream().anyMatch(HatchFeatures::supportsInputGroup) ? 1 : 0;
         int segments = 2;
         long slots = 0;
         for (var entry : channels.entrySet()) {

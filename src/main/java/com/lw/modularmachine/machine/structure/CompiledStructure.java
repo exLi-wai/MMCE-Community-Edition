@@ -11,6 +11,7 @@ import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
 import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
+import com.lw.modularmachine.machine.component.HatchBlockVariants;
 import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.component.ResourceHatchHost;
 import com.lw.modularmachine.machine.orientation.OrientationCompilation;
@@ -350,7 +351,7 @@ public final class CompiledStructure {
             while (used < budget && cursor < definition.parts().size()) {
                 var part = definition.parts().get(cursor);
                 boolean recipeCandidate = part.recipeCandidate();
-                if (recipeCandidate && part.rule().hatch() == null) {
+                if (recipeCandidate && (part.rule().hatch() == null || !HatchBlockVariants.forKind(part.rule().hatch()).additional().isEmpty())) {
                     alternativeHatches.set(cursor);
                 }
                 indexBlocks(rules.result().get(cursor));
@@ -489,7 +490,7 @@ public final class CompiledStructure {
             if (!supportedChannels(block, hatch)) {
                 return CheckResult.UNSUPPORTED;
             }
-            return part.field() == null || part.field().matches(hatch) ? CheckResult.MATCH : CheckResult.MISMATCH;
+            return part.field() == null || part.field().matches(hatch, part.rule().hatch()) ? CheckResult.MATCH : CheckResult.MISMATCH;
         }
         return switch (state.getBlock()) {
             case ParallelControllerBlock ignored -> schema(entityAt.get(), ParallelControllerBlockEntity.class, ParallelControllerBlockEntity::schemaSupported);

@@ -48,11 +48,23 @@ public interface HatchMenuHost extends ResourceHatchHost, MenuProvider {
         return hostValid(player) && hatchChannels().stream().allMatch(channel -> channel.resources().schemaSupported());
     }
 
+    default boolean inputGroupMenuValid(Player player) {
+        return hostValid(player) && !player.isSpectator() && inputGroup().valid();
+    }
+
+    default boolean mayConfigureInputGroup(Player player) {
+        return hostValid(player) && hasConfigurationPermission(player) && inputGroup().canEdit();
+    }
+
     default boolean mayConfigure(Player player, String channelId) {
-        return menuValid(player, channelId) && !player.isSpectator() && player.mayBuild() && player.level().mayInteract(player, getBlockPos());
+        return menuValid(player, channelId) && hasConfigurationPermission(player);
     }
 
     default boolean mayConfigure(Player player) {
-        return menuValid(player) && !player.isSpectator() && player.mayBuild() && player.level().mayInteract(player, getBlockPos());
+        return menuValid(player) && hasConfigurationPermission(player);
+    }
+
+    private boolean hasConfigurationPermission(Player player) {
+        return !player.isSpectator() && player.mayBuild() && player.level().mayInteract(player, getBlockPos());
     }
 }

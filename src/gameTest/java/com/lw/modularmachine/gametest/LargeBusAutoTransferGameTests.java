@@ -515,7 +515,7 @@ public final class LargeBusAutoTransferGameTests {
                 (location, state) -> HatchTestAccess
                         .create(location, state, (hatch, block) -> new CountingBus(hatch, block, count)));
         helper.assertTrue(
-                bus.resources().configuration().configure(0, null, bus.resources().configuration().groupRevision()),
+                bus.resources().configuration().setAutoIoMask(0),
                 "Could not isolate the test bus");
         return (CountingBus) bus.resources();
     }

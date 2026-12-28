@@ -101,7 +101,7 @@ public final class RecipeInputMiss {
                     }
                 } else if (groupIndex < miss.groups.size()) {
                     var group = miss.groups.get(groupIndex++);
-                    if (group.resources().configuration().canGroupInput()) {
+                    if (group.resources().spec().supportsInputGroup()) {
                         miss.inputChannels.put(new ChannelAddress(group.resources()), group);
                     }
                 } else {
@@ -122,11 +122,11 @@ public final class RecipeInputMiss {
         if (group == null) {
             return false;
         }
-        if (group.resources() != hatch || group.revision() != hatch.configuration().groupRevision()) {
+        if (group.resources() != hatch || group.revision() != hatch.host().inputGroup().revision()) {
             return true;
         }
         var input = inputById.get(group.part());
-        return input != null && (input.revision() != hatch.resourceRevision() || input.inputGroup() != hatch.configuration().inputGroup());
+        return input != null && (input.revision() != hatch.resourceRevision() || input.inputGroup() != hatch.host().inputGroup().number());
     }
 
     public long nextCheck() {

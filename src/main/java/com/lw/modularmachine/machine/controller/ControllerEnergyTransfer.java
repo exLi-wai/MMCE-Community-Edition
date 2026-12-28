@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.controller;
 
-import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.component.HatchResourceAccess;
 import com.lw.modularmachine.machine.component.ResourceHatchHost;
 import com.lw.modularmachine.machine.controller.lifecycle.ControllerServices;
@@ -81,16 +80,20 @@ public final class ControllerEnergyTransfer implements MachineComponent {
     private boolean transfer(ServerLevel server, StructureService.Registration ticket, long now) {
         long amount = ticket.pattern.definition.energyPerTick();
         var roles = ticket.roles();
-        if (roles.energyInput() == null || roles.energyOutput() == null) {
+        var in = roles.energyInputChannel();
+        var out = roles.energyOutputChannel();
+        if (in == null || out == null || in.position().equals(out.position())) {
             detach();
             return false;
         }
-        var foundInput = HatchResourceAccess.loaded(server, roles.energyInput(), HatchKind.ENERGY_INPUT);
-        var foundOutput = HatchResourceAccess.loaded(server, roles.energyOutput(), HatchKind.ENERGY_OUTPUT);
-        if (foundInput == null || foundOutput == null) {
+        var inputChannel = HatchResourceAccess.loadedChannel(server, in.position(), in.channelId(), in.kind());
+        var outputChannel = HatchResourceAccess.loadedChannel(server, out.position(), out.channelId(), out.kind());
+        if (inputChannel == null || outputChannel == null) {
             detach();
             return false;
         }
+        var foundInput = inputChannel.host();
+        var foundOutput = outputChannel.host();
         if (input == null || !input.refersTo(foundInput) || output == null || !output.refersTo(foundOutput)) {
             input = new WeakReference<>(foundInput);
             output = new WeakReference<>(foundOutput);
@@ -99,14 +102,20 @@ public final class ControllerEnergyTransfer implements MachineComponent {
         if (foundInput == foundOutput || host.structureRegistration() != ticket || !host.canCommitProduction()) {
             return false;
         }
-        var source = foundInput.resources().energyStorage();
-        var target = foundOutput.resources().energyStorage();
+        var inputResources = inputChannel.resources();
+        var outputResources = outputChannel.resources();
+        var source = inputResources.energyStorage();
+        var target = outputResources.energyStorage();
         long sourceRevision = source.revision();
         long targetRevision = target.revision();
         if (!source.canTransferExactTo(target, amount) || !host.revalidateStructure(ticket)) {
             return false;
         }
-        if (ticket.roles() != roles || host.structureRegistration() != ticket || !host.canCommitProduction() || HatchResourceAccess.loaded(server, roles.energyInput(), HatchKind.ENERGY_INPUT) != foundInput || HatchResourceAccess.loaded(server, roles.energyOutput(), HatchKind.ENERGY_OUTPUT) != foundOutput || foundInput.resources().energyStorage() != source || foundOutput.resources().energyStorage() != target || source.revision() != sourceRevision || target.revision() != targetRevision) {
+        if (ticket.roles() != roles || host.structureRegistration() != ticket || !host.canCommitProduction() ||
+                !HatchResourceAccess.current(server, in.position(), foundInput, inputChannel, inputResources) ||
+                !HatchResourceAccess.current(server, out.position(), foundOutput, outputChannel, outputResources) ||
+                inputResources.energyStorage() != source || outputResources.energyStorage() != target ||
+                source.revision() != sourceRevision || target.revision() != targetRevision) {
             return false;
         }
         if (source.transferExactTo(target, amount)) {

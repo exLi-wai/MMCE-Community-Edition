@@ -224,7 +224,7 @@ class NetworkScreenTest {
     private NetworkHatchScreen hatch(HatchKind kind) throws Exception {
         var block = mock(NetworkHatchBlockEntity.class, RETURNS_DEEP_STUBS);
         when(block.resources().kind()).thenReturn(kind);
-        when(block.resources().configuration().canGroupInput()).thenReturn(kind.isInput());
+        when(block.inputGroup().canGroupInput()).thenReturn(kind.isInput());
         when(block.getBlockState()).thenReturn(Blocks.STONE.defaultBlockState());
         when(block.getBlockPos()).thenReturn(BlockPos.ZERO);
         when(block.menuValid(minecraft.player)).thenReturn(true);

@@ -196,11 +196,11 @@ public final class MachineDefinitionParser {
                 var candidates = new HashSet<String>();
                 int required = 0;
                 for (var part : parts) {
-                    if (!part.acceptsHatch(kind)) {
+                    if (!part.rule().declaresHatch(kind)) {
                         continue;
                     }
                     candidates.add(part.id());
-                    if (part.requiresHatch(kind)) {
+                    if (part.rule().requiresHatch(kind)) {
                         required++;
                     }
                 }
@@ -210,7 +210,7 @@ public final class MachineDefinitionParser {
                 for (var modifier : modifiers) {
                     if (modifier.allowReplacement()) {
                         for (var part : modifier.conditions()) {
-                            if (part.acceptsHatch(kind)) {
+                            if (part.rule().declaresHatch(kind)) {
                                 candidates.add(part.id());
                             }
                         }
@@ -225,7 +225,7 @@ public final class MachineDefinitionParser {
                 throw new IllegalArgumentException(id + ": Energy transfer requires distinct input and output positions");
             }
             if (dynamicPatterns.stream().flatMap(pattern -> pattern.declarationParts().stream())
-                    .anyMatch(part -> part.acceptsHatch(HatchKind.ENERGY_INPUT) || part.acceptsHatch(HatchKind.ENERGY_OUTPUT))) {
+                    .anyMatch(part -> part.rule().declaresHatch(HatchKind.ENERGY_INPUT) || part.rule().declaresHatch(HatchKind.ENERGY_OUTPUT))) {
                 throw new IllegalArgumentException(
                         id + ": Energy transfer requires its single input and output in fixed parts");
             }

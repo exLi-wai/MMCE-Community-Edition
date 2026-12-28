@@ -117,7 +117,7 @@ public abstract sealed class StorageComponent implements BlockEntityComponent.St
         }
     }
 
-    private void advanceRevision() {
+    final void advanceRevision() {
         revision = Math.incrementExact(revision);
     }
 

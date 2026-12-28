@@ -49,7 +49,7 @@ public final class StructureRoles {
     private final Map<BlockPos, String> selectors;
     private final Map<String, String> bindings;
     private final IntList energyParts;
-    private final BlockPos energyInput, energyOutput;
+    private final ChannelBinding energyInput, energyOutput;
 
     StructureRoles(CompiledStructure pattern) {
         this.pattern = pattern;
@@ -63,8 +63,8 @@ public final class StructureRoles {
             }
         }
         energyParts = new IntImmutableList(energy);
-        energyInput = energyHatch(HatchKind.ENERGY_INPUT);
-        energyOutput = energyHatch(HatchKind.ENERGY_OUTPUT);
+        energyInput = fixedEnergyChannel(HatchKind.ENERGY_INPUT);
+        energyOutput = fixedEnergyChannel(HatchKind.ENERGY_OUTPUT);
     }
 
     private StructureRoles(StructureRoles previous, Update update) {
@@ -73,8 +73,8 @@ public final class StructureRoles {
         selectors = update.selectors == null ? previous.selectors : Map.copyOf(update.selectors);
         bindings = update.bindings == null ? previous.bindings : Map.copyOf(update.bindings);
         energyParts = update.energy == null ? previous.energyParts : new IntImmutableList(update.energy);
-        energyInput = update.energyChanged ? energyHatch(HatchKind.ENERGY_INPUT) : previous.energyInput;
-        energyOutput = update.energyChanged ? energyHatch(HatchKind.ENERGY_OUTPUT) : previous.energyOutput;
+        energyInput = update.energyChanged ? fixedEnergyChannel(HatchKind.ENERGY_INPUT) : previous.energyInput;
+        energyOutput = update.energyChanged ? fixedEnergyChannel(HatchKind.ENERGY_OUTPUT) : previous.energyOutput;
     }
 
     /**
@@ -217,7 +217,7 @@ public final class StructureRoles {
         if (part.rule().hatch() == null) {
             return List.of();
         }
-        // Typed aliases are always native single hatches and need no captured block.
+        // Until a concrete block is captured, only the alias's default channel is known.
         return List.of(new ChannelBinding(
                 index,
                 pattern.position(index),
@@ -292,30 +292,40 @@ public final class StructureRoles {
         return kind == HatchKind.ENERGY_INPUT || kind == HatchKind.ENERGY_OUTPUT;
     }
 
-    private BlockPos energyHatch(HatchKind kind) {
+    /** Dynamic parts are appended after the fixed declaration. They may serve recipes but never a fixed transfer. */
+    private ChannelBinding fixedEnergyChannel(HatchKind kind) {
         if (pattern.definition.energyPerTick() == 0) {
             return null;
         }
-        BlockPos result = null;
+        int fixedParts = pattern.definition.sourceDefinition().parts().size();
+        ChannelBinding result = null;
         for (int index : energyParts) {
             for (var channel : channels(index)) {
                 if (channel.kind() != kind) {
                     continue;
                 }
-                if (result != null) {
+                if (result != null || index >= fixedParts) {
                     return null;
                 }
-                result = channel.position();
+                result = channel;
             }
         }
         return result;
     }
 
-    public BlockPos energyInput() {
+    public ChannelBinding energyInputChannel() {
         return energyInput;
     }
 
-    public BlockPos energyOutput() {
+    public ChannelBinding energyOutputChannel() {
         return energyOutput;
+    }
+
+    public BlockPos energyInput() {
+        return energyInput == null ? null : energyInput.position();
+    }
+
+    public BlockPos energyOutput() {
+        return energyOutput == null ? null : energyOutput.position();
     }
 }

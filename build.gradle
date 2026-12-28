@@ -139,6 +139,14 @@ neoForge {
     }
 }
 
+if (providers.gradleProperty('externalPortGameTest').getOrElse('false') == 'true') {
+    def transferFixture = tasks.register('prepareExternalPortGameTestFixture', Copy) {
+        from 'src/gameTest/resources/data/mmcece/mmcece/machines/test_combined_transfer.json'
+        into neoForge.runs.named('gameTestServer').flatMap { it.gameDirectory.dir('config/modularmachinery/machinery') }
+    }
+    tasks.named('runGameTestServer') { dependsOn transferFixture }
+}
+
 configurations {
     runtimeClasspath.extendsFrom localRuntime
 }

@@ -193,8 +193,7 @@ public final class FactoryOutputPlanningGameTests {
                         "Locked restart did not narrow search work and rebuild the debit from slot 3: " + hot
                                 .totalWork() + " / " + cold.totalWork());
                 helper.assertTrue(
-                        fixture.input.resources().configuration()
-                                .configureInputGroup(1, fixture.input.resources().configuration().groupRevision()),
+                        fixture.input.inputGroup().configureInputGroup(1, fixture.input.inputGroup().revision()),
                         "Could not create a second route");
                 var grouped = RecipeSearch.beginFactory(fixture.factory, THREAD, catalog, allowed, hint).orElseThrow();
                 var groupedCold = RecipeSearch.beginFactory(fixture.factory, THREAD, catalog, allowed).orElseThrow();

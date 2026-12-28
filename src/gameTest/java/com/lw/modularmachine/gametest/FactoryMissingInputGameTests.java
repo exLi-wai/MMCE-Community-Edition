@@ -142,7 +142,7 @@ public final class FactoryMissingInputGameTests {
                                 0,
                                 UpgradeSnapshot.identity(0))));
         helper.assertTrue(
-                input.resources().configuration().configureInputGroup(1, input.resources().configuration().groupRevision()),
+                input.inputGroup().configureInputGroup(1, input.inputGroup().revision()),
                 "Failed to configure the grouped route");
         var named = new ItemStack(Items.DIRT);
         named.set(DataComponents.CUSTOM_NAME, Component.literal("wrong components"));

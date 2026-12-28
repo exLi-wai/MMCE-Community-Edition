@@ -67,6 +67,10 @@ public record HatchDefinition(String id, List<HatchChannelSpec> channels, @Nulla
         return channels.getFirst();
     }
 
+    public boolean supportsInputGroup() {
+        return channels.stream().anyMatch(channel -> channel.spec().supportsInputGroup());
+    }
+
     public boolean hasSingleChannel() {
         return channels.size() == 1;
     }

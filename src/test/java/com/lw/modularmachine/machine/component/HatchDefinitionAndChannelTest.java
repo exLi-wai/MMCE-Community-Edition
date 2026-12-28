@@ -25,6 +25,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.fml.loading.LoadingModList;
 import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -218,7 +219,7 @@ class HatchDefinitionAndChannelTest {
         var hatch = host.resources();
         assertTrue(hatch.inventory().getStackInSlot(0).is(Items.DIAMOND));
         assertEquals(8, hatch.comparatorSignal());
-        assertEquals(2, hatch.configuration().inputGroup());
+        assertEquals(2, host.inputGroup().number());
         assertEquals(5, hatch.configuration().autoIoMask());
         assertEquals(saved, host.saveWithoutMetadata(registries));
 
@@ -227,7 +228,7 @@ class HatchDefinitionAndChannelTest {
         assertEquals(0, hatch.configuration().autoIoMask());
         host.loadWithComponents(new CompoundTag(), registries);
         assertEquals(63, hatch.configuration().autoIoMask());
-        assertEquals(-1, hatch.configuration().inputGroup());
+        assertEquals(-1, host.inputGroup().number());
         assertEquals(0, hatch.comparatorSignal());
     }
 
@@ -242,7 +243,7 @@ class HatchDefinitionAndChannelTest {
         var output = host.hatchChannel("out").orElseThrow().resources();
         assertEquals(StorageAccess.INPUT, input.storage().access);
         assertEquals(StorageAccess.OUTPUT, output.storage().access);
-        assertFalse(output.configuration().canGroupInput());
+        assertFalse(output.spec().supportsInputGroup());
         assertNotSame(input.storage(), output.storage());
         assertNotSame(input.autoTransfer(), output.autoTransfer());
         input.items().menuInventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 4));
@@ -269,24 +270,31 @@ class HatchDefinitionAndChannelTest {
         return items;
     }
 
-    private static CompoundTag dualData() {
-        var saved = new CompoundTag();
-        saved.put("mmcece_items", itemData(3));
-        var fluids = new CompoundTag();
-        fluids.putInt("schema", 1);
-        fluids.putInt("auto_io_faces", 10);
-        fluids.putInt("input_group", 1);
-        fluids.putInt("preferred_input_group", 1);
-        var fluid = new CompoundTag();
-        fluid.put("Fluid", new FluidStack(Fluids.WATER, 250).save(registries));
-        fluids.put("fluid", fluid);
-        saved.put("mmcece_fluids", fluids);
+    private static void attach(MMBaseBlockEntity host) {
+        var level = mock(ServerLevel.class);
+        var server = mock(MinecraftServer.class);
+        when(level.getServer()).thenReturn(server);
+        when(server.isSameThread()).thenReturn(true);
+        when(level.hasChunkAt(BlockPos.ZERO)).thenReturn(true);
+        when(level.getBlockEntity(BlockPos.ZERO)).thenReturn(host);
+        when(level.getBlockState(BlockPos.ZERO)).thenReturn(Blocks.CHEST.defaultBlockState());
+        host.setLevel(level);
+    }
 
-        return saved;
+    private static CompoundTag dualData() {
+        var source = new MultiHost(DUAL);
+        attach(source);
+        assertTrue(source.resources("items").configuration().setAutoIoMask(5));
+        assertTrue(source.inputGroup().configureInputGroup(2, 0));
+        source.resources("items").inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 3));
+        var fluids = source.resources("fluids");
+        assertTrue(fluids.configuration().setAutoIoMask(10));
+        assertEquals(250, fluids.fluids().fill(new FluidStack(Fluids.WATER, 250), FluidAction.EXECUTE));
+        return source.saveWithoutMetadata(registries);
     }
 
     @Test
-    void multiChannelStoresAndConfigurationRemainIsolatedAcrossLoads() {
+    void multiChannelLoadsPreserveOneGroupAndIndependentStoresAndFaces() {
         var host = new MultiHost(DUAL);
         var saved = dualData();
         host.loadWithComponents(saved, registries);
@@ -295,8 +303,8 @@ class HatchDefinitionAndChannelTest {
         assertNotSame(items.configuration(), fluids.configuration());
         assertEquals(3, items.inventory().getStackInSlot(0).getCount());
         assertEquals(250, fluids.fluidTank().getFluidAmount());
-        assertEquals(2, items.configuration().inputGroup());
-        assertEquals(1, fluids.configuration().inputGroup());
+        assertEquals(2, HatchInputGroup.numberFor(items));
+        assertEquals(2, HatchInputGroup.numberFor(fluids));
         assertEquals(5, items.configuration().autoIoMask());
         assertEquals(10, fluids.configuration().autoIoMask());
         assertEquals(4, fluids.comparatorSignal());
@@ -305,6 +313,8 @@ class HatchDefinitionAndChannelTest {
 
         var reversed = new MultiHost(new HatchDefinition(DUAL.id(), DUAL.channels().reversed()));
         reversed.loadWithComponents(host.saveWithoutMetadata(registries), registries);
+        assertEquals(2, HatchInputGroup.numberFor(reversed.resources("fluids")));
+        assertEquals(2, HatchInputGroup.numberFor(reversed.resources("items")));
         assertEquals(saved, reversed.saveWithoutMetadata(registries));
         saved.remove("mmcece_items");
         host.loadWithComponents(saved, registries);
@@ -314,9 +324,59 @@ class HatchDefinitionAndChannelTest {
     }
 
     @Test
+    void groupIsSavedOnceAndCorruptOrObsoleteFieldsNeverBecomeSharedInputs() {
+        var valid = dualData();
+        var host = new MultiHost(DUAL);
+        var root = valid.getCompound("mmcece:input_group");
+        assertEquals(1, root.getInt("schema"));
+        assertEquals(2, root.getInt("input_group"));
+        assertEquals(2, root.getInt("preferred_input_group"));
+        for (var channel : DUAL.channels()) {
+            var data = valid.getCompound(channel.storageKey());
+            assertFalse(data.contains("input_group"));
+            assertFalse(data.contains("preferred_input_group"));
+        }
+
+        var wrongType = valid.copy();
+        wrongType.getCompound("mmcece:input_group").putString("input_group", "2");
+        var conflicting = valid.copy();
+        conflicting.getCompound("mmcece:input_group").putInt("preferred_input_group", 3);
+        var obsolete = valid.copy();
+        obsolete.remove("mmcece:input_group");
+        obsolete.getCompound("mmcece_items").putInt("input_group", 2);
+        obsolete.getCompound("mmcece_fluids").putInt("input_group", 1);
+        var missing = valid.copy();
+        missing.remove("mmcece:input_group");
+        for (var invalid : List.of(wrongType, conflicting, obsolete, missing)) {
+            host.loadWithComponents(invalid, registries);
+            assertFalse(host.resources("items").schemaSupported());
+            assertFalse(host.resources("fluids").schemaSupported());
+            assertEquals(invalid, host.saveWithoutMetadata(registries));
+            host.loadWithComponents(valid, registries);
+            assertEquals(2, host.inputGroup().number());
+            assertEquals(valid, host.saveWithoutMetadata(registries));
+        }
+
+        var partial = missing.copy();
+        partial.remove("mmcece_fluids");
+        host.loadWithComponents(partial, registries);
+        assertFalse(host.resources("items").schemaSupported());
+        assertFalse(host.resources("fluids").schemaSupported());
+        var preserved = host.saveWithoutMetadata(registries);
+        assertEquals(partial.get("mmcece_items"), preserved.get("mmcece_items"));
+        assertFalse(preserved.contains("mmcece:input_group"));
+
+        host.loadWithComponents(new CompoundTag(), registries);
+        assertTrue(host.resources("items").schemaSupported());
+        assertTrue(host.resources("fluids").schemaSupported());
+        assertEquals(-1, host.inputGroup().number());
+    }
+
+    @Test
     void rejectedChannelPreservesItsRawTagWithoutDisablingItsSibling() {
         var host = new MultiHost(DUAL);
         var saved = dualData();
+        int schema = saved.getCompound("mmcece_fluids").getInt("schema");
         saved.getCompound("mmcece_fluids").putInt("schema", 99);
         host.loadWithComponents(saved, registries);
         var fluids = host.hatchChannel("fluids").orElseThrow().resources();
@@ -326,7 +386,7 @@ class HatchDefinitionAndChannelTest {
         assertTrue(host.resources().schemaSupported());
         assertEquals(3, host.resources().itemCapability().getStackInSlot(0).getCount());
         assertEquals(saved, host.saveWithoutMetadata(registries));
-        saved.getCompound("mmcece_fluids").putInt("schema", 1);
+        saved.getCompound("mmcece_fluids").putInt("schema", schema);
         assertEquals(99, host.saveWithoutMetadata(registries).getCompound("mmcece_fluids").getInt("schema"));
         host.loadWithComponents(saved, registries);
         assertTrue(fluids.schemaSupported());
@@ -341,16 +401,14 @@ class HatchDefinitionAndChannelTest {
         var before = host.saveWithoutMetadata(registries);
         var items = host.resources();
         var fluids = host.hatchChannel("fluids").orElseThrow().resources();
-        long itemRevision = items.configuration().groupRevision();
-        long fluidRevision = fluids.configuration().groupRevision();
+        long groupRevision = host.inputGroup().revision();
         var replacement = new CompoundTag();
         var battery = new CompoundTag();
         battery.putString("energy", "invalid");
         replacement.put("battery", battery);
         assertThrows(IllegalArgumentException.class, () -> host.loadWithComponents(replacement, registries));
         assertEquals(before, host.saveWithoutMetadata(registries));
-        assertEquals(itemRevision, items.configuration().groupRevision());
-        assertEquals(fluidRevision, fluids.configuration().groupRevision());
+        assertEquals(groupRevision, host.inputGroup().revision());
         assertFalse(host.loadingComponents());
 
         battery.putLong("energy", 7);
@@ -385,14 +443,7 @@ class HatchDefinitionAndChannelTest {
         var access = new ResourceHatchComponent.NetworkAccess(() -> true, () -> {}, i -> FluidStack.EMPTY, i -> ChemicalStackData.EMPTY);
         var player = mock(ServerPlayer.class);
         var input = new SingleHost(HatchSpec.network(HatchKind.FLUID_INPUT), access);
-        var level = mock(ServerLevel.class);
-        var server = mock(MinecraftServer.class);
-        when(level.getServer()).thenReturn(server);
-        when(server.isSameThread()).thenReturn(true);
-        when(level.hasChunkAt(BlockPos.ZERO)).thenReturn(true);
-        when(level.getBlockEntity(BlockPos.ZERO)).thenReturn(input);
-        when(level.getBlockState(BlockPos.ZERO)).thenReturn(Blocks.CHEST.defaultBlockState());
-        input.setLevel(level);
+        attach(input);
         var group = new InputGroupConfigurationData(InputGroupConfigurationData.Family.FLUID_GROUP, 4);
         var card = ConfigurationSnapshot.of(group, new AutoIoConfigurationData(63));
         input.pasteConfiguration(player, card);
@@ -400,13 +451,20 @@ class HatchDefinitionAndChannelTest {
         assertEquals(0, input.resources().configuration().autoIoMask());
         var other = ConfigurationSnapshot.of(new InputGroupConfigurationData(InputGroupConfigurationData.Family.ITEM_GROUP, -1));
         assertEquals(ConfigurationData.incompatible(), input.pasteConfiguration(player, other));
-        assertEquals(4, input.resources().configuration().inputGroup());
+        assertEquals(4, input.inputGroup().number());
         var output = new SingleHost(HatchSpec.network(HatchKind.FLUID_OUTPUT), access);
         assertTrue(output.copyConfiguration(player).right().isPresent());
         assertEquals(ConfigurationData.incompatible(), output.pasteConfiguration(player, card));
     }
 
     private static final class SingleHost extends MMBaseBlockEntity implements ResourceHatchHost {
+
+        private final HatchInputGroup inputGroup = addComponent(new HatchInputGroup(this));
+
+        @Override
+        public HatchInputGroup inputGroup() {
+            return inputGroup;
+        }
 
         private final ResourceHatchComponent resources;
 
@@ -418,6 +476,7 @@ class HatchDefinitionAndChannelTest {
             super(BlockEntityType.CHEST, BlockPos.ZERO, Blocks.CHEST.defaultBlockState(), ClientSync.FULL);
             resources = addComponent(new ResourceHatchComponent(this, spec, network));
             addComponent(resources.storage());
+            addComponent(new HatchCardConfiguration(this));
         }
 
         @Override
@@ -427,6 +486,13 @@ class HatchDefinitionAndChannelTest {
     }
 
     private static final class MultiHost extends MMBaseBlockEntity implements ResourceHatchHost {
+
+        private final HatchInputGroup inputGroup = addComponent(new HatchInputGroup(this));
+
+        @Override
+        public HatchInputGroup inputGroup() {
+            return inputGroup;
+        }
 
         private final List<HatchChannel> channels;
 
