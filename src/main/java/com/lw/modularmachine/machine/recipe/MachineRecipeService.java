@@ -4,14 +4,13 @@ import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterTags;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.controller.script.MachineControllerScriptDataService;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset.LockStatus;
 import com.lw.modularmachine.machine.recipe.adapter.definition.RecipeAdapterScriptSources;
 import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
+import com.lw.modularmachine.machine.recipe.execution.RecipePlanningHost;
 import com.lw.modularmachine.machine.recipe.execution.RecipeStartPlan;
 import com.lw.modularmachine.machine.recipe.execution.TickOutputWork;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
@@ -35,7 +34,6 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -129,10 +127,6 @@ public final class MachineRecipeService {
         PREPARED.put(manager, candidate);
     }
 
-    public static Optional<RecipeCatalog> catalogFor(MachineControllerBlockEntity controller) {
-        return catalogFor((StructureService.StructureSubject) controller);
-    }
-
     /**
      * Rebuilds only changed machine indexes before the prospective generation can
      * be installed. Candidate identity proves that the same validated data and
@@ -171,10 +165,10 @@ public final class MachineRecipeService {
             request.close();
         }
         var base = published == null ? null : published.catalogs.get(owner.structureMachineId());
-        if (base == null || base.recipes().size() == 0 || owner instanceof FactoryControllerBlockEntity) {
+        if (base == null || base.recipes().size() == 0 || owner instanceof RecipePlanningHost.Factory) {
             return Optional.ofNullable(base);
         }
-        if (owner instanceof MachineControllerBlockEntity ordinary) {
+        if (owner instanceof RecipePlanningHost.Ordinary ordinary) {
             ordinary.refreshUpgradeSources();
             var upgrades = ordinary.upgradeSnapshot();
             if (!ordinary.upgradeSnapshotCurrent(upgrades)) {
@@ -189,20 +183,20 @@ public final class MachineRecipeService {
         return contextCatalog(published, owner, base, List.of(), false, request);
     }
 
-    public static Optional<RecipeCatalog> catalogForFactory(FactoryControllerBlockEntity factory, String threadId, RecipeCatalog base) {
+    public static Optional<RecipeCatalog> catalogForFactory(RecipePlanningHost.Factory factory, String threadId, RecipeCatalog base) {
         return catalogForFactory(factory, threadId, base, null);
     }
 
-    public static Optional<RecipeCatalog> catalogForFactory(FactoryControllerBlockEntity factory, String threadId, RecipeCatalog base, RecipeCatalogRequest request) {
-        if (!(factory.getLevel() instanceof ServerLevel level)) {
+    public static Optional<RecipeCatalog> catalogForFactory(RecipePlanningHost.Factory factory, String threadId, RecipeCatalog base, RecipeCatalogRequest request) {
+        if (!(factory.structureLevel() instanceof ServerLevel level)) {
             return Optional.empty();
         }
         var published = current(level.getServer());
         if (request != null) {
             request.close();
         }
-        var thread = factory.scheduler().channel(threadId);
-        if (published == null || thread == null || base == null || published.catalogs.get(factory.machineId()) != base) {
+        var thread = factory.upgradeStartState(threadId);
+        if (published == null || thread == null || base == null || published.catalogs.get(factory.structureMachineId()) != base) {
             return Optional.empty();
         }
         if (base.recipes().size() == 0) {
@@ -250,6 +244,28 @@ public final class MachineRecipeService {
         return FactoryThreadPreset.lockStatus(machineId, threadId, recipeId, recipe.executionOptions());
     }
 
+    private static boolean contextCurrent(StructureService.StructureSubject owner, ServerLevel level, RecipeCatalog catalog) {
+        var registration = owner.structureRegistration();
+        if (registration == null || !registration.canCommit(level)) {
+            return false;
+        }
+        var structuralRules = registration.activeRecipeModifiers(level);
+        var context = catalog.contextRules();
+        if (owner instanceof RecipePlanningHost.Factory) {
+            // Factory searches may defer thread selection until admission.
+            return context.size() >= structuralRules.size() && context.subList(0, structuralRules.size()).equals(structuralRules);
+        }
+        List<RecipeModifier> upgradeRules = List.of();
+        if (owner instanceof RecipePlanningHost.Ordinary ordinary) {
+            var upgrades = ordinary.upgradeSnapshot();
+            if (!ordinary.upgradeSnapshotCurrent(upgrades)) {
+                return false;
+            }
+            upgradeRules = upgrades.recipeModifiers();
+        }
+        return context.equals(ModifierSequence.concat(structuralRules, upgradeRules, MachineControllerScriptDataService.modifiers(owner)));
+    }
+
     /** Resolves conditional ingredient rules from the original declaration once. */
     public static Optional<MachineRecipe> resolveIngredientSource(StructureService.StructureSubject owner, RecipeCatalog catalog, ResourceLocation id, List<RecipeModifier> extraRules) {
         if (!(owner.structureLevel() instanceof ServerLevel level)) {
@@ -259,45 +275,20 @@ public final class MachineRecipeService {
         if (published == null || catalog == null || !catalog.isCurrent() || published.catalogs.get(owner.structureMachineId()) != catalog.root() || catalog.recipes().candidate(id.toString()).isEmpty()) {
             return Optional.empty();
         }
-        var registration = owner.structureRegistration();
-        if (registration == null || !registration.canCommit(level)) {
+        if (!contextCurrent(owner, level, catalog)) {
             return Optional.empty();
-        }
-        var structuralRules = registration.activeRecipeModifiers(level);
-        var context = catalog.contextRules();
-        if (owner instanceof FactoryControllerBlockEntity) {
-            if (context.size() < structuralRules.size() || !context.subList(0, structuralRules.size()).equals(structuralRules)) {
-                return Optional.empty();
-            }
-        } else {
-            List<RecipeModifier> expected = structuralRules;
-            if (owner instanceof MachineControllerBlockEntity ordinary) {
-                var upgrades = ordinary.upgradeSnapshot();
-                if (!ordinary.upgradeSnapshotCurrent(upgrades)) {
-                    return Optional.empty();
-                }
-                expected = ModifierSequence.concat(expected, upgrades.recipeModifiers());
-            }
-            expected = ModifierSequence.concat(expected, MachineControllerScriptDataService.modifiers(owner));
-            if (!context.equals(expected)) {
-                return Optional.empty();
-            }
         }
         var template = published.prepared.templates().get(id);
         if (template == null) {
             return Optional.empty();
         }
-        var rules = ModifierSequence.concat(context, extraRules);
+        var rules = ModifierSequence.concat(catalog.contextRules(), extraRules);
         var result = template.resolve(rules, published.durationMultiplier, published.defaults);
         return catalog.isCurrent() && result.machineId().equals(owner.structureMachineId()) ? Optional.of(result) : Optional
                 .empty();
     }
 
     /** Internal cross-package access for recipe orchestration. */
-    public static Optional<MachineRecipe> definitionForStart(MachineControllerBlockEntity controller, RecipeStartPlan plan) {
-        return definitionForStart((StructureService.StructureSubject) controller, plan);
-    }
-
     public static Optional<MachineRecipe> definitionForStart(StructureService.StructureSubject owner, RecipeStartPlan plan) {
         if (!(owner.structureLevel() instanceof ServerLevel level)) {
             return Optional.empty();
@@ -307,29 +298,8 @@ public final class MachineRecipeService {
         if (published == null || id == null || published.catalogs.get(owner.structureMachineId()) != plan.catalog().root() || !plan.catalog().isCurrent() || !plan.inputPreparationCurrent() || plan.catalog().recipes().candidate(plan.recipe().id()).orElse(null) != plan.catalogCandidate()) {
             return Optional.empty();
         }
-        var registration = owner.structureRegistration();
-        if (registration == null || !registration.canCommit(level)) {
+        if (!contextCurrent(owner, level, plan.catalog())) {
             return Optional.empty();
-        }
-        var structuralRules = registration.activeRecipeModifiers(level);
-        var context = plan.catalog().contextRules();
-        if (owner instanceof FactoryControllerBlockEntity) {
-            if (context.size() < structuralRules.size() || !context.subList(0, structuralRules.size()).equals(structuralRules)) {
-                return Optional.empty();
-            }
-        } else if (owner instanceof MachineControllerBlockEntity ordinary) {
-            var upgrades = ordinary.upgradeSnapshot();
-            var expected = ModifierSequence
-                    .concat(structuralRules, upgrades.recipeModifiers(), MachineControllerScriptDataService.modifiers(owner));
-            if (!ordinary.upgradeSnapshotCurrent(upgrades) || !context.equals(expected)) {
-                return Optional.empty();
-            }
-        } else {
-            var expected = new ArrayList<>(structuralRules);
-            expected.addAll(MachineControllerScriptDataService.modifiers(owner));
-            if (!context.equals(expected)) {
-                return Optional.empty();
-            }
         }
         var definition = plan.preparedInputDefinition().orElseGet(() -> plan.catalog().definition(id.toString()));
         if (definition == null && plan.catalog().root() == plan.catalog()) {

@@ -3,7 +3,6 @@ package com.lw.modularmachine.machine.recipe.execution;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData.Phase;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity.StartCostLease;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.machine.upgrade.UpgradeStartCosts;
@@ -13,18 +12,17 @@ import net.minecraft.server.level.ServerLevel;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 /** Atomic FE/t and fluid/t fee transaction for one factory run. */
 public final class FactoryRunResourceCommitter {
 
     private FactoryRunResourceCommitter() {}
 
-    public static FactoryRunResourceResult tick(FactoryControllerBlockEntity factory, String threadId, FrozenRecipeRun run) {
+    public static FactoryRunResourceResult tick(RecipeExecutionHost.Factory factory, String threadId, FrozenRecipeRun run) {
         if (!(factory.getLevel() instanceof ServerLevel level) || run.pendingOutput() || UpgradeLifecyclePublisher.isDispatching(factory)) {
             return FactoryRunResourceResult.STALE;
         }
-        if (!factory.canCommitProduction() || !run.matchesBindings(factory.registration())) {
+        if (!factory.canCommitProduction() || !run.matchesBindings(factory.structureRegistration())) {
             return FactoryRunResourceResult.STALE;
         }
         if (run.lastProgressTick() == level.getGameTime()) {
@@ -72,7 +70,7 @@ public final class FactoryRunResourceCommitter {
                 return FactoryRunResourceResult.STALE;
             }
             additionalResources.addPatterns(patterns);
-            if (!tickCosts.current() || energyTicket == null && !factory.revalidateStructure(factory.registration()) || !energyOutputs.current(energyTicket) || !additionalResources.current() || !tickCosts.versionsCurrent()) {
+            if (!tickCosts.current() || energyTicket == null && !factory.revalidateStructure(factory.structureRegistration()) || !energyOutputs.current(energyTicket) || !additionalResources.current() || !tickCosts.versionsCurrent()) {
                 return FactoryRunResourceResult.STALE;
             }
             patterns.reserve();
@@ -100,7 +98,7 @@ public final class FactoryRunResourceCommitter {
             run = advanced;
             return FactoryRunResourceResult.ADVANCED;
         } catch (RuntimeException failure) {
-            factory.runCoordinator().warnFailure(threadId, "resource commit", factory.getBlockPos(), failure);
+            factory.warnRunFailure(threadId, "resource commit", failure);
             return FactoryRunResourceResult.STALE;
         } finally {
             resourceTransaction.resolve(committed);
@@ -119,9 +117,9 @@ public final class FactoryRunResourceCommitter {
         }
     }
 
-    private static FactoryRunResourceResult applyResourceFailure(FactoryControllerBlockEntity factory, String threadId, FrozenRecipeRun run, long tick, FactoryRunResourceResult waiting, RecipeTickResources resources) {
+    private static FactoryRunResourceResult applyResourceFailure(RecipeExecutionHost.Factory factory, String threadId, FrozenRecipeRun run, long tick, FactoryRunResourceResult waiting, RecipeTickResources resources) {
         var resource = resources.shortage();
-        var decision = RecipeLifecyclePublisher.decideResourceFailure(factory, Optional.of(threadId), run, resource);
+        var decision = RecipeLifecyclePublisher.decideResourceFailure(factory, threadId, run, resource);
         if (!factory.canCommitProduction() || factory.runSet(threadId).find(run.runId()).orElse(null) != run || !resources.stillUnavailable(factory, List.of(run))) {
             return FactoryRunResourceResult.STALE;
         }

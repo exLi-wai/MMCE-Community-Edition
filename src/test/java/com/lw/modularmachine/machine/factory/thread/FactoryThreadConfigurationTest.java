@@ -76,6 +76,22 @@ class FactoryThreadConfigurationTest {
     }
 
     @Test
+    void admissionRevisionIsScopedToTheChangedThread() {
+        var host = new Host();
+        var configuration = host.configuration;
+        configuration.replaceThreads(List.of(thread("a"), thread("b")));
+        long aRevision = configuration.searchRevision("a");
+        long bRevision = configuration.searchRevision("b");
+        long bRowRevision = configuration.scheduler().channel("b").revision();
+
+        assertTrue(configuration.update("b", bRowRevision, Change.enabled(false)));
+
+        assertEquals(aRevision, configuration.searchRevision("a"));
+        assertTrue(configuration.searchRevision("b") > bRevision);
+        assertTrue(configuration.searchRevision(null) > aRevision);
+    }
+
+    @Test
     void completeChangeCommitsOnceAndRejectsStaleOrPartialIntent() {
         var host = new Host();
         var configuration = host.configuration;

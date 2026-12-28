@@ -2,14 +2,12 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.component.HatchChannel;
 import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.component.HatchResourceAccess;
 import com.lw.modularmachine.machine.component.ResourceHatchComponent;
 import com.lw.modularmachine.machine.component.ResourceHatchHost;
-import com.lw.modularmachine.machine.controller.lifecycle.ControllerServices;
+import com.lw.modularmachine.machine.controller.ProductionGate;
 import com.lw.modularmachine.machine.controller.script.ControllerScriptState.Stamp;
 import com.lw.modularmachine.machine.controller.script.MachineControllerScriptDataService;
 import com.lw.modularmachine.machine.parallel.ParallelCapacity;
@@ -44,12 +42,15 @@ final class RecipeTicketProof {
         void reject();
     }
 
-    final MachineControllerBlockEntity controller;
+    final RecipePlanningHost planning;
+    final RecipePlanningHost.Ordinary ordinary;
+    final RecipePlanningHost.Factory factory;
     final StructureService.StructureSubject owner;
     final ServerLevel level;
     final StructureService.Registration registration;
     final StructureRoles roles;
     final long structureRevision;
+    final FactoryConfiguration configuration;
     final Stamp scriptStamp;
     final long capturedTick;
     final List<RecipeHatchSnapshot> hatches;
@@ -59,27 +60,32 @@ final class RecipeTicketProof {
     final Snapshot parallel;
     final UpgradeSnapshot ordinaryUpgrades;
 
-    RecipeTicketProof(StructureService.StructureSubject owner, ServerLevel level, StructureService.Registration registration, List<RecipeHatchSnapshot> hatches, CaptureMode mode, List<GroupStamp> groups, PatternSearchSources patternSources, boolean includeScriptData) {
+    RecipeTicketProof(StructureService.StructureSubject owner, ServerLevel level, StructureService.Registration registration, List<RecipeHatchSnapshot> hatches, CaptureMode mode, List<GroupStamp> groups, PatternSearchSources patternSources, boolean includeScriptData, FactoryConfiguration configuration) {
         this.owner = owner;
-        controller = owner instanceof MachineControllerBlockEntity ordinary ? ordinary : null;
+        planning = owner instanceof RecipePlanningHost host ? host : null;
+        ordinary = owner instanceof RecipePlanningHost.Ordinary host ? host : null;
+        factory = owner instanceof RecipePlanningHost.Factory host ? host : null;
         this.level = level;
         this.registration = registration;
         roles = registration.roles();
         structureRevision = registration.verifier.revision();
+        this.configuration = configuration;
         scriptStamp = mode == CaptureMode.ALL ? MachineControllerScriptDataService
                 .stamp(owner, includeScriptData || hasUpgradeCallbacks(owner)) : null;
         capturedTick = level.getGameTime();
         this.hatches = List.copyOf(hatches);
         this.mode = mode;
         this.groups = List.copyOf(groups);
-        ordinaryUpgrades = mode == CaptureMode.ALL && controller != null ? controller.upgradeSnapshot() : null;
+        ordinaryUpgrades = mode == CaptureMode.ALL && ordinary != null ? ordinary.upgradeSnapshot() : null;
         parallel = mode == CaptureMode.ALL ? ParallelCapacity.capture(registration, level) : null;
         this.patternSources = patternSources;
     }
 
     static boolean productionCurrent(StructureService.StructureSubject owner, ServerLevel level, StructureService.Registration registration) {
-        return registration != null && owner.structureRegistration() == registration && owner.structureLevel() == level && (owner instanceof ControllerServices.Host controller ? controller.canCommitProduction() : registration
-                .canCommit(level));
+        if (registration == null || registration.controller != owner || owner.structureRegistration() != registration || owner.structureLevel() != level) {
+            return false;
+        }
+        return owner instanceof ProductionGate gate ? gate.canCommitProduction() : registration.canCommit(level);
     }
 
     private static boolean hasUpgradeCallbacks(StructureService.StructureSubject owner) {
@@ -91,6 +97,28 @@ final class RecipeTicketProof {
             }
         }
         return false;
+    }
+
+    /** Shared by grouped views and physical input misses. A null thread keeps the unbound factory scope. */
+    record FactoryConfiguration(String threadId, long revision) {
+
+        boolean current(RecipePlanningHost.Factory factory) {
+            return factory.threadConfigurationRevision(threadId) == revision;
+        }
+    }
+
+    boolean configurationCurrent() {
+        return configuration == null || configuration.current(factory);
+    }
+
+    private Invalidation planningInvalidation() {
+        if (ordinaryUpgrades != null && !ordinary.upgradeSnapshotCurrent(ordinaryUpgrades) || mode == CaptureMode.ALL && factory != null && !factory.upgradeRestrictionsCurrent()) {
+            return invalid(Fence.UPGRADES);
+        }
+        if (!configurationCurrent()) {
+            return new Invalidation(Fence.THREAD_CONFIGURATION, "", configuration.revision(), factory.threadConfigurationRevision(configuration.threadId()));
+        }
+        return parallel != null && !parallel.current() ? invalid(Fence.PARALLEL) : null;
     }
 
     boolean includesScriptData() {
@@ -118,11 +146,14 @@ final class RecipeTicketProof {
 
     RecipeTicketProof(RecipeTicketProof source, List<RecipeHatchSnapshot> hatches, long tick, HatchKind groupKind, PatternSearchSources sources) {
         owner = source.owner;
-        controller = source.controller;
+        planning = source.planning;
+        ordinary = source.ordinary;
+        factory = source.factory;
         level = source.level;
         registration = source.registration;
         roles = source.roles;
         structureRevision = source.structureRevision;
+        configuration = source.configuration;
         scriptStamp = source.scriptStamp;
         capturedTick = tick;
         this.hatches = hatches;
@@ -208,20 +239,15 @@ final class RecipeTicketProof {
         if (scriptFailure != null) {
             return scriptFailure;
         }
-        if (ordinaryUpgrades != null && !controller.upgradeSnapshotCurrent(ordinaryUpgrades)) {
-            return invalid(Fence.UPGRADES);
-        }
-        if (mode == CaptureMode.ALL && owner instanceof FactoryControllerBlockEntity factory && !factory.upgradeRestrictionsCurrent()) {
-            return invalid(Fence.UPGRADES);
-        }
-        if (parallel != null && !parallel.current()) {
-            return invalid(Fence.PARALLEL);
+        var planningFailure = planningInvalidation();
+        if (planningFailure != null) {
+            return planningFailure;
         }
         if (registration.roles() != roles) {
             return invalid(Fence.STRUCTURE);
         }
-        if (owner instanceof MachineControllerBlockEntity ordinary) {
-            if (ordinary.registration() != registration || registration.verifier.revision() != structureRevision || !ordinary.canCommitProduction()) {
+        if (ordinary != null) {
+            if (ordinary.structureRegistration() != registration || registration.verifier.revision() != structureRevision || !ordinary.canCommitProduction()) {
                 return new Invalidation(Fence.STRUCTURE, "", structureRevision, registration.verifier.revision());
             }
         } else if (owner.structureLevel() != level || owner.structureRegistration() != registration || registration.verifier.revision() != structureRevision || !owner.revalidateStructure(registration)) {
@@ -286,11 +312,9 @@ final class RecipeTicketProof {
         if (scriptFailure != null) {
             return scriptFailure;
         }
-        if (ordinaryUpgrades != null && !controller.upgradeSnapshotCurrent(ordinaryUpgrades) || mode == CaptureMode.ALL && owner instanceof FactoryControllerBlockEntity factory && !factory.upgradeRestrictionsCurrent()) {
-            return invalid(Fence.UPGRADES);
-        }
-        if (parallel != null && !parallel.current()) {
-            return invalid(Fence.PARALLEL);
+        planningFailure = planningInvalidation();
+        if (planningFailure != null) {
+            return planningFailure;
         }
         if (contextOnly) {
             if (patternSource != null && !patternSource.contextStampCurrent()) {

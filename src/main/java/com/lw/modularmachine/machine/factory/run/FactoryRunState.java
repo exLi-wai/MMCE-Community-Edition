@@ -4,6 +4,7 @@ import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionHost;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 
 import net.minecraft.core.HolderLookup;
@@ -23,7 +24,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /** Authoritative paid batches and in-flight start admission for one factory. */
-public final class FactoryRunState {
+public final class FactoryRunState implements RecipeExecutionHost.FactoryRuns {
 
     private final FactoryThreadConfiguration threadConfiguration;
     private final Host host;

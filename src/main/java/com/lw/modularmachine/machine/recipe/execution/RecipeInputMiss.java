@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.component.ResourceHatchComponent;
 import com.lw.modularmachine.machine.controller.script.ControllerScriptState.Stamp;
@@ -32,14 +31,14 @@ public final class RecipeInputMiss {
 
     private static final int WORK_PER_VISIT = 32;
     private static final int CONTENT_INTERVAL = 80;
-    private final FactoryControllerBlockEntity factory;
+    private final RecipePlanningHost.Factory factory;
     private final ServerLevel level;
     private final String threadId;
     private final RecipeCatalog catalog;
     private final StructureService.Registration registration;
     private final long structureRevision;
     private final Stamp scriptStamp;
-    private final long configurationRevision;
+    private final RecipeTicketProof.FactoryConfiguration configuration;
     private final List<RecipeHatchSnapshot> inputs = new LinkedList<>();
     private final List<RecipeTicketProof.GroupStamp> groups;
 
@@ -59,7 +58,7 @@ public final class RecipeInputMiss {
     private int slotIndex;
     private int groupIndex;
 
-    private RecipeInputMiss(FactoryControllerBlockEntity factory, String threadId, RecipeCatalog catalog, RecipeTicketProof proof) {
+    private RecipeInputMiss(RecipePlanningHost.Factory factory, String threadId, RecipeCatalog catalog, RecipeTicketProof proof) {
         this.factory = factory;
         level = proof.level;
         this.threadId = threadId;
@@ -67,15 +66,15 @@ public final class RecipeInputMiss {
         registration = proof.registration;
         structureRevision = proof.structureRevision;
         scriptStamp = proof.scriptStamp;
-        configurationRevision = factory.threadConfiguration().revision();
+        configuration = proof.configuration;
         groups = proof.groups;
     }
 
     static Capture begin(RecipeTicketProof proof, String threadId, RecipeCatalog catalog) {
-        if (!(proof.owner instanceof FactoryControllerBlockEntity factory) || threadId == null || proof.patternSources != null && proof.patternSources.hasGateways() || !PatternProductionService.hasObservedNoGateways(factory)) {
+        if (proof.configuration == null || !proof.configurationCurrent() || threadId == null || proof.configuration.threadId() != null && !threadId.equals(proof.configuration.threadId()) || proof.patternSources != null && proof.patternSources.hasGateways() || !PatternProductionService.hasObservedNoGateways(proof.factory)) {
             return null;
         }
-        return new Capture(new RecipeInputMiss(factory, threadId, catalog, proof), proof.hatches);
+        return new Capture(new RecipeInputMiss(proof.factory, threadId, catalog, proof), proof.hatches);
     }
 
     public static final class Capture {
@@ -182,6 +181,7 @@ public final class RecipeInputMiss {
     }
 
     private boolean metadataCurrent(RecipeCatalog base) {
-        return factory.getLevel() == level && !factory.isRemoved() && catalog.root() == base && factory.structureRegistration() == registration && registration.verifier.revision() == structureRevision && factory.threadConfiguration().revision() == configurationRevision && scriptStamp != null && MachineControllerScriptDataService.stamp(factory, scriptStamp.includesData()) == scriptStamp && catalog.isCurrent();
+        var position = factory.structurePosition();
+        return factory.structureLevel() == level && !factory.structureRemoved() && level.hasChunkAt(position) && level.getBlockEntity(position) == factory && catalog.root() == base && factory.structureRegistration() == registration && registration.verifier.revision() == structureRevision && configuration.current(factory) && scriptStamp != null && MachineControllerScriptDataService.stamp(factory, scriptStamp.includesData()) == scriptStamp && catalog.isCurrent();
     }
 }

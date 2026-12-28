@@ -3,11 +3,10 @@ package com.lw.modularmachine.machine.recipe;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.controller.ControllerOwnershipApi;
 import com.lw.modularmachine.api.controller.ControllerScriptDataApi;
-import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents.RunSnapshot;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents.Type;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterCustomization.PreparationBinding;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
+import com.lw.modularmachine.machine.controller.ControllerEventSource;
 import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.structure.StructureService;
@@ -106,8 +105,7 @@ public final class RecipePreparationHandlers {
     }
 
     public static int parallelLimit(RecipeExecutionTicket ticket, String threadId, MachineRecipe recipe) {
-        int limit = ticket.owner() instanceof FactoryControllerBlockEntity factory ? factory
-                .effectiveParallelLimit(threadId) : ticket.parallelLimit();
+        int limit = ticket.planningParallelLimit(threadId);
 
         return recipe != null && recipe.parallelized() ? limit : Math.min(1, limit);
     }
@@ -115,8 +113,9 @@ public final class RecipePreparationHandlers {
     public static Session begin(StructureService.StructureSubject owner, ResourceLocation recipe, String threadId, Type type, int parallelism, FrozenRecipeRun run) {
         var level = (ServerLevel) owner.structureLevel();
         ServerThreadGuard.require(level, "Recipe preparation");
-        boolean factory = owner instanceof FactoryControllerBlockEntity;
-        var thread = factory ? Optional.of(threadId) : Optional.<String>empty();
+        var role = owner instanceof ControllerEventSource source ? source.controllerRole() : ControllerEventSource.Role.ORDINARY;
+        boolean factory = role == ControllerEventSource.Role.FACTORY;
+        var thread = role.callbackThread(threadId);
         var registered = installed.isEmpty() ? List.<Handler>of() : installed
                 .getOrDefault(new Key(owner.structureMachineId(), recipe, type), List.of());
         var handlers = factory || registered.isEmpty() ? registered : registered.stream()
@@ -132,15 +131,7 @@ public final class RecipePreparationHandlers {
                 factory,
                 thread,
                 level.getGameTime(),
-                Optional.ofNullable(run).map(
-                        value -> new RunSnapshot(
-                                value.runId(),
-                                value.recipeId(),
-                                value.state(),
-                                value.parallelInstances(),
-                                value.progress(),
-                                value.duration(),
-                                value.lastProgressTick())),
+                Optional.ofNullable(run).map(FrozenRecipeRun::lifecycleSnapshot),
                 ControllerOwnershipApi.inspect(level, owner.structurePosition()).orElseThrow(),
                 ControllerScriptDataApi.inspect(level, owner.structurePosition()));
         return new Session(context, type, parallelism, handlers);

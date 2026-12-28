@@ -6,7 +6,6 @@ import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.RecipeScriptOptions;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
-import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.RecipeModifiers;
 
@@ -168,7 +167,7 @@ public final class RecipeIngredientArrayResolution {
             throw new IllegalArgumentException("Invalid ingredient checker instance count");
         }
         var allocation = RecipeItemInputAllocation
-                .capture(recipe, ticket, instances, ticket.owner() instanceof MachineControllerBlockEntity);
+                .capture(recipe, ticket, instances, ticket.aggregateRuns());
         return allocation.flatMap(value -> checkerSlices(recipe, ticket, instances, value));
     }
 
@@ -183,7 +182,7 @@ public final class RecipeIngredientArrayResolution {
         }
 
         var tools = RecipeItemPayments
-                .toolSlices(ticket, recipe, instances, ticket.owner() instanceof MachineControllerBlockEntity, allocation);
+                .toolSlices(ticket, recipe, instances, ticket.aggregateRuns(), allocation);
         if (tools.isEmpty()) {
             return Optional.empty();
         }

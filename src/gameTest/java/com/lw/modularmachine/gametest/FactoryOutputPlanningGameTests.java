@@ -115,7 +115,7 @@ public final class FactoryOutputPlanningGameTests {
             helper.assertTrue(
                     FactoryRecipeStarter.start(fixture.factory, THREAD, initial, 65_536) == FactoryRecipeStarter.Result.STARTED,
                     "Cold item-only search failed to debit the named physical input");
-            var hint = first.lockedRestart(recipe.toString(), fixture.factory.threadConfiguration().revision());
+            var hint = first.lockedRestart(recipe.toString());
             helper.assertTrue(hint != null, "Locked item-only recipe did not yield a single-route hint");
             until(helper, 100, () -> fixture.factory.run(THREAD).isEmpty(), () -> {
                 var nextStack = new ItemStack(Items.DIRT);
@@ -162,7 +162,7 @@ public final class FactoryOutputPlanningGameTests {
             helper.assertTrue(
                     FactoryRecipeStarter.start(fixture.factory, THREAD, original, 65_536) == FactoryRecipeStarter.Result.STARTED,
                     "Initial locked recipe failed to debit the first slot");
-            var hint = first.lockedRestart(recipe, fixture.factory.threadConfiguration().revision());
+            var hint = first.lockedRestart(recipe);
             helper.assertTrue(hint != null, "Locked single-route start produced no restart metadata");
             until(helper, 100, () -> fixture.factory.run(THREAD).isEmpty(), () -> {
                 var empty = RecipeSearch.beginFactory(fixture.factory, THREAD, catalog, allowed, hint).orElseThrow();
@@ -201,7 +201,7 @@ public final class FactoryOutputPlanningGameTests {
                 var groupedPlan = grouped.advance(65_536).plan().orElseThrow();
                 var groupedColdPlan = groupedCold.advance(65_536).plan().orElseThrow();
                 helper.assertTrue(
-                        grouped.totalWork() == groupedCold.totalWork() && grouped.lockedRestart(recipe, fixture.factory.threadConfiguration().revision()) == null && groupedPlan.deductions().equals(groupedColdPlan.deductions()),
+                        grouped.totalWork() == groupedCold.totalWork() && grouped.lockedRestart(recipe) == null && groupedPlan.deductions().equals(groupedColdPlan.deductions()),
                         "A multi-route search accepted stale single-route metadata");
                 helper.assertTrue(
                         FactoryRecipeStarter

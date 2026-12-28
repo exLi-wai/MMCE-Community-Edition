@@ -2,8 +2,6 @@ package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.RecipePreparationHandlers;
@@ -19,7 +17,6 @@ import com.lw.modularmachine.machine.recipe.execution.RecipeStartPlan;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
-import com.lw.modularmachine.machine.upgrade.UpgradeStartCosts;
 
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
@@ -385,11 +382,7 @@ final class RecipeIngredientArrayPreparation {
 
     private int parallelLimit() {
         int limit = Math.min(preparationLimit, RecipePreparationHandlers.parallelLimit(ticket, thread, definition));
-        if (ticket.owner() instanceof MachineControllerBlockEntity ordinary) {
-            limit = Math.min(limit, UpgradeStartCosts.maxRuns(ordinary));
-        }
-
-        return limit;
+        return ticket.ingredientParallelLimit(limit);
     }
 
     private void beginInputModifiers(HolderLookup.Provider registries) {
@@ -435,7 +428,7 @@ final class RecipeIngredientArrayPreparation {
                     definition,
                     branchTicket,
                     instances,
-                    ticket.owner() instanceof MachineControllerBlockEntity,
+                    ticket.aggregateRuns(),
                     matchingSlots);
         }
         workUsed += inputAllocation.advance(budget - workUsed);
@@ -475,8 +468,7 @@ final class RecipeIngredientArrayPreparation {
 
     private RecipeItemCallbacks.Context callbackContext(int instances) {
         var recipeId = ResourceLocation.parse(original.id());
-        Optional<String> callbackThread = ticket.owner() instanceof FactoryControllerBlockEntity ? Optional
-                .of(thread) : Optional.empty();
+        var callbackThread = ticket.callbackThread(thread);
 
         return RecipeItemPreparation.context(ticket, recipeId, callbackThread, instances);
     }

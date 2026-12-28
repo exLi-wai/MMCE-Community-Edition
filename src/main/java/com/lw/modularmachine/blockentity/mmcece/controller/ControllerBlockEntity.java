@@ -241,6 +241,11 @@ abstract class ControllerBlockEntity extends MMBaseBlockEntity implements MenuPr
         return machineId;
     }
 
+    @Override
+    public final ResourceLocation blueprintMachineId() {
+        return blueprintInventory.machine();
+    }
+
     public final ControllerBlueprintInventory blueprintInventory() {
         return blueprintInventory;
     }
@@ -330,10 +335,12 @@ abstract class ControllerBlockEntity extends MMBaseBlockEntity implements MenuPr
         return metrics.snapshot(level);
     }
 
+    @Override
     public final PatternRunSources patternRunSources() {
         return patternRunSources;
     }
 
+    @Override
     public final void patternResourcesChanged() {
         if (machineComponents().loaded() && level instanceof ServerLevel server) {
             if (!server.getServer().isSameThread()) {

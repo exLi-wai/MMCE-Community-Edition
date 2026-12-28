@@ -2,6 +2,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
+import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents.RunSnapshot;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.RecipeRunState;
 import com.lw.modularmachine.api.recipe.RecipeSelectors;
@@ -183,6 +184,17 @@ public final class FrozenRecipeRun {
 
     public static FrozenRecipeRun read(CompoundTag data, HolderLookup.Provider registries) {
         return new FrozenRecipeRun(data, registries);
+    }
+
+    public RunSnapshot lifecycleSnapshot() {
+        return new RunSnapshot(
+                runId(),
+                recipeId(),
+                state(),
+                parallelInstances(),
+                progress(),
+                duration(),
+                lastProgressTick());
     }
 
     public UUID runId() {

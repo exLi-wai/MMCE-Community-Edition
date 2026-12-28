@@ -4,10 +4,7 @@ import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.controller.MachineEvents;
 import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.lw.modularmachine.api.controller.VerificationState;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.controller.ownership.ControllerOwnershipService;
-import com.lw.modularmachine.machine.controller.ownership.ControllerOwnershipSubject;
 import com.lw.modularmachine.machine.controller.script.MachineControllerScriptDataService;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.structure.StructureService;
@@ -115,31 +112,18 @@ public final class MachineEventPublisher {
         activeOwner = null;
     }
 
-    private static MachineEvents.Structure structure(StructureService.StructureSubject owner, ServerLevel level) {
-        VerificationState state;
-        VerificationFailure failure;
-        StructureService.Registration registration;
-        if (owner instanceof MachineControllerBlockEntity ordinary) {
-            state = ordinary.verificationState();
-            failure = ordinary.verificationFailure();
-            registration = ordinary.structureRegistration();
-        } else if (owner instanceof FactoryControllerBlockEntity factory) {
-            state = factory.verificationState();
-            failure = factory.verificationFailure();
-            registration = factory.structureRegistration();
-        } else {
-            throw new IllegalArgumentException("Unsupported machine event owner");
-        }
+    private static MachineEvents.Structure structure(ControllerEventSource owner, ServerLevel level) {
+        var registration = owner.structureRegistration();
         boolean formed = registration != null && registration.canCommit(level);
         return new MachineEvents.Structure(
-                state,
-                failure,
+                owner.verificationState(),
+                owner.verificationFailure(),
                 formed,
                 registration == null ? -1 : registration.generation(),
                 registration == null ? Map.of() : registration.dynamicLengths());
     }
 
-    public static void observeStructure(StructureService.StructureSubject owner) {
+    public static void observeStructure(ControllerEventSource owner) {
         if (HANDLERS.isEmpty() && !UpgradeNotificationPublisher.hasListeners() || isDispatching() || UpgradeLifecyclePublisher.isDispatchingAny() || RecipeLifecyclePublisher.isDispatching() || !(owner.structureLevel() instanceof ServerLevel level) || !current(owner, level)) {
             return;
         }
@@ -157,7 +141,7 @@ public final class MachineEventPublisher {
         }
     }
 
-    public static void tick(StructureService.StructureSubject owner, MachineEvents.Type type) {
+    public static void tick(ControllerEventSource owner, MachineEvents.Type type) {
         if (HANDLERS.isEmpty() && !UpgradeNotificationPublisher.hasListeners() || isDispatching() || UpgradeLifecyclePublisher.isDispatchingAny() || RecipeLifecyclePublisher.isDispatching() || !(owner.structureLevel() instanceof ServerLevel level) || !current(owner, level)) {
             return;
         }
@@ -180,11 +164,11 @@ public final class MachineEventPublisher {
     /**
      * Internal revalidation of an immutable observation before deferred delivery.
      */
-    public static boolean matchesStructure(StructureService.StructureSubject owner, MachineEvents.Structure expected) {
+    public static boolean matchesStructure(ControllerEventSource owner, MachineEvents.Structure expected) {
         return owner.structureLevel() instanceof ServerLevel level && current(owner, level) && structure(owner, level).equals(expected);
     }
 
-    private static void dispatch(StructureService.StructureSubject owner, ServerLevel level, MachineEvents.Type type, Optional<MachineEvents.Structure> before, MachineEvents.Structure after) {
+    private static void dispatch(ControllerEventSource owner, ServerLevel level, MachineEvents.Type type, Optional<MachineEvents.Structure> before, MachineEvents.Structure after) {
         ServerThreadGuard.require(level, "Machine event dispatch");
         var deliveries = HANDLERS.orderedSnapshot().stream().filter(entry -> entry.getValue().types().contains(type))
                 .toList();
@@ -196,12 +180,12 @@ public final class MachineEventPublisher {
                         level.dimension().location(),
                         owner.structurePosition(),
                         owner.structureMachineId(),
-                        owner instanceof FactoryControllerBlockEntity,
+                        owner.controllerRole() == ControllerEventSource.Role.FACTORY,
                         level.getGameTime(),
                         before,
                         after,
                         observedData,
-                        ControllerOwnershipService.snapshot(level, (ControllerOwnershipSubject) owner)));
+                        ControllerOwnershipService.snapshot(level, owner)));
         for (var delivery : deliveries) {
             if (!current(owner, level) || HANDLERS.find(delivery.getKey()) != delivery.getValue()) {
                 continue;
@@ -212,12 +196,12 @@ public final class MachineEventPublisher {
                     level.dimension().location(),
                     owner.structurePosition(),
                     owner.structureMachineId(),
-                    owner instanceof FactoryControllerBlockEntity,
+                    owner.controllerRole() == ControllerEventSource.Role.FACTORY,
                     level.getGameTime(),
                     before,
                     after,
                     data,
-                    ControllerOwnershipService.snapshot(level, (ControllerOwnershipSubject) owner));
+                    ControllerOwnershipService.snapshot(level, owner));
             MachineEvents.ScriptProposal proposal = null;
             activeOwner = owner;
             try {

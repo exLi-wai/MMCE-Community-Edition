@@ -2,14 +2,13 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.component.HatchResourceAccess;
 import com.lw.modularmachine.machine.component.ResourceHatchHost;
 import com.lw.modularmachine.machine.component.StorageComponent;
 import com.lw.modularmachine.machine.network.NetworkHatchResource;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
+import com.lw.modularmachine.machine.recipe.execution.RecipeTicketProof.FactoryConfiguration;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredHatch;
 import com.lw.modularmachine.machine.structure.StructureRoles.ChannelBinding;
 import com.lw.modularmachine.machine.structure.StructureService;
@@ -91,30 +90,32 @@ final class RecipeResourceCapture {
     }
 
     static Optional<RecipeExecutionTicket> capture(StructureService.StructureSubject owner, CaptureMode mode) {
-        return capture(owner, mode, false, null, null, true);
+        return capture(owner, mode, false, null, null, true, null);
     }
 
     static Optional<RecipeExecutionTicket> capture(StructureService.StructureSubject owner, CaptureMode mode, RecipeTicketProof.HatchImageFence hatchImageFence) {
-        return capture(owner, mode, false, null, hatchImageFence, true);
+        return capture(owner, mode, false, null, hatchImageFence, true, null);
     }
 
-    static Optional<RecipeExecutionTicket> captureForSearch(StructureService.StructureSubject owner, boolean includeScriptData) {
-        return capture(owner, CaptureMode.ALL, true, null, null, includeScriptData);
+    static Optional<RecipeExecutionTicket> captureForSearch(StructureService.StructureSubject owner, boolean includeScriptData, String threadId) {
+        return capture(owner, CaptureMode.ALL, true, null, null, includeScriptData, threadId);
     }
 
     static Optional<RecipeExecutionTicket> recapture(RecipeTicketProof proof) {
-        return capture(proof.owner, proof.mode, false, null, null, proof.includesScriptData());
+        String threadId = proof.configuration == null ? null : proof.configuration.threadId();
+        return capture(proof.owner, proof.mode, false, null, null, proof.includesScriptData(), threadId)
+                .filter(ticket -> proof.configurationCurrent());
     }
 
     static Optional<RecipeExecutionTicket> captureOutputs(StructureService.StructureSubject owner, Set<RequiredHatch> required) {
-        return capture(owner, CaptureMode.OUTPUTS, false, required == null ? null : Set.copyOf(required), null, true);
+        return capture(owner, CaptureMode.OUTPUTS, false, required == null ? null : Set.copyOf(required), null, true, null);
     }
 
-    private static Optional<RecipeExecutionTicket> capture(StructureService.StructureSubject owner, CaptureMode mode, boolean factorySearch, Set<RequiredHatch> required, RecipeTicketProof.HatchImageFence hatchImageFence, boolean includeScriptData) {
+    private static Optional<RecipeExecutionTicket> capture(StructureService.StructureSubject owner, CaptureMode mode, boolean factorySearch, Set<RequiredHatch> required, RecipeTicketProof.HatchImageFence hatchImageFence, boolean includeScriptData, String threadId) {
         if (hatchImageFence != null) {
             hatchImageFence.beginValidation();
         }
-        if (mode == CaptureMode.ALL && owner instanceof MachineControllerBlockEntity ordinary && owner.structureLevel() instanceof ServerLevel server) {
+        if (mode == CaptureMode.ALL && owner instanceof RecipePlanningHost.Ordinary ordinary && owner.structureLevel() instanceof ServerLevel server) {
             ServerThreadGuard.require(server, "Ordinary upgrade source capture");
             ordinary.refreshUpgradeSources();
         }
@@ -126,7 +127,9 @@ final class RecipeResourceCapture {
         if (!RecipeTicketProof.productionCurrent(owner, level, registration)) {
             return Optional.empty();
         }
-        var cache = owner instanceof FactoryControllerBlockEntity factory ? factory.tickResourceTickets() : null;
+        var factory = owner instanceof RecipePlanningHost.Factory host ? host : null;
+        var configuration = mode == CaptureMode.ALL && factory != null ? new FactoryConfiguration(threadId, factory.threadConfigurationRevision(threadId)) : null;
+        var cache = factory == null ? null : factory.tickResourceTickets();
         PatternSearchSources sources = factorySearch && mode == CaptureMode.ALL ? PatternProductionService
                 .discover(owner, level) : null;
         if (cache != null && (mode != CaptureMode.ALL || factorySearch)) {
@@ -134,7 +137,7 @@ final class RecipeResourceCapture {
             if (mode == CaptureMode.ALL) {
                 var previous = cache.searchCapture(registration);
                 if (previous != null) {
-                    var next = previous.renewSearch(sources, includeScriptData);
+                    var next = previous.renewSearch(sources, includeScriptData, configuration);
                     if (next.structureRevision() == previous.structureRevision() && next.matchesLive()) {
                         return Optional.of(next);
                     }
@@ -197,7 +200,7 @@ final class RecipeResourceCapture {
             return Optional.empty();
         }
         hatches.sort(Comparator.comparing(RecipeHatchSnapshot::logicalPartId).thenComparingInt(RecipeHatchSnapshot::tankIndex));
-        var proof = new RecipeTicketProof(owner, level, registration, hatches, mode, groups, sources, includeScriptData);
+        var proof = new RecipeTicketProof(owner, level, registration, hatches, mode, groups, sources, includeScriptData, configuration);
         var ticket = new RecipeExecutionTicket(proof, required);
         if (!ticket.matchesLive(hatchImageFence)) {
             return Optional.empty();

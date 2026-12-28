@@ -3,7 +3,6 @@ package com.lw.modularmachine.machine.recipe.execution;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData.Phase;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity.StartCostLease;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.machine.factory.run.FactoryRunSet;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
@@ -16,7 +15,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 /** Atomic per-tick fee transaction for every run in a parallel set. */
@@ -24,7 +22,7 @@ public final class FactoryParallelResourceCommitter {
 
     private FactoryParallelResourceCommitter() {}
 
-    public static FactoryRunResourceResult tick(FactoryControllerBlockEntity factory, String threadId, FactoryRunSet set) {
+    public static FactoryRunResourceResult tick(RecipeExecutionHost.Factory factory, String threadId, FactoryRunSet set) {
         if (!(factory.getLevel() instanceof ServerLevel level) || set.runs().isEmpty() || UpgradeLifecyclePublisher.isDispatching(factory)) {
             return FactoryRunResourceResult.STALE;
         }
@@ -35,7 +33,7 @@ public final class FactoryParallelResourceCommitter {
         if (activeRuns.stream().anyMatch(run -> run.lastProgressTick() == level.getGameTime())) {
             return FactoryRunResourceResult.STALE;
         }
-        if (!factory.canCommitProduction() || activeRuns.stream().anyMatch(run -> !run.matchesBindings(factory.registration()))) {
+        if (!factory.canCommitProduction() || activeRuns.stream().anyMatch(run -> !run.matchesBindings(factory.structureRegistration()))) {
             return FactoryRunResourceResult.STALE;
         }
         if (activeRuns.stream().anyMatch(run -> !PatternRunSources.available(factory, run))) {
@@ -84,7 +82,7 @@ public final class FactoryParallelResourceCommitter {
         List<FrozenRecipeRun> advancedRuns = List.of();
         boolean committed = false;
         try {
-            if (!tickCosts.current() || energyTicket == null && !factory.revalidateStructure(factory.registration()) || !energyOutputs.current(energyTicket) || !additionalResources.current() || !tickCosts.versionsCurrent()) {
+            if (!tickCosts.current() || energyTicket == null && !factory.revalidateStructure(factory.structureRegistration()) || !energyOutputs.current(energyTicket) || !additionalResources.current() || !tickCosts.versionsCurrent()) {
                 return FactoryRunResourceResult.STALE;
             }
             additionalResources.addPatterns(patterns);
@@ -119,7 +117,7 @@ public final class FactoryParallelResourceCommitter {
             }
             committed = true;
         } catch (RuntimeException failure) {
-            factory.runCoordinator().warnFailure(threadId, "parallel fee commit", factory.getBlockPos(), failure);
+            factory.warnRunFailure(threadId, "parallel fee commit", failure);
             return FactoryRunResourceResult.STALE;
         } finally {
             resourceTransaction.resolve(committed);
@@ -139,7 +137,7 @@ public final class FactoryParallelResourceCommitter {
         return FactoryRunResourceResult.ADVANCED;
     }
 
-    private static FactoryRunResourceResult applyFailure(FactoryControllerBlockEntity factory, String threadId, FactoryRunSet set, List<FrozenRecipeRun> activeRuns, long tick, FactoryRunResourceResult result, RecipeTickResources resources) {
+    private static FactoryRunResourceResult applyFailure(RecipeExecutionHost.Factory factory, String threadId, FactoryRunSet set, List<FrozenRecipeRun> activeRuns, long tick, FactoryRunResourceResult result, RecipeTickResources resources) {
         var resource = resources.shortage();
         var replacements = new HashMap<UUID, FrozenRecipeRun>();
         var discarded = new HashSet<UUID>();
@@ -149,7 +147,7 @@ public final class FactoryParallelResourceCommitter {
         List<FrozenRecipeRun> after = notify ? new ArrayList<>() : List.of();
         List<FrozenRecipeRun> discardedRuns = notifyDiscard ? new ArrayList<>() : List.of();
         for (var run : activeRuns) {
-            var decision = RecipeLifecyclePublisher.decideResourceFailure(factory, Optional.of(threadId), run, resource);
+            var decision = RecipeLifecyclePublisher.decideResourceFailure(factory, threadId, run, resource);
             if (decision == RecipeLifecycleEvents.FailureDecision.DISCARD) {
                 discarded.add(run.runId());
                 if (notifyDiscard) {

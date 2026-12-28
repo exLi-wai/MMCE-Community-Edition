@@ -459,7 +459,7 @@ public final class FactorySearchCoordinator {
             // A committed plan, including its random draws and admissions, is single-use.
             if (searches.remove(thread.threadId(), attempt)) {
                 if (thread.lockedRecipe() != null) {
-                    var restart = activeSearch.lockedRestart(thread.lockedRecipe().toString(), threadConfiguration.revision());
+                    var restart = activeSearch.lockedRestart(thread.lockedRecipe().toString());
                     if (restart != null) {
                         lockedRestarts.put(thread.threadId(), restart);
                     }

@@ -1,9 +1,9 @@
 package com.lw.modularmachine.registry;
 
 import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.machine.component.HatchCapabilities;
 import com.lw.modularmachine.machine.component.ResourceHatchComponent;
+import com.lw.modularmachine.machine.component.ResourceHatchHost;
 import com.lw.modularmachine.storage.energy.ExternalEnergyStorage;
 
 import net.neoforged.neoforge.capabilities.BlockCapability;
@@ -23,7 +23,7 @@ public final class MachineCapabilities {
         registerHatch(event, Capabilities.EnergyStorage.BLOCK, HatchCapabilities::energy);
     }
 
-    private static <T, C> void registerHatch(RegisterCapabilitiesEvent event, BlockCapability<T, C> capability, Function<MachineHatchBlockEntity, T> view) {
+    private static <T, C> void registerHatch(RegisterCapabilitiesEvent event, BlockCapability<T, C> capability, Function<ResourceHatchHost.Ordinary, T> view) {
         event.registerBlockEntity(capability, MachineRegistries.HATCH_ENTITY.get(), (hatch, side) -> view.apply(hatch));
     }
 

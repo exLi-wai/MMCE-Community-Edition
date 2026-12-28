@@ -10,15 +10,17 @@ import com.lw.modularmachine.client.screen.hatch.MachineResourceScreen;
 import com.lw.modularmachine.client.screen.network.NetworkHatchScreen;
 import com.lw.modularmachine.client.screen.network.PatternProviderScreen;
 import com.lw.modularmachine.client.screen.upgrade.UpgradeBusScreen;
+import com.lw.modularmachine.registry.MachineMenu;
 import com.lw.modularmachine.registry.MachineRegistrar;
 
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.MenuAccess;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.MenuType;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
-import net.neoforged.neoforge.registries.DeferredHolder;
+
+import java.util.IdentityHashMap;
+import java.util.Map;
 
 /** Menu screen factories in the original registration order. */
 public final class ClientScreenRegistration {
@@ -26,32 +28,50 @@ public final class ClientScreenRegistration {
     private ClientScreenRegistration() {}
 
     public static void register(RegisterMenuScreensEvent event) {
-        var menuTypes = MachineRegistrar.REGISTRATE.menuTypes();
-        for (var entry : MachineRegistrar.REGISTRATE.menuScreens().entrySet()) {
-            var menu = menuTypes.get(entry.getKey());
-            if (menu == null) {
-                throw new IllegalStateException("Missing registered menu holder for " + entry.getKey());
-            }
-            switch (entry.getValue()) {
-                case "machine_hatch" -> register(event, menu, MachineHatchScreen::new);
-                case "network_hatch" -> register(event, menu, NetworkHatchScreen::new);
-                case "pattern_provider" -> register(event, menu, PatternProviderScreen::new);
-                case "machine_controller" -> register(event, menu, MachineControllerScreen::new);
-                case "machine_resource" -> register(event, menu, MachineResourceScreen::new);
-                case "legacy_hatch" -> register(event, menu, LegacyHatchScreen::new);
-                case "factory_controller" -> register(event, menu, FactoryControllerScreen::new);
-                case "upgrade_bus" -> register(event, menu, UpgradeBusScreen::new);
-                case "parallel_controller" -> register(event, menu, ParallelControllerScreen::new);
-                case "group_input" -> register(event, menu, GroupInputScreen::new);
-                default -> throw new IllegalStateException("Unknown machine menu screen binding " + entry.getValue());
-            }
+        var screens = bindings(event);
+        for (var menu : MachineRegistrar.REGISTRATE.registeredMenus()) {
+            screens.binding(menu).run();
         }
     }
 
-    @SuppressWarnings("unchecked")
-    private static <T extends AbstractContainerMenu, S extends Screen & MenuAccess<T>> void register(
-                                                                                                     RegisterMenuScreensEvent event,
-                                                                                                     DeferredHolder<MenuType<?>, ? extends MenuType<?>> holder, MenuScreens.ScreenConstructor<T, S> screen) {
-        event.register((MenuType<T>) holder.get(), screen);
+    static Bindings bindings(RegisterMenuScreensEvent event) {
+        var screens = new Bindings(event);
+        screens.bind(MachineMenu.CONTROLLER, MachineControllerScreen::new);
+        screens.bind(MachineMenu.FACTORY_CONTROLLER, FactoryControllerScreen::new);
+        screens.bind(MachineMenu.PATTERN_PROVIDER, PatternProviderScreen::new);
+        screens.bind(MachineMenu.COMPRESSED_AIR, LegacyHatchScreen::new);
+        screens.bind(MachineMenu.PARALLEL_CONTROLLER, ParallelControllerScreen::new);
+        screens.bind(MachineMenu.UPGRADE_BUS, UpgradeBusScreen::new);
+        screens.bind(MachineMenu.HATCH, MachineHatchScreen::new);
+        screens.bind(MachineMenu.GROUP_INPUT, GroupInputScreen::new);
+        screens.bind(MachineMenu.RESOURCE, MachineResourceScreen::new);
+        screens.bind(MachineMenu.NETWORK_HATCH, NetworkHatchScreen::new);
+        screens.bind(MachineMenu.STARLIGHT, LegacyHatchScreen::new);
+        screens.bind(MachineMenu.LIFE_ESSENCE, LegacyHatchScreen::new);
+        return screens;
+    }
+
+    static final class Bindings {
+
+        private final RegisterMenuScreensEvent event;
+        private final Map<MachineMenu<?>, Runnable> bindings = new IdentityHashMap<>();
+
+        Bindings(RegisterMenuScreensEvent event) {
+            this.event = event;
+        }
+
+        <T extends AbstractContainerMenu, S extends Screen & MenuAccess<T>> void bind(MachineMenu<T> menu, MenuScreens.ScreenConstructor<T, S> screen) {
+            if (bindings.putIfAbsent(menu, () -> event.register(menu.holder().get(), screen)) != null) {
+                throw new IllegalStateException("Duplicate screen binding for " + menu.name());
+            }
+        }
+
+        Runnable binding(MachineMenu<?> menu) {
+            var binding = bindings.get(menu);
+            if (binding == null) {
+                throw new IllegalStateException("Missing screen binding for " + menu.name());
+            }
+            return binding;
+        }
     }
 }

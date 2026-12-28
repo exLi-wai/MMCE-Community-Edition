@@ -363,7 +363,7 @@ public final class FragmentedItemPaymentGameTests {
                 cold.advance(65_536).plan().orElseThrow().deductions().getFirst().slot().slot(),
                 0,
                 "Cold search first-slot payment");
-        var hint = cold.lockedRestart(LOCKED.toString(), fixture.factory().threadConfiguration().revision());
+        var hint = cold.lockedRestart(LOCKED.toString());
         helper.assertTrue(hint != null, "Exact recipe has a locked restart");
         var first = fixture.search(hint);
         var firstPlan = first.advance(65_536).plan().orElseThrow();

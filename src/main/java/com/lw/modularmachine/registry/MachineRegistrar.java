@@ -33,12 +33,6 @@ import com.lw.modularmachine.machine.component.HatchSpec;
 import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog;
 import com.lw.modularmachine.machine.parallel.ParallelControllerTier;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusTier;
-import com.lw.modularmachine.menu.controller.ParallelControllerMenu;
-import com.lw.modularmachine.menu.hatch.GroupInputMenu;
-import com.lw.modularmachine.menu.hatch.MachineHatchMenu;
-import com.lw.modularmachine.menu.hatch.MachineResourceMenu;
-import com.lw.modularmachine.menu.network.NetworkHatchMenu;
-import com.lw.modularmachine.menu.upgrade.UpgradeBusMenu;
 import com.lw.modularmachine.registry.MachineBlockCatalog.BlockPresentation;
 import com.lw.modularmachine.registry.MachineBlockCatalog.CreativeSection;
 import com.lw.modularmachine.util.Mods;
@@ -52,7 +46,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
@@ -67,8 +60,6 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
-import net.neoforged.neoforge.network.IContainerFactory;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
@@ -104,8 +95,7 @@ public final class MachineRegistrar {
     private final DeferredRegister<CreativeModeTab> tabs = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ModularMachine.MODID);
     private final MachineBlockCatalog catalog = new MachineBlockCatalog();
     private final MachineLanguageCatalog languages = new MachineLanguageCatalog();
-    private final Map<String, String> menuScreens = new LinkedHashMap<>();
-    private final Map<String, DeferredHolder<MenuType<?>, ? extends MenuType<?>>> menuTypes = new LinkedHashMap<>();
+    private final List<MachineMenu<?>> registeredMenus = new ArrayList<>();
     private final Map<String, String> entityRenderers = new LinkedHashMap<>();
     private final Map<ResourceLocation, RegistryBuilder<?>> additionalRegistries = new LinkedHashMap<>();
     private boolean registriesRegistered;
@@ -115,17 +105,11 @@ public final class MachineRegistrar {
     public record Factory<T extends BlockEntity>(Class<T> type, BlockEntityType.BlockEntitySupplier<T> constructor) {}
 
     static DeferredHolder<BlockEntityType<?>, BlockEntityType<MachineHatchBlockEntity>> HATCH_ENTITY;
-    static DeferredHolder<MenuType<?>, MenuType<MachineHatchMenu>> HATCH_MENU;
-    static DeferredHolder<MenuType<?>, MenuType<GroupInputMenu>> GROUP_INPUT_MENU;
-    static DeferredHolder<MenuType<?>, MenuType<MachineResourceMenu>> RESOURCE_MENU;
     static DeferredHolder<BlockEntityType<?>, BlockEntityType<NetworkHatchBlockEntity>> NETWORK_HATCH_ENTITY;
-    static DeferredHolder<MenuType<?>, MenuType<NetworkHatchMenu>> NETWORK_HATCH_MENU;
     static DeferredHolder<BlockEntityType<?>, BlockEntityType<EmberInputHatchBlockEntity>> EMBER_INPUT_ENTITY;
     static DeferredHolder<BlockEntityType<?>, BlockEntityType<SparkManaHatchBlockEntity>> SPARK_MANA_ENTITY;
     static DeferredHolder<BlockEntityType<?>, BlockEntityType<UpgradeBusBlockEntity>> UPGRADE_BUS_ENTITY;
-    static DeferredHolder<MenuType<?>, MenuType<UpgradeBusMenu>> UPGRADE_BUS_MENU;
     static DeferredHolder<BlockEntityType<?>, BlockEntityType<ParallelControllerBlockEntity>> PARALLEL_CONTROLLER_ENTITY;
-    static DeferredHolder<MenuType<?>, MenuType<ParallelControllerMenu>> PARALLEL_CONTROLLER_MENU;
 
     private MachineRegistrar() {}
 
@@ -202,12 +186,8 @@ public final class MachineRegistrar {
         }
     }
 
-    public Map<String, String> menuScreens() {
-        return Collections.unmodifiableMap(new LinkedHashMap<>(menuScreens));
-    }
-
-    public Map<String, DeferredHolder<MenuType<?>, ? extends MenuType<?>>> menuTypes() {
-        return Collections.unmodifiableMap(new LinkedHashMap<>(menuTypes));
+    public List<MachineMenu<?>> registeredMenus() {
+        return List.copyOf(registeredMenus);
     }
 
     public Map<String, String> entityRenderers() {
@@ -318,12 +298,11 @@ public final class MachineRegistrar {
                         "parallel_controller",
                         () -> new Factory<>(ParallelControllerBlockEntity.class, ParallelControllerBlockEntity::new),
                         MachineRegistries::parallelControllerBlocks)
-                        .menu("parallel_controller", ParallelControllerMenu::new, "parallel_controller");
+                        .menu(MachineMenu.PARALLEL_CONTROLLER);
             }
             var definition = declaration.register();
             if (definition.entityHolder() != null) {
                 PARALLEL_CONTROLLER_ENTITY = definition.entityHolder();
-                PARALLEL_CONTROLLER_MENU = definition.menuHolder("parallel_controller");
             }
             MachineRegistries.PARALLEL_CONTROLLERS.put(id, definition.block());
         }
@@ -339,12 +318,11 @@ public final class MachineRegistrar {
                         "upgrade_bus",
                         () -> new Factory<>(UpgradeBusBlockEntity.class, UpgradeBusBlockEntity::new),
                         MachineRegistries::upgradeBusBlocks)
-                        .menu("upgrade_bus", UpgradeBusMenu::new, "upgrade_bus");
+                        .menu(MachineMenu.UPGRADE_BUS);
             }
             var definition = declaration.register();
             if (definition.entityHolder() != null) {
                 UPGRADE_BUS_ENTITY = definition.entityHolder();
-                UPGRADE_BUS_MENU = definition.menuHolder("upgrade_bus");
             }
             MachineRegistries.UPGRADE_BUSES.put(id, definition.block());
         }
@@ -373,16 +351,13 @@ public final class MachineRegistrar {
                             "machine_port",
                             () -> new Factory<>(MachineHatchBlockEntity.class, MachineHatchBlockEntity::new),
                             MachineRegistries::allHatchBlocks)
-                            .menu("machine_port", MachineHatchMenu::new, "machine_hatch")
-                            .menu("input_group", GroupInputMenu::new, "group_input")
-                            .menu("machine_resource", MachineResourceMenu::new, "machine_resource");
+                            .menu(MachineMenu.HATCH)
+                            .menu(MachineMenu.GROUP_INPUT)
+                            .menu(MachineMenu.RESOURCE);
                 }
                 var definition = declaration.register();
                 if (HATCH_ENTITY == null && definition.entityHolder() != null) {
                     HATCH_ENTITY = definition.entityHolder();
-                    HATCH_MENU = definition.menuHolder("machine_port");
-                    GROUP_INPUT_MENU = definition.menuHolder("input_group");
-                    RESOURCE_MENU = definition.menuHolder("machine_resource");
                 }
             });
         }
@@ -399,12 +374,11 @@ public final class MachineRegistrar {
                             "network_port",
                             () -> new Factory<>(NetworkHatchBlockEntity.class, NetworkHatchBlockEntity::new),
                             MachineRegistries::networkHatchBlocks)
-                            .menu("network_port", NetworkHatchMenu::new, "network_hatch");
+                            .menu(MachineMenu.NETWORK_HATCH);
                 }
                 var definition = declaration.register();
                 if (NETWORK_HATCH_ENTITY == null && definition.entityHolder() != null) {
                     NETWORK_HATCH_ENTITY = definition.entityHolder();
-                    NETWORK_HATCH_MENU = definition.menuHolder("network_port");
                 }
                 MachineRegistries.NETWORK_HATCHES.put(id, definition.block());
             });
@@ -636,7 +610,7 @@ public final class MachineRegistrar {
         private boolean registerItem;
         private @Nullable DeferredItem<? extends Item> itemHolder;
         private EntitySpec<?> entity;
-        private final Map<String, MenuSpec<?>> menus = new LinkedHashMap<>();
+        private final Map<String, MachineMenu<?>> menus = new LinkedHashMap<>();
         private final List<BiFunction<B, ItemStack, List<Component>>> tooltips = new ArrayList<>();
         private @Nullable String rendererKey;
         private boolean registered;
@@ -824,26 +798,12 @@ public final class MachineRegistrar {
             return this;
         }
 
-        public <T extends AbstractContainerMenu> BlockBuilder<B> menu(
-                                                                      String menuName,
-                                                                      IContainerFactory<T> factory,
-                                                                      String screenKey) {
+        public BlockBuilder<B> menu(MachineMenu<?> menu) {
             ensureOpen();
-            addMenu(menuName, () -> IMenuTypeExtension.create(factory), screenKey);
-            return this;
-        }
-
-        public <T extends AbstractContainerMenu> BlockBuilder<B> menu(
-                                                                      String menuName, Supplier<MenuType<T>> factory, String screenKey) {
-            ensureOpen();
-            addMenu(menuName, factory, screenKey);
-            return this;
-        }
-
-        private <T extends AbstractContainerMenu> void addMenu(String menuName, Supplier<MenuType<T>> factory, String screenKey) {
-            if (menus.putIfAbsent(menuName, new MenuSpec<>(menuName, factory, screenKey)) != null) {
-                throw new IllegalStateException("Duplicate menu " + menuName + " in block declaration " + name);
+            if (menus.putIfAbsent(menu.name(), menu) != null) {
+                throw new IllegalStateException("Duplicate menu " + menu.name() + " in block declaration " + name);
             }
+            return this;
         }
 
         public BlockBuilder<B> renderer(String rendererKey) {
@@ -862,10 +822,7 @@ public final class MachineRegistrar {
             if (block == null) {
                 return null;
             }
-            Map<String, DeferredHolder<MenuType<?>, ?>> registeredMenus = new LinkedHashMap<>();
-            menus.forEach((menuName, menu) -> registeredMenus.put(menuName, menu.holder));
-
-            return new MachineDefinition<>(block, itemHolder, entityHolder(), registeredMenus);
+            return new MachineDefinition<>(block, itemHolder, entityHolder());
         }
 
         /** Registers this declaration and returns only its block holder. */
@@ -902,7 +859,10 @@ public final class MachineRegistrar {
             if (entity != null) {
                 entity.register(registrate, holder);
             }
-            menus.values().forEach(menu -> menu.register(registrate));
+            for (var menu : menus.values()) {
+                menu.register(registrate.menus);
+                registrate.registeredMenus.add(menu);
+            }
             if (rendererKey != null) {
                 registrate.entityRenderers.put(name, rendererKey);
             }
@@ -969,19 +929,6 @@ public final class MachineRegistrar {
             if (registered) {
                 throw new IllegalStateException("Block declaration " + name + " is already registered");
             }
-        }
-
-        @SuppressWarnings({ "unchecked", "rawtypes" })
-        public <T extends AbstractContainerMenu> @Nullable DeferredHolder<MenuType<?>, MenuType<T>> menuHolder(String menuName) {
-            var menu = menus.get(menuName);
-            return menu == null ? null : (DeferredHolder) menu.holder;
-        }
-
-        public <T extends AbstractContainerMenu> DeferredHolder<MenuType<?>, MenuType<T>> menuHolder() {
-            if (menus.isEmpty()) {
-                return null;
-            }
-            return menuHolder(menus.keySet().stream().reduce((first, second) -> second).orElseThrow());
         }
 
         private static final class EntitySpec<T extends BlockEntity> {
@@ -1167,17 +1114,9 @@ public final class MachineRegistrar {
             return this;
         }
 
-        public <T extends AbstractContainerMenu> HatchRegistrationBuilder menu(
-                                                                               String name, IContainerFactory<T> factory, String screenKey) {
+        public HatchRegistrationBuilder menu(MachineMenu<?> menu) {
             ensureOpen();
-            block.menu(name, factory, screenKey);
-            return this;
-        }
-
-        public <T extends AbstractContainerMenu> HatchRegistrationBuilder menu(
-                                                                               String name, Supplier<MenuType<T>> factory, String screenKey) {
-            ensureOpen();
-            block.menu(name, factory, screenKey);
+            block.menu(menu);
             return this;
         }
 
@@ -1437,25 +1376,5 @@ public final class MachineRegistrar {
             }
         }
         return name.toString();
-    }
-
-    private static final class MenuSpec<T extends AbstractContainerMenu> {
-
-        private final String name;
-        private final Supplier<MenuType<T>> factory;
-        private final String screenKey;
-        private @Nullable DeferredHolder<MenuType<?>, MenuType<T>> holder;
-
-        private MenuSpec(String name, Supplier<MenuType<T>> factory, String screenKey) {
-            this.name = name;
-            this.factory = factory;
-            this.screenKey = screenKey;
-        }
-
-        private void register(MachineRegistrar registrate) {
-            holder = registrate.menus.register(name, factory);
-            registrate.menuTypes.put(name, holder);
-            registrate.menuScreens.put(name, screenKey);
-        }
     }
 }

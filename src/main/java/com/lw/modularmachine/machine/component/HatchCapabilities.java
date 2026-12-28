@@ -1,7 +1,6 @@
 package com.lw.modularmachine.machine.component;
 
 import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.storage.energy.EnergyAmount;
 import com.lw.modularmachine.storage.energy.ExternalEnergyStorage;
 
@@ -19,11 +18,7 @@ public final class HatchCapabilities {
 
     private HatchCapabilities() {}
 
-    public static <T> T resolve(MachineHatchBlockEntity hatch, ResourceType type, Function<ResourceHatchComponent, T> single, Function<List<ResourceHatchComponent>, T> combined) {
-        if (hatch.definition().hasSingleChannel()) {
-            var only = hatch.resources();
-            return only.schemaSupported() && only.kind().resource() == type ? single.apply(only) : null;
-        }
+    public static <T> T resolve(ResourceHatchHost.Ordinary hatch, ResourceType type, Function<ResourceHatchComponent, T> single, Function<List<ResourceHatchComponent>, T> combined) {
         var channels = hatch.supported(type);
         return switch (channels.size()) {
             case 0 -> null;
@@ -32,15 +27,15 @@ public final class HatchCapabilities {
         };
     }
 
-    public static IItemHandler items(MachineHatchBlockEntity hatch) {
+    public static IItemHandler items(ResourceHatchHost.Ordinary hatch) {
         return resolve(hatch, ResourceType.ITEM, ResourceHatchComponent::itemCapability, channels -> new Items(channels));
     }
 
-    public static IFluidHandler fluids(MachineHatchBlockEntity hatch) {
+    public static IFluidHandler fluids(ResourceHatchHost.Ordinary hatch) {
         return resolve(hatch, ResourceType.FLUID, ResourceHatchComponent::fluids, channels -> new Fluids(channels));
     }
 
-    public static IEnergyStorage energy(MachineHatchBlockEntity hatch) {
+    public static IEnergyStorage energy(ResourceHatchHost.Ordinary hatch) {
         return resolve(hatch, ResourceType.ENERGY, ResourceHatchComponent::energyStorage, Energy::new);
     }
 

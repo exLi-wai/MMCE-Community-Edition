@@ -1,10 +1,9 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.HatchBlock;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.component.ResourceHatchComponent;
 import com.lw.modularmachine.machine.component.StorageComponent;
@@ -20,6 +19,7 @@ import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
@@ -54,6 +54,7 @@ public final class RecipeExecutionTicket {
         PATTERN_SOURCE,
         SCRIPT,
         UPGRADES,
+        THREAD_CONFIGURATION,
         PARALLEL,
         STRUCTURE,
         HATCH_CONTENTS,
@@ -161,7 +162,7 @@ public final class RecipeExecutionTicket {
         this.selectedHatches = selectedHatches;
     }
 
-    RecipeExecutionTicket renewSearch(PatternSearchSources sources, boolean includeScriptData) {
+    RecipeExecutionTicket renewSearch(PatternSearchSources sources, boolean includeScriptData, RecipeTicketProof.FactoryConfiguration configuration) {
         var next = new RecipeTicketProof(
                 proof.owner,
                 proof.level,
@@ -170,7 +171,8 @@ public final class RecipeExecutionTicket {
                 proof.mode,
                 proof.groups,
                 sources,
-                includeScriptData);
+                includeScriptData,
+                configuration);
         return new RecipeExecutionTicket(next, selectedHatches, null);
     }
 
@@ -472,7 +474,7 @@ public final class RecipeExecutionTicket {
             return false;
         }
         other.requireServerThread();
-        return proof.owner == other.proof.owner && proof.level == other.proof.level && inputGroup == other.inputGroup && (patternSource == null ? other.patternSource == null : patternSource.samePaymentScope(other.patternSource));
+        return proof.owner == other.proof.owner && proof.level == other.proof.level && Objects.equals(proof.configuration, other.proof.configuration) && inputGroup == other.inputGroup && (patternSource == null ? other.patternSource == null : patternSource.samePaymentScope(other.patternSource));
     }
 
     Map<String, Integer> dynamicLengths() {
@@ -486,13 +488,59 @@ public final class RecipeExecutionTicket {
         return ParallelCapacity.remaining(proof.registration.pattern.definition, hardware, 0, 0).limit(base);
     }
 
+    public long threadConfigurationRevision() {
+        return proof.configuration == null ? -1 : proof.configuration.revision();
+    }
+
+    public String defaultRecipeThread() {
+        return proof.planning == null ? null : proof.planning.defaultRecipeThread();
+    }
+
+    public boolean threadAllows(String thread, ResourceLocation recipe, RecipeExecutionOptions options, boolean needsPreparation) {
+        if (proof.planning == null) {
+            return true;
+        }
+        // Deferred searches can screen raw candidates. Preparation needs a bound thread.
+        return thread == null ? !needsPreparation : proof.planning.recipeThreadAllowed(thread, recipe, options);
+    }
+
+    public int planningParallelLimit(String thread) {
+        return proof.planning == null ? parallelLimit() : proof.planning.planningParallelLimit(thread, parallelLimit());
+    }
+
+    public int ingredientParallelLimit(int limit) {
+        return proof.planning == null ? limit : proof.planning.ingredientParallelLimit(limit);
+    }
+
+    /** The starter's run layout is fixed by the host contract, independently of thread selection. */
+    public boolean aggregateRuns() {
+        return proof.ordinary != null;
+    }
+
+    public Optional<String> callbackThread(String thread) {
+        return proof.planning == null ? Optional.empty() : proof.planning.controllerRole().callbackThread(thread);
+    }
+
+    /** A raw factory search may defer thread selection until admission. */
+    public UpgradeSnapshot planningUpgrades(String thread) {
+        if (proof.factory == null || thread == null) {
+            return proof.ordinaryUpgrades;
+        }
+        var state = proof.factory.upgradeStartState(thread);
+        return state == null ? null : state.upgradeSnapshot();
+    }
+
+    UpgradeSnapshot patternUpgrades(String thread) {
+        return proof.factory == null ? proof.ordinaryUpgrades : thread == null ? null : proof.factory.patternUpgrades(thread);
+    }
+
+    boolean upgradesCurrent(String thread, UpgradeSnapshot expected) {
+        return proof.ordinary != null ? proof.ordinary.upgradeSnapshotCurrent(expected) : proof.factory != null && expected.equals(planningUpgrades(thread));
+    }
+
     int parallelBase(String thread, UpgradeSnapshot expected) {
-        if (owner() instanceof FactoryControllerBlockEntity factory) {
-            var state = factory.scheduler().channel(thread);
-            if (state == null || !expected.equals(state.upgradeSnapshot())) {
-                throw new UpgradeRecipeCheckHandlers.StaleException();
-            }
-            return state.parallelLimit();
+        if (proof.factory != null && !upgradesCurrent(thread, expected)) {
+            throw new UpgradeRecipeCheckHandlers.StaleException();
         }
         return expected.parallelLimit();
     }
@@ -533,44 +581,36 @@ public final class RecipeExecutionTicket {
      * No capability callbacks, writes, chunk loads, or reduction of
      * component-bearing stacks to IDs.
      */
-    public static Optional<RecipeExecutionTicket> capture(MachineControllerBlockEntity controller) {
-        return RecipeResourceCapture.capture((StructureService.StructureSubject) controller, CaptureMode.ALL);
-    }
-
     public static Optional<RecipeExecutionTicket> capture(StructureService.StructureSubject owner) {
         return RecipeResourceCapture.capture(owner, CaptureMode.ALL);
     }
 
     /** Each factory search observes fresh orders and its own pattern rotation. */
     public static Optional<RecipeExecutionTicket> captureForSearch(StructureService.StructureSubject owner) {
-        return RecipeResourceCapture.captureForSearch(owner, true);
+        return RecipeResourceCapture.captureForSearch(owner, true, null);
     }
 
     /**
      * Internal search entry. Unclassified captures keep their full script proof.
      */
-    public static Optional<RecipeExecutionTicket> captureForSearch(StructureService.StructureSubject owner, RecipeCatalog catalog, Set<String> allowedIds) {
+    public static Optional<RecipeExecutionTicket> captureForSearch(StructureService.StructureSubject owner, RecipeCatalog catalog, Set<String> allowedIds, String threadId) {
         if (!(owner.structureLevel() instanceof ServerLevel level)) {
             return Optional.empty();
         }
         ServerThreadGuard.require(level, "Recipe search dependency capture");
-        return RecipeResourceCapture.captureForSearch(owner, catalog.requiresScriptData(allowedIds));
+        return RecipeResourceCapture.captureForSearch(owner, catalog.requiresScriptData(allowedIds), threadId);
+    }
+
+    public static Optional<RecipeExecutionTicket> captureForSearch(StructureService.StructureSubject owner, RecipeCatalog catalog, Set<String> allowedIds) {
+        return captureForSearch(owner, catalog, allowedIds, null);
     }
 
     public static Optional<RecipeExecutionTicket> captureComponents(StructureService.StructureSubject owner) {
         return RecipeResourceCapture.capture(owner, CaptureMode.COMPONENTS);
     }
 
-    static Optional<RecipeExecutionTicket> captureOutputs(MachineControllerBlockEntity controller) {
-        return RecipeResourceCapture.capture(controller, CaptureMode.OUTPUTS);
-    }
-
     public static Optional<RecipeExecutionTicket> captureOutputs(StructureService.StructureSubject owner) {
         return RecipeResourceCapture.capture(owner, CaptureMode.OUTPUTS);
-    }
-
-    static Optional<RecipeExecutionTicket> captureEnergyInputs(MachineControllerBlockEntity controller) {
-        return RecipeResourceCapture.capture(controller, CaptureMode.ENERGY_INPUTS);
     }
 
     public static Optional<RecipeExecutionTicket> captureEnergyInputs(StructureService.StructureSubject owner) {
@@ -587,10 +627,6 @@ public final class RecipeExecutionTicket {
 
     public static Optional<RecipeExecutionTicket> captureTickFluids(StructureService.StructureSubject owner) {
         return RecipeResourceCapture.capture(owner, CaptureMode.TICK_FLUIDS);
-    }
-
-    static Optional<RecipeExecutionTicket> captureFluidInputs(MachineControllerBlockEntity controller) {
-        return RecipeResourceCapture.capture(controller, CaptureMode.FLUID_INPUTS);
     }
 
     public static Optional<RecipeExecutionTicket> captureFluidInputs(StructureService.StructureSubject owner) {
@@ -824,10 +860,6 @@ public final class RecipeExecutionTicket {
         return proof.registration.generation();
     }
 
-    MachineControllerBlockEntity controller() {
-        return proof.controller;
-    }
-
     public StructureService.StructureSubject owner() {
         return proof.owner;
     }
@@ -865,7 +897,7 @@ public final class RecipeExecutionTicket {
         }
         // Factory dependency validation already revalidates modifiers. Run the ordinary
         // controller's conservative predicates before comparing live resource contents.
-        return (proof.controller == null || revalidateStructure()) && matchesLive();
+        return (proof.ordinary == null || revalidateStructure()) && matchesLive();
     }
 
     /**
@@ -1009,11 +1041,11 @@ public final class RecipeExecutionTicket {
     public boolean sameTickStampCurrent() {
         requireServerThread();
         var position = proof.owner.structurePosition();
-        return proof.capturedTick == proof.level.getGameTime() && proof.owner.structureLevel() == proof.level && proof.owner.structureRegistration() == proof.registration && proof.registration.verifier.revision() == proof.structureRevision && proof.level.hasChunkAt(position) && proof.level.getBlockEntity(position) == proof.owner && proof.scriptInvalidation() == null;
+        return proof.capturedTick == proof.level.getGameTime() && proof.owner.structureLevel() == proof.level && proof.owner.structureRegistration() == proof.registration && proof.registration.verifier.revision() == proof.structureRevision && proof.level.hasChunkAt(position) && proof.level.getBlockEntity(position) == proof.owner && proof.configurationCurrent() && proof.scriptInvalidation() == null;
     }
 
     private boolean samePreparationView(RecipeExecutionTicket other) {
-        if (other == null || proof.owner != other.proof.owner || proof.level != other.proof.level || proof.registration != other.proof.registration || proof.mode != other.proof.mode || proof.structureRevision != other.proof.structureRevision || proof.scriptStamp != other.proof.scriptStamp || inputGroup != other.inputGroup || patternSource != other.patternSource || !Objects.equals(recipeHatches, other.recipeHatches) || !Objects.equals(preparationOutputKeys, other.preparationOutputKeys) || selectedHatches.size() != other.selectedHatches.size()) {
+        if (other == null || proof.owner != other.proof.owner || proof.level != other.proof.level || proof.registration != other.proof.registration || proof.mode != other.proof.mode || proof.structureRevision != other.proof.structureRevision || proof.scriptStamp != other.proof.scriptStamp || !Objects.equals(proof.configuration, other.proof.configuration) || inputGroup != other.inputGroup || patternSource != other.patternSource || !Objects.equals(recipeHatches, other.recipeHatches) || !Objects.equals(preparationOutputKeys, other.preparationOutputKeys) || selectedHatches.size() != other.selectedHatches.size()) {
             return false;
         }
         for (int index = 0; index < selectedHatches.size(); index++) {
@@ -1025,7 +1057,7 @@ public final class RecipeExecutionTicket {
     }
 
     private boolean sameResourcePreparationView(RecipeExecutionTicket other) {
-        if (other == null || proof.owner != other.proof.owner || proof.level != other.proof.level || proof.registration != other.proof.registration || proof.mode != other.proof.mode || proof.structureRevision != other.proof.structureRevision || proof.scriptStamp != other.proof.scriptStamp || inputGroup != other.inputGroup || (patternSource == null ? other.patternSource != null : !patternSource.samePaymentScope(other.patternSource)) || !Objects.equals(recipeHatches, other.recipeHatches) || !Objects.equals(preparationOutputKeys, other.preparationOutputKeys)) {
+        if (other == null || proof.owner != other.proof.owner || proof.level != other.proof.level || proof.registration != other.proof.registration || proof.mode != other.proof.mode || proof.structureRevision != other.proof.structureRevision || proof.scriptStamp != other.proof.scriptStamp || !Objects.equals(proof.configuration, other.proof.configuration) || inputGroup != other.inputGroup || (patternSource == null ? other.patternSource != null : !patternSource.samePaymentScope(other.patternSource)) || !Objects.equals(recipeHatches, other.recipeHatches) || !Objects.equals(preparationOutputKeys, other.preparationOutputKeys)) {
             return false;
         }
         // Pattern virtual hatches are a projection of current resources, not stable

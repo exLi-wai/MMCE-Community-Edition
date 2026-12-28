@@ -17,6 +17,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 
 import com.mojang.datafixers.util.Either;
+import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -36,6 +37,24 @@ public final class FactoryThreadConfiguration implements BlockEntityComponent, C
     private boolean threadsInitialized;
     private long configurationRevision;
     private long directoryGeneration;
+    private long searchRevision;
+    private final Object2LongOpenHashMap<String> threadSearchRevisions = new Object2LongOpenHashMap<>();
+
+    /**
+     * Only admission edits change a search proof. Priority affects scheduling,
+     * and the menu row revision also advances on ordinary status updates.
+     * An unbound search must observe admission edits on any thread.
+     */
+    public long searchRevision(String threadId) {
+        return threadId == null ? searchRevision : threadSearchRevisions.getLong(threadId);
+    }
+
+    private void directoryChanged() {
+        directoryGeneration++;
+        // All rows share one new baseline, including after loading the same saved revisions.
+        threadSearchRevisions.clear();
+        threadSearchRevisions.defaultReturnValue(++searchRevision);
+    }
 
     /**
      * Menu row identities change on wholesale installation or reload, never on
@@ -196,7 +215,7 @@ public final class FactoryThreadConfiguration implements BlockEntityComponent, C
     }
 
     public void resetState() {
-        directoryGeneration++;
+        directoryChanged();
         scheduler = new FactoryScheduler(List.of());
         threadsInitialized = false;
         configurationRevision = 0;
@@ -208,7 +227,7 @@ public final class FactoryThreadConfiguration implements BlockEntityComponent, C
 
     public void load(CompoundTag tag) {
         var loaded = FactoryThreadConfigurationCodec.read(tag);
-        directoryGeneration++;
+        directoryChanged();
         scheduler = loaded.scheduler();
         threadsInitialized = loaded.initialized();
         configurationRevision = loaded.revision();
@@ -399,7 +418,7 @@ public final class FactoryThreadConfiguration implements BlockEntityComponent, C
             }
         }
         host.beforeInstall();
-        directoryGeneration++;
+        directoryChanged();
         scheduler = next;
         threadsInitialized = true;
         configurationRevision = nextRevision;
@@ -646,6 +665,7 @@ public final class FactoryThreadConfiguration implements BlockEntityComponent, C
         }
         scheduler = scheduler.replace(next);
         configurationRevision++;
+        threadSearchRevisions.put(threadId, ++searchRevision);
         host.threadChanged(threadId);
         host.markChanged();
         return ConfigurationResult.SUCCESS;

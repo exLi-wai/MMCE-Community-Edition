@@ -14,15 +14,13 @@ import net.minecraft.server.level.ServerLevel;
  */
 public final class ControllerExecutionCoordinator implements MachineComponent {
 
-    public interface Host {
+    public interface Host extends ProductionGate {
 
         RecipeRunStatus advanceRun(RecipeRunEngine engine, ServerLevel server);
 
         void broadcastObserverStatus(ServerLevel server);
 
         void appearanceChanged();
-
-        boolean canCommitProduction();
     }
 
     private final ControllerRunState runState;

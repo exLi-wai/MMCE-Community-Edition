@@ -1,8 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.api.controller.VerificationFailure;
-import com.lw.modularmachine.api.controller.VerificationState;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents.Context;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents.FailureContext;
@@ -10,13 +8,10 @@ import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents.FailureDecision;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents.FailurePolicy;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents.Listener;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents.ResourceFailure;
-import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents.RunSnapshot;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents.Type;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
+import com.lw.modularmachine.machine.controller.ControllerEventSource;
 import com.lw.modularmachine.machine.controller.MachineEventPublisher;
 import com.lw.modularmachine.machine.controller.ownership.ControllerOwnershipService;
-import com.lw.modularmachine.machine.controller.ownership.ControllerOwnershipSubject;
 import com.lw.modularmachine.machine.recipe.RecipePreparationHandlers;
 import com.lw.modularmachine.machine.recipe.command.RecipeCommandService;
 import com.lw.modularmachine.machine.structure.StructureScriptChecks;
@@ -158,45 +153,25 @@ public final class RecipeLifecyclePublisher {
         return activeOwner != null && activeOwner == controller || MachineEventPublisher.isDispatching(controller) || RecipeItemCallbackService.isPreparing() || RecipePreparationHandlers.isDispatching() || StructureScriptChecks.isChecking();
     }
 
-    public static void started(MachineControllerBlockEntity owner, FrozenRecipeRun run) {
-        dispatch(owner, Optional.empty(), Type.STARTED, List.of(), List.of(run), Optional.empty());
+    public static void started(ControllerEventSource owner, String threadId, List<FrozenRecipeRun> runs) {
+        dispatch(owner, threadId, Type.STARTED, List.of(), runs, Optional.empty());
     }
 
-    public static void finished(MachineControllerBlockEntity owner, FrozenRecipeRun run) {
-        dispatch(owner, Optional.empty(), Type.FINISHED, List.of(run), List.of(), Optional.empty());
+    public static void finished(ControllerEventSource owner, String threadId, List<FrozenRecipeRun> runs) {
+        dispatch(owner, threadId, Type.FINISHED, runs, List.of(), Optional.empty());
     }
 
-    public static void advanced(MachineControllerBlockEntity owner, FrozenRecipeRun before, FrozenRecipeRun after) {
-        dispatch(owner, Optional.empty(), Type.TICK, List.of(before), List.of(after), Optional.empty());
+    public static void advanced(ControllerEventSource owner, String threadId, List<FrozenRecipeRun> before, List<FrozenRecipeRun> after) {
+        dispatch(owner, threadId, Type.TICK, before, after, Optional.empty());
     }
 
-    public static void resourceFailed(MachineControllerBlockEntity owner, FrozenRecipeRun before, FrozenRecipeRun after, ResourceFailure failure) {
-        dispatch(owner, Optional.empty(), Type.RESOURCE_FAILURE, List.of(before), List.of(after), Optional.of(failure));
+    public static void resourceFailed(ControllerEventSource owner, String threadId, List<FrozenRecipeRun> before, List<FrozenRecipeRun> after, ResourceFailure failure) {
+        dispatch(owner, threadId, Type.RESOURCE_FAILURE, before, after, Optional.of(failure));
     }
 
-    public static void resourceDiscarded(MachineControllerBlockEntity owner, FrozenRecipeRun run, ResourceFailure failure) {
-        dispatch(owner, Optional.empty(), Type.DISCARDED, List.of(run), List.of(), Optional.of(failure));
-    }
-
-    public static void started(FactoryControllerBlockEntity owner, String threadId, List<FrozenRecipeRun> runs) {
-        dispatch(owner, Optional.of(threadId), Type.STARTED, List.of(), runs, Optional.empty());
-    }
-
-    public static void finished(FactoryControllerBlockEntity owner, String threadId, List<FrozenRecipeRun> runs) {
-        dispatch(owner, Optional.of(threadId), Type.FINISHED, runs, List.of(), Optional.empty());
-    }
-
-    public static void advanced(FactoryControllerBlockEntity owner, String threadId, List<FrozenRecipeRun> before, List<FrozenRecipeRun> after) {
-        dispatch(owner, Optional.of(threadId), Type.TICK, before, after, Optional.empty());
-    }
-
-    public static void resourceFailed(FactoryControllerBlockEntity owner, String threadId, List<FrozenRecipeRun> before, List<FrozenRecipeRun> after, ResourceFailure failure) {
-        dispatch(owner, Optional.of(threadId), Type.RESOURCE_FAILURE, before, after, Optional.of(failure));
-    }
-
-    public static void resourceDiscarded(FactoryControllerBlockEntity owner, String threadId, List<FrozenRecipeRun> runs, ResourceFailure failure) {
+    public static void resourceDiscarded(ControllerEventSource owner, String threadId, List<FrozenRecipeRun> runs, ResourceFailure failure) {
         if (!runs.isEmpty()) {
-            dispatch(owner, Optional.of(threadId), Type.DISCARDED, runs, List.of(), Optional.of(failure));
+            dispatch(owner, threadId, Type.DISCARDED, runs, List.of(), Optional.of(failure));
         }
     }
 
@@ -204,7 +179,7 @@ public final class RecipeLifecyclePublisher {
      * Runs before applying the frozen recipe action; policies only choose a bounded
      * decision.
      */
-    public static FailureDecision decideResourceFailure(StructureService.StructureSubject owner, Optional<String> threadId, FrozenRecipeRun run, ResourceFailure resource) {
+    public static FailureDecision decideResourceFailure(ControllerEventSource owner, String threadId, FrozenRecipeRun run, ResourceFailure resource) {
         if (FAILURE_POLICIES.isEmpty() || isDispatching() || !(owner.structureLevel() instanceof ServerLevel level)) {
             return FailureDecision.DEFAULT;
         }
@@ -216,12 +191,12 @@ public final class RecipeLifecyclePublisher {
                 level.dimension().location(),
                 owner.structurePosition(),
                 owner.structureMachineId(),
-                owner instanceof FactoryControllerBlockEntity,
-                threadId,
+                owner.controllerRole() == ControllerEventSource.Role.FACTORY,
+                owner.controllerRole().callbackThread(threadId),
                 level.getGameTime(),
                 resource,
-                snapshot(run),
-                ControllerOwnershipService.snapshot(level, (ControllerOwnershipSubject) owner));
+                run.lifecycleSnapshot(),
+                ControllerOwnershipService.snapshot(level, owner));
         var policySnapshot = FAILURE_POLICIES.snapshot();
         var deliveries = FAILURE_POLICIES.orderedSnapshot();
         activeOwner = owner;
@@ -268,7 +243,7 @@ public final class RecipeLifecyclePublisher {
         };
     }
 
-    public static void machineTick(StructureService.StructureSubject owner) {
+    public static void machineTick(ControllerEventSource owner) {
         if (!hasListeners(Type.MACHINE_TICK) || isDispatching() || !(owner.structureLevel() instanceof ServerLevel level)) {
             return;
         }
@@ -278,10 +253,10 @@ public final class RecipeLifecyclePublisher {
             return;
         }
         MACHINE_TICKS.put(owner, tick);
-        dispatch(owner, Optional.empty(), Type.MACHINE_TICK, List.of(), List.of(), Optional.empty());
+        dispatch(owner, null, Type.MACHINE_TICK, List.of(), List.of(), Optional.empty());
     }
 
-    private static void dispatch(StructureService.StructureSubject owner, Optional<String> threadId, Type type, List<FrozenRecipeRun> before, List<FrozenRecipeRun> after, Optional<ResourceFailure> failure) {
+    private static void dispatch(ControllerEventSource owner, String threadId, Type type, List<FrozenRecipeRun> before, List<FrozenRecipeRun> after, Optional<ResourceFailure> failure) {
         var deliveries = DELIVERIES.getOrDefault(type, List.of());
         if (deliveries.isEmpty() && !RecipeCommandService.wantsCapture(owner, type) || isDispatching() || !(owner.structureLevel() instanceof ServerLevel level)) {
             return;
@@ -291,31 +266,20 @@ public final class RecipeLifecyclePublisher {
             return;
         }
         try {
-            VerificationState state;
-            VerificationFailure structureFailure;
-            if (owner instanceof MachineControllerBlockEntity ordinary) {
-                state = ordinary.verificationState();
-                structureFailure = ordinary.verificationFailure();
-            } else if (owner instanceof FactoryControllerBlockEntity factory) {
-                state = factory.verificationState();
-                structureFailure = factory.verificationFailure();
-            } else {
-                throw new IllegalArgumentException("Unsupported recipe event controller");
-            }
             var context = new Context(
                     type,
                     level.dimension().location(),
                     owner.structurePosition(),
                     owner.structureMachineId(),
-                    owner instanceof FactoryControllerBlockEntity,
-                    threadId,
+                    owner.controllerRole() == ControllerEventSource.Role.FACTORY,
+                    owner.controllerRole().callbackThread(threadId),
                     level.getGameTime(),
-                    state,
-                    structureFailure,
-                    before.stream().map(RecipeLifecyclePublisher::snapshot).toList(),
-                    after.stream().map(RecipeLifecyclePublisher::snapshot).toList(),
+                    owner.verificationState(),
+                    owner.verificationFailure(),
+                    before.stream().map(FrozenRecipeRun::lifecycleSnapshot).toList(),
+                    after.stream().map(FrozenRecipeRun::lifecycleSnapshot).toList(),
                     failure,
-                    ControllerOwnershipService.snapshot(level, (ControllerOwnershipSubject) owner));
+                    ControllerOwnershipService.snapshot(level, owner));
             RecipeCommandService.capture(owner, context);
             activeOwner = owner;
             try {
@@ -342,17 +306,6 @@ public final class RecipeLifecyclePublisher {
             ModularMachine.LOGGER
                     .warn("Recipe {} event capture failed at {}", type, owner.structurePosition(), captureFailure);
         }
-    }
-
-    private static RunSnapshot snapshot(FrozenRecipeRun run) {
-        return new RunSnapshot(
-                run.runId(),
-                run.recipeId(),
-                run.state(),
-                run.parallelInstances(),
-                run.progress(),
-                run.duration(),
-                run.lastProgressTick());
     }
 
     @SubscribeEvent

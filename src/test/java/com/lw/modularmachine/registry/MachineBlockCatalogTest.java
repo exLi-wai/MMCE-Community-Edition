@@ -157,6 +157,23 @@ final class MachineBlockCatalogTest {
     }
 
     @Test
+    void menusKeepTheirDeclarationOrderAndSkipUnavailableDependencies() {
+        MachineRegistries.prepareRegistration();
+        var registered = MachineRegistrar.REGISTRATE.registeredMenus();
+        assertEquals(List.of(MachineMenu.CONTROLLER, MachineMenu.FACTORY_CONTROLLER, MachineMenu.PARALLEL_CONTROLLER,
+                MachineMenu.UPGRADE_BUS, MachineMenu.HATCH, MachineMenu.GROUP_INPUT, MachineMenu.RESOURCE), registered);
+        assertEquals(List.of("machine_controller", "factory_controller", "parallel_controller", "upgrade_bus", "machine_port", "input_group", "machine_resource"),
+                registered.stream().map(menu -> menu.holder().getId().getPath()).toList());
+        assertThrows(UnsupportedOperationException.class, registered::clear);
+        assertNull(MachineRegistries.PATTERN_PROVIDER_MENU);
+        assertNull(MachineRegistries.NETWORK_HATCH_MENU);
+        var missing = assertThrows(IllegalStateException.class, MachineMenu.PATTERN_PROVIDER::holder);
+        assertTrue(missing.getMessage().contains("pattern_provider"));
+        var builder = MachineRegistrar.REGISTRATE.block("test_menu", MachineCasingBlock::new).menu(MachineMenu.HATCH);
+        assertThrows(IllegalStateException.class, () -> builder.menu(MachineMenu.HATCH));
+    }
+
+    @Test
     void registrarDoesNotDeclareBlocksForUnavailableOptionalMods() {
         Assumptions.assumeFalse(Mods.GTM.isLoaded());
         int blockCount = MachineRegistrar.REGISTRATE.registeredBlocks().size();

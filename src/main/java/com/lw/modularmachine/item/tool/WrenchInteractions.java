@@ -4,8 +4,7 @@ import com.lw.modularmachine.api.controller.MachineControllerApi;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
+import com.lw.modularmachine.machine.controller.lifecycle.ControllerServices;
 import com.lw.modularmachine.machine.orientation.ControllerOrientationActions;
 
 import net.minecraft.core.Direction;
@@ -80,17 +79,15 @@ public final class WrenchInteractions {
         }
         // Query the actual held stack and world instance; never trust client preview
         // data.
-        var entity = level.getBlockEntity(event.getPos());
-        if (!isWrench(player.getMainHandItem()) || !(entity instanceof MachineControllerBlockEntity || entity instanceof FactoryControllerBlockEntity)) {
+        var position = event.getPos();
+        if (!isWrench(player.getMainHandItem()) || player.serverLevel() != level || !(level.getBlockEntity(position) instanceof ControllerServices.Host controller) || controller.structureRemoved() || controller.structureLevel() != level || !position.equals(controller.structurePosition()) || !controller.matchesStructureBlock(level.getBlockState(position))) {
             event.setCancellationResult(InteractionResult.FAIL);
             return;
         }
-        var state = level.getBlockState(event.getPos());
-        var current = state.getBlock() instanceof FactoryControllerBlock ? FactoryControllerBlock
-                .orientationOf(state) : MachineControllerBlock.orientationOf(state);
+        var current = controller.structureOrientation(player.serverLevel());
         var target = ControllerOrientationActions
                 .wrenchTarget(current, event.getHitVec().getDirection(), player.isSecondaryUseActive());
-        var result = MachineControllerApi.reorient(player.serverLevel(), event.getPos(), target, player);
+        var result = MachineControllerApi.reorient(player.serverLevel(), position, target, player);
         player.displayClientMessage(Component.translatable("message.mmcece.wrench_" + result.name().toLowerCase(Locale.ROOT), pose(target)), true);
     }
 

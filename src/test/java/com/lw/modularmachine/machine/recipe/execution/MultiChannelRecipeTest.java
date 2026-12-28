@@ -1,26 +1,43 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.hatch.HatchTier;
+import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
+import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
+import com.lw.modularmachine.api.recipe.RecipeModifier;
+import com.lw.modularmachine.api.recipe.RecipeScriptOptions;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.component.HatchBuilder;
 import com.lw.modularmachine.machine.component.HatchChannel;
 import com.lw.modularmachine.machine.component.HatchDefinition;
 import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.component.ResourceHatchComponent;
 import com.lw.modularmachine.machine.component.ResourceHatchHost;
+import com.lw.modularmachine.machine.controller.ControllerEventSource;
+import com.lw.modularmachine.machine.controller.ControllerRunState;
+import com.lw.modularmachine.machine.controller.lifecycle.ControllerServices;
+import com.lw.modularmachine.machine.controller.script.ControllerScriptState;
 import com.lw.modularmachine.machine.factory.FactorySearchCoordinator;
+import com.lw.modularmachine.machine.factory.run.FactoryRunState;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
+import com.lw.modularmachine.machine.recipe.MachineRecipeService;
+import com.lw.modularmachine.machine.recipe.RecipePreparationHandlers;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
 import com.lw.modularmachine.machine.recipe.search.ItemOutputLayout;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
+import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
+import com.lw.modularmachine.machine.recipe.search.RecipeSearchInvalidation;
 import com.lw.modularmachine.machine.structure.RecipeHatchStructure;
 import com.lw.modularmachine.machine.structure.StructureChangeRouter;
 import com.lw.modularmachine.machine.structure.StructureService;
+import com.lw.modularmachine.machine.upgrade.UpgradeStartState;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
@@ -33,6 +50,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.material.Fluids;
@@ -48,8 +66,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -139,17 +159,382 @@ class MultiChannelRecipeTest {
         items.inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 6));
     }
 
+    @Test
+    void planningHostsKeepOrdinaryAggregationAndDeferFactoryThreadSelection() throws Exception {
+        install(DUPLEX);
+        var ordinary = mock(RecipePlanningHost.Ordinary.class, CALLS_REAL_METHODS);
+        var proof = RecipeHatchStructure.create(ordinary, DUPLEX, "");
+        var upgrades = UpgradeSnapshot.identity(7);
+        when(ordinary.structureLevel()).thenReturn(level);
+        when(ordinary.structureRegistration()).thenReturn(proof);
+        when(ordinary.canCommitProduction()).thenReturn(true);
+        when(ordinary.upgradeSnapshot()).thenReturn(upgrades);
+        when(ordinary.upgradeSnapshotCurrent(upgrades)).thenReturn(true);
+        when(ordinary.controllerRole()).thenReturn(ControllerEventSource.Role.ORDINARY);
+        var single = RecipeExecutionTicket.capture(ordinary).orElseThrow();
+        verify(ordinary).refreshUpgradeSources();
+        assertTrue(single.aggregateRuns());
+        assertEquals("main", single.defaultRecipeThread());
+        assertTrue(single.threadAllows("main", RECIPE, RecipeExecutionOptions.NONE, true));
+        assertFalse(single.threadAllows("main", RECIPE, new RecipeExecutionOptions("main", 1), false));
+        assertEquals(single.parallelLimit(), single.planningParallelLimit("main"));
+        assertTrue(single.callbackThread("main").isEmpty());
+        assertSame(upgrades, single.planningUpgrades("main"));
+        assertTrue(single.dependenciesCurrent());
+        when(ordinary.upgradeSnapshotCurrent(upgrades)).thenReturn(false);
+        assertFalse(single.dependenciesCurrent());
+
+        var alternate = mock(RecipePlanningHost.Factory.class, CALLS_REAL_METHODS);
+        var factoryProof = RecipeHatchStructure.create(alternate, DUPLEX, "");
+        when(alternate.structureLevel()).thenReturn(level);
+        when(alternate.structureRegistration()).thenReturn(factoryProof);
+        when(alternate.canCommitProduction()).thenReturn(true);
+        when(alternate.revalidateStructure(factoryProof)).thenReturn(true);
+        when(alternate.upgradeRestrictionsCurrent()).thenReturn(true);
+        when(alternate.upgradeStartState("press")).thenReturn(new UpgradeStartState("press", RECIPE, true, null, upgrades));
+        when(alternate.effectiveParallelLimit("press")).thenReturn(3);
+        when(alternate.controllerRole()).thenReturn(ControllerEventSource.Role.FACTORY);
+        var independent = RecipeExecutionTicket.capture(alternate).orElseThrow();
+        assertFalse(independent.aggregateRuns());
+        assertNull(independent.defaultRecipeThread());
+        assertTrue(independent.threadAllows(null, RECIPE, RecipeExecutionOptions.NONE, false));
+        assertFalse(independent.threadAllows(null, RECIPE, RecipeExecutionOptions.NONE, true));
+        assertEquals(Integer.MAX_VALUE, independent.planningParallelLimit(null));
+        verify(alternate, never()).effectiveParallelLimit(null);
+        assertNull(independent.planningUpgrades(null));
+        assertTrue(independent.callbackThread(null).isEmpty());
+        assertEquals("press", independent.callbackThread("press").orElseThrow());
+        assertEquals(3, RecipePreparationHandlers.parallelLimit(independent, "press", recipe(false, true)));
+        assertEquals(3, independent.ingredientParallelLimit(3));
+        assertSame(upgrades, independent.planningUpgrades("press"));
+        assertTrue(independent.dependenciesCurrent());
+        when(alternate.upgradeStartState("press")).thenReturn(null);
+        assertFalse(independent.upgradesCurrent("press", upgrades));
+        when(alternate.upgradeRestrictionsCurrent()).thenReturn(false);
+        assertFalse(independent.dependenciesCurrent());
+        when(alternate.upgradeRestrictionsCurrent()).thenReturn(true);
+        when(alternate.structureRegistration()).thenReturn(proof);
+        assertFalse(independent.dependenciesCurrent());
+        assertEquals(6, items.inventory().getStackInSlot(0).getCount());
+    }
+
+    private <T extends MMBaseBlockEntity & ControllerServices.Host> void bindForStart(T controller, StructureService.Registration structure, ResourceLocation machine) {
+        when(level.dimension()).thenReturn(Level.OVERWORLD);
+        var proof = spy(structure);
+        doReturn(1L).when(proof).epoch();
+        doReturn(true).when(proof).canCommit(level);
+        doReturn(List.of()).when(proof).activeRecipeModifiers(level);
+        when(controller.structureRegistration()).thenReturn(proof);
+        when(controller.revalidateStructure(proof)).thenReturn(true);
+        when(controller.canCommitStructure()).thenReturn(true);
+        when(controller.getBlockPos()).thenReturn(BlockPos.ZERO);
+        when(controller.structurePosition()).thenReturn(BlockPos.ZERO);
+        when(level.hasChunkAt(BlockPos.ZERO)).thenReturn(true);
+        when(level.getBlockEntity(BlockPos.ZERO)).thenReturn(controller);
+        when(controller.structureMachineId()).thenReturn(machine);
+        when(controller.machineId()).thenReturn(machine);
+        when(controller.scriptState().modifiers()).thenReturn(List.of());
+        when(controller.upgradeRunIdle(anyString())).thenReturn(true);
+    }
+
+    @Test
+    void ordinaryControllerCommitsTwoInstancesAsOnePaidRun() throws Exception {
+        install(DUPLEX);
+        var definition = recipe(false, true);
+        var machine = definition.machineId();
+        var controller = mock(MachineControllerBlockEntity.class, RETURNS_DEEP_STUBS);
+        bindForStart(controller, RecipeHatchStructure.create(controller, DUPLEX, ""), machine);
+        when(controller.structureLevel()).thenReturn(level);
+        when(controller.getLevel()).thenReturn(level);
+        when(controller.structureSchemaSupported()).thenReturn(true);
+        when(controller.canCommitProduction()).thenReturn(true);
+        when(controller.controllerRole()).thenCallRealMethod();
+        when(controller.scriptState().stamp(anyBoolean())).thenReturn(null);
+        when(controller.upgradeCallbackBuses()).thenReturn(List.of());
+        when(controller.defaultRecipeThread()).thenCallRealMethod();
+        when(controller.recipeThreadAllowed(anyString(), any(), any())).thenCallRealMethod();
+        when(controller.planningParallelLimit(anyString(), anyInt())).thenCallRealMethod();
+        when(controller.ingredientParallelLimit(anyInt())).thenCallRealMethod();
+        var upgrades = new UpgradeSnapshot(0, 2, 1, 1, 1, 1, 1, 1);
+        when(controller.upgradeSnapshot()).thenReturn(upgrades);
+        when(controller.upgradeSnapshotCurrent(upgrades)).thenReturn(true);
+        when(controller.upgradeStartState("main")).thenReturn(new UpgradeStartState("main", machine, true, null, upgrades));
+        var runHost = mock(ControllerRunState.Host.class);
+        when(runHost.machineId()).thenReturn(machine);
+        when(runHost.current()).thenReturn(true);
+        when(runHost.onServerThread()).thenReturn(true);
+        var runs = new ControllerRunState(runHost);
+        when(controller.runState()).thenReturn(runs);
+        when(controller.runningRecipe()).thenAnswer(call -> Optional.ofNullable(runs.current()));
+
+        var catalog = catalog(definition);
+        var server = level.getServer();
+        try (var hooks = mockStatic(ServerLifecycleHooks.class);
+                var recipes = mockStatic(MachineRecipeService.class)) {
+            hooks.when(ServerLifecycleHooks::getCurrentServer).thenReturn(server);
+            try (var search = RecipeSearch.begin(controller, catalog).orElseThrow()) {
+                var plan = search.advance(10_000).plan().orElseThrow();
+                recipes.when(() -> MachineRecipeService.definitionForStart(controller, plan)).thenReturn(Optional.of(definition));
+                assertEquals(AtomicRecipeStarter.Result.STARTED, AtomicRecipeStarter.start(plan, 10_000));
+                assertEquals(RECIPE, runs.current().recipeId());
+                assertEquals(2, runs.current().parallelInstances());
+                assertEquals(2, items.inventory().getStackInSlot(0).getCount());
+                assertFalse(runs.busy());
+                assertFalse(items.resourceTransactionInProgress());
+            }
+        } finally {
+            PatternProductionService.invalidate(controller);
+        }
+    }
+
+    private FactoryThreadConfiguration installFactoryThreads(ResourceLocation machine, FactoryThreadPreset.Thread... presets) {
+        var owner = mock(FactoryThreadConfiguration.Host.class);
+        when(owner.machineId()).thenReturn(machine);
+        when(owner.current()).thenReturn(true);
+        when(owner.persistentStateValid()).thenReturn(true);
+        when(owner.maximumThreads()).thenReturn(presets.length);
+        var threads = new FactoryThreadConfiguration(owner);
+        threads.replaceThreads(Arrays.stream(presets).map(preset -> preset.instantiate(machine)).toList());
+
+        bindForStart(factory, registration, machine);
+        when(factory.controllerRole()).thenCallRealMethod();
+        when(factory.threadConfigurationRevision(nullable(String.class)))
+                .thenAnswer(call -> threads.searchRevision(call.getArgument(0)));
+        when(factory.upgradeStartState(anyString())).thenAnswer(call -> {
+            var thread = threads.scheduler().channel(call.getArgument(0));
+            return thread == null ? null : new UpgradeStartState(thread.threadId(), machine, thread.enabled(), thread.lockedRecipe(), thread.upgradeSnapshot());
+        });
+        when(factory.effectiveParallelLimit(anyString()))
+                .thenAnswer(call -> threads.scheduler().requireChannel(call.getArgument(0)).parallelIntent());
+        when(factory.planningParallelLimit(anyString(), anyInt())).thenCallRealMethod();
+        when(factory.ingredientParallelLimit(anyInt())).thenCallRealMethod();
+
+        return threads;
+    }
+
+    @Test
+    void namedFactoryThreadCommitsTwoIndependentRunsWithTheirPreparedOutputs() throws Exception {
+        install(HatchBuilder.create("press")
+                .channel("items", HatchKind.ITEM_INPUT, HatchTier.ITEMS.getFirst())
+                .channel("output", HatchKind.ITEM_OUTPUT, HatchTier.ITEMS.get(1)).build());
+        var options = new RecipeExecutionOptions("press", 1);
+        var original = recipe(false, true, options);
+        var threads = installFactoryThreads(original.machineId(), new FactoryThreadPreset.Thread("press", null, true, 0, 4));
+        var runHost = mock(FactoryRunState.Host.class);
+        when(runHost.validSources()).thenReturn(true);
+        when(runHost.startAllowed("press")).thenReturn(true);
+        when(runHost.upgradesMatch(threads.scheduler().requireChannel("press"))).thenReturn(true);
+        when(runHost.parallelLimit("press")).thenReturn(4);
+        when(runHost.recipeAllowed("press", RECIPE, options)).thenReturn(true);
+        var runs = new FactoryRunState(threads, runHost);
+        when(factory.runState()).thenReturn(runs);
+        when(factory.runSet("press")).thenAnswer(call -> runs.runSet("press"));
+        when(factory.defaultRecipeThread()).thenReturn("press");
+        doReturn(2).when(factory).ingredientParallelLimit(4);
+
+        var ticket = capture().withInputGroup(7);
+        assertFalse(ticket.aggregateRuns());
+        assertFalse(ticket.threadAllows(null, RECIPE, options, true));
+        assertFalse(ticket.threadAllows("cut", RECIPE, options, true));
+        assertEquals("press", ticket.callbackThread("press").orElseThrow());
+        assertEquals(4, RecipePreparationHandlers.parallelLimit(ticket, "press", original));
+        assertEquals(2, ticket.ingredientParallelLimit(4));
+        assertSame(threads.scheduler().requireChannel("press").upgradeSnapshot(), ticket.planningUpgrades("press"));
+        assertTrue(ticket.dependenciesCurrent());
+
+        var modifier = ResourceLocation.parse("test:factory_press");
+        var output = new RecipeScriptOptions.ItemCallbacks(RecipeModifier.Io.OUTPUT, 0, Optional.empty(), List.of(modifier));
+        var definition = original.withPreparedInputs(original.inputs(), List.of(), List.of(), List.of(output));
+        var contexts = new ArrayList<RecipeItemCallbacks.Context>();
+        var server = level.getServer();
+        try (var hooks = mockStatic(ServerLifecycleHooks.class);
+                var recipes = mockStatic(MachineRecipeService.class)) {
+            hooks.when(ServerLifecycleHooks::getCurrentServer).thenReturn(server);
+            RecipeItemCallbackService.registerModifier(modifier, (context, stack) -> {
+                contexts.add(context);
+                return new ItemStack(contexts.size() == 1 ? Items.GOLD_INGOT : Items.EMERALD);
+            });
+            try {
+                var catalog = catalog(definition);
+                try (var rejected = RecipeSearch.begin(factory, catalog, Set.of(RECIPE.toString())).orElseThrow()) {
+                    assertEquals(RecipePlanner.Status.NO_MATCH, rejected.advance(10_000).status());
+                    assertTrue(contexts.isEmpty());
+                }
+                when(factory.recipeThreadAllowed("press", RECIPE, options)).thenReturn(true);
+                try (var search = RecipeSearch.begin(factory, catalog, Set.of(RECIPE.toString())).orElseThrow()) {
+                    var result = search.advance(10_000);
+                    assertEquals(RecipePlanner.Status.SELECTED, result.status());
+                    verify(factory, times(2)).defaultRecipeThread();
+                    var plan = result.plan().orElseThrow();
+                    recipes.when(() -> MachineRecipeService.definitionForStart(factory, plan)).thenReturn(Optional.of(definition));
+                    assertEquals(2, plan.prepareParallel(definition, 2, 10_000));
+                    assertEquals(2, contexts.size());
+                    assertEquals(6, items.inventory().getStackInSlot(0).getCount());
+
+                    assertEquals(FactoryParallelStarter.Result.STARTED, FactoryParallelStarter.commit(factory, "press", plan, 2, 10_000));
+                    var installed = runs.runSet("press").runs();
+                    assertEquals(2, installed.size());
+                    assertNotEquals(installed.getFirst().runId(), installed.getLast().runId());
+                    var expected = List.of(Items.GOLD_INGOT, Items.EMERALD);
+                    for (int index = 0; index < installed.size(); index++) {
+                        var run = installed.get(index);
+                        assertEquals(RECIPE, run.recipeId());
+                        assertEquals(1, run.parallelInstances());
+                        var key = ItemResourceKey.of(new ItemStack(expected.get(index)), registries);
+                        assertEquals(List.of(new RecipeCandidate.Output<>(key, 3)), run.startOutputClaims(registries));
+                    }
+                    assertEquals(2, contexts.size());
+                    for (var context : contexts) {
+                        assertEquals("press", context.threadId().orElseThrow());
+                        assertEquals(1, context.parallelInstances());
+                    }
+                    assertEquals(2, items.inventory().getStackInSlot(0).getCount());
+                    assertTrue(runs.startingThreads().isEmpty());
+                    assertFalse(items.resourceTransactionInProgress());
+                }
+            } finally {
+                PatternProductionService.invalidate(factory);
+                RecipeItemCallbackService.removeModifier(modifier);
+            }
+        }
+    }
+
+    @Test
+    void serviceOnlyHostCanVetoCaptureAndRevokeAnExistingTicket() throws Exception {
+        install(DUPLEX);
+        var controller = mock(ControllerServices.Host.class);
+        var proof = spy(RecipeHatchStructure.create(controller, DUPLEX, ""));
+        doReturn(true).when(proof).canCommit(level);
+        when(controller.structureLevel()).thenReturn(level);
+        when(controller.structureRegistration()).thenReturn(proof);
+        when(controller.revalidateStructure(proof)).thenReturn(true);
+        when(controller.scriptState()).thenReturn(mock(ControllerScriptState.class));
+        when(controller.canCommitProduction()).thenReturn(false);
+
+        assertTrue(RecipeExecutionTicket.capture(controller).isEmpty());
+        assertTrue(RecipeExecutionTicket.captureOutputs(controller).isEmpty());
+        when(controller.canCommitProduction()).thenReturn(true);
+        var ticket = RecipeExecutionTicket.capture(controller).orElseThrow();
+        assertTrue(ticket.currentForCommit().isPresent());
+        when(controller.canCommitProduction()).thenReturn(false);
+        assertFalse(ticket.dependenciesCurrent());
+        assertTrue(ticket.currentForCommit().isEmpty());
+        verify(proof, never()).canCommit(level);
+        assertEquals(6, items.inventory().getStackInSlot(0).getCount());
+    }
+
+    @Test
+    void lowBudgetFactorySearchResumesOnlyOnTheUnchangedThreadNextTick() throws Exception {
+        install(DUPLEX);
+        var definition = recipe(false, true);
+        var machine = definition.machineId();
+        var catalog = catalog(definition);
+        var threads = installFactoryThreads(machine,
+                new FactoryThreadPreset.Thread("a", null, true, 0, 1),
+                new FactoryThreadPreset.Thread("b", null, true, 0, 1));
+        when(factory.recipeThreadAllowed(anyString(), eq(RECIPE), any())).thenReturn(true);
+
+        var server = level.getServer();
+        try (var hooks = mockStatic(ServerLifecycleHooks.class);
+                var recipes = mockStatic(MachineRecipeService.class)) {
+            hooks.when(ServerLifecycleHooks::getCurrentServer).thenReturn(server);
+            recipes.when(() -> MachineRecipeService.catalogForFactory(eq(factory), anyString(), eq(catalog), isNull()))
+                    .thenReturn(Optional.of(catalog));
+            when(level.getGameTime()).thenReturn(1L);
+            try (var a = RecipeSearch.beginFactory(factory, "a", catalog, null).orElseThrow();
+                    var b = RecipeSearch.beginFactory(factory, "b", catalog, null).orElseThrow()) {
+                for (var search : List.of(a, b)) {
+                    var partial = search.advance(1);
+                    assertEquals(RecipePlanner.Status.BUDGET_EXHAUSTED, partial.status());
+                    assertEquals(1, partial.workUsed());
+                    assertEquals(1, search.totalWork());
+                    assertTrue(partial.plan().isEmpty());
+                    assertTrue(search.dependenciesCurrent());
+                }
+                // A parallel limit edit changes the search revision without changing the upgrade snapshot.
+                var row = threads.scheduler().channel("b");
+                assertTrue(threads.update("b", row.revision(), FactoryThreadConfiguration.Change.parallelLimit(2, row.upgradeRevision())));
+                when(level.getGameTime()).thenReturn(2L);
+                cache.beginTick(2L);
+
+                assertTrue(a.dependenciesCurrent());
+                var resumed = a.advance(10_000);
+                assertEquals(RecipePlanner.Status.SELECTED, resumed.status());
+                assertEquals(RECIPE.toString(), resumed.plan().orElseThrow().recipe().id());
+                assertEquals(1L + resumed.workUsed(), a.totalWork());
+                assertFalse(b.dependenciesCurrent());
+                var stale = assertThrows(RecipeSearchInvalidation.class, () -> b.advance(10_000));
+                assertEquals(RecipeExecutionTicket.Fence.THREAD_CONFIGURATION, stale.firstFence().fence());
+                try (var refreshed = RecipeSearch.beginFactory(factory, "b", catalog, null).orElseThrow()) {
+                    assertEquals(RecipePlanner.Status.SELECTED, refreshed.advance(10_000).status());
+                }
+                assertEquals(6, items.inventory().getStackInSlot(0).getCount());
+            }
+        } finally {
+            PatternProductionService.invalidate(factory);
+        }
+    }
+
+    @Test
+    void changingFactoryConfigurationInvalidatesCapturedGroupsAndPhysicalMiss() throws Exception {
+        install(MIXED);
+        when(factory.structurePosition()).thenReturn(BlockPos.ZERO);
+        when(level.hasChunkAt(BlockPos.ZERO)).thenReturn(true);
+        when(level.getBlockEntity(BlockPos.ZERO)).thenReturn(factory);
+        when(factory.scriptState().stamp(anyBoolean())).thenReturn(new ControllerScriptState.Stamp(5, true));
+        when(factory.threadConfigurationRevision(null)).thenReturn(12L);
+        PatternProductionService.discover(factory, level);
+        var catalog = mock(RecipeCatalog.class);
+        when(catalog.root()).thenReturn(catalog);
+        when(catalog.isCurrent()).thenReturn(true);
+        var ticket = capture().withInputGroup(7);
+        var pending = ticket.beginMissingFactoryInputs("main", catalog);
+        assertNotNull(pending);
+        pending.advance(100, Long.MAX_VALUE);
+        var miss = pending.result();
+        assertNotNull(miss);
+        assertEquals(RecipeInputMiss.Status.PENDING, miss.advance(catalog, 1, 0, Long.MAX_VALUE));
+        assertTrue(ticket.currentForCommit().isPresent());
+        when(factory.threadConfigurationRevision(null)).thenReturn(13L);
+        assertEquals(RecipeExecutionTicket.Fence.THREAD_CONFIGURATION, ticket.searchContextInvalidation().orElseThrow().fence());
+        assertTrue(ticket.currentForCommit().isEmpty());
+        assertNull(ticket.beginMissingFactoryInputs("main", catalog));
+        assertEquals(RecipeInputMiss.Status.STALE, miss.advance(catalog, 1, 0, Long.MAX_VALUE));
+        var fresh = capture();
+        assertTrue(fresh.currentForCommit().isPresent());
+        assertTrue(fresh.sameTickStampCurrent());
+        when(level.getBlockEntity(BlockPos.ZERO)).thenReturn(mock(FactoryControllerBlockEntity.class));
+        assertFalse(fresh.sameTickStampCurrent());
+    }
+
     private RecipeExecutionTicket capture() {
         return RecipeExecutionTicket.capture(factory).orElseThrow();
     }
 
+    private RecipeCatalog catalog(MachineRecipe definition) {
+        return RecipeCatalog.fromDefinitions(
+                definition.machineId(),
+                List.of(definition.compile(RECIPE, registries)),
+                Map.of(RECIPE.toString(), definition),
+                () -> true,
+                null,
+                List.of(),
+                registries);
+    }
+
     private MachineRecipe recipe(boolean water, boolean output) {
+        return recipe(water, output, RecipeExecutionOptions.NONE);
+    }
+
+    private MachineRecipe recipe(boolean water, boolean output, RecipeExecutionOptions options) {
         var json = JsonParser.parseString("""
                 {"machine":"mmcece:test","duration":1,"failure_action":"still","parallelized":true,
                  "inputs":[{"stack":{"id":"minecraft:iron_ingot"},"amount":2}],
                  "fluid_inputs":%s,
                  "outputs":[{"stack":{"id":"minecraft:diamond"},"amount":3,"ignore_output_check":%s}]}
                 """.formatted(water ? "[{\"id\":\"minecraft:water\",\"amount\":50}]" : "[]", !output));
+        json.getAsJsonObject().addProperty("thread_name", options.threadName());
+        json.getAsJsonObject().addProperty("max_threads", options.maxThreads());
         return MachineRecipe.CODEC.codec().parse(registries.createSerializationContext(JsonOps.INSTANCE), json).getOrThrow();
     }
 

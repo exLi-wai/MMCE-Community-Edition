@@ -1,8 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.search.ItemOutputLayout;
@@ -16,7 +14,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 
 /**
  * Internal unpaid, main-thread output preparation reused by the start
@@ -45,7 +42,7 @@ final class PreparedRecipeOutputs implements AutoCloseable {
         this.upgrades = Objects.requireNonNull(upgrades, "upgrades");
         this.instances = instances;
         parallelBase = plan.source().parallelBase(thread, upgrades);
-        aggregate = plan.source().owner() instanceof MachineControllerBlockEntity;
+        aggregate = plan.source().aggregateRuns();
     }
 
     int advance(int budget) {
@@ -72,7 +69,7 @@ final class PreparedRecipeOutputs implements AutoCloseable {
                     var context = RecipeItemPreparation.context(
                             source,
                             ResourceLocation.parse(plan.recipe().id()),
-                            aggregate ? Optional.empty() : Optional.of(thread),
+                            source.callbackThread(thread),
                             aggregate ? instances : 1);
                     draft = FrozenRecipeFactory.beginPrepare(
                             ResourceLocation.parse(plan.recipe().id()),
@@ -172,12 +169,7 @@ final class PreparedRecipeOutputs implements AutoCloseable {
     }
 
     private boolean contextCurrent() {
-        if (aggregate) {
-            return ((MachineControllerBlockEntity) plan.source().owner()).upgradeSnapshotCurrent(upgrades);
-        }
-        var current = ((FactoryControllerBlockEntity) plan.source().owner()).scheduler().channel(thread);
-
-        return current != null && current.parallelLimit() == parallelBase && upgrades.equals(current.upgradeSnapshot());
+        return plan.source().upgradesCurrent(thread, upgrades) && upgrades.parallelLimit() == parallelBase;
     }
 
     private boolean refreshOutputs() {

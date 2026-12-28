@@ -1,6 +1,9 @@
 package com.lw.modularmachine.machine.component;
 
+import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.api.hatch.HatchTier;
+import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.NetworkHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
 import com.lw.modularmachine.machine.component.InputGroupConfigurationData.Family;
@@ -202,6 +205,7 @@ class MultiChannelHostAndCapabilitiesTest {
         invalid.getCompound("mmcece").putInt("auto_io_faces", 64);
         hatch.loadWithComponents(invalid, registries);
         assertFalse(target.schemaSupported());
+        assertNull(HatchCapabilities.items(hatch));
         assertEquals(invalid, hatch.saveWithoutMetadata(registries));
         assertFalse(settings.configure(0, 2, settings.groupRevision()));
     }
@@ -334,6 +338,45 @@ class MultiChannelHostAndCapabilitiesTest {
         assertEquals(ConfigurationData.feedback("applied_faces"), input.pasteConfiguration(player, saved));
         assertEquals(0, settings.autoIoMask());
         assertEquals(9, settings.inputGroup());
+    }
+
+    @Test
+    void alternateOrdinaryHostPreservesOrderAndIsolatesUnsupportedChannels() {
+        class Alternate extends MMBaseBlockEntity implements ResourceHatchHost.Ordinary {
+
+            private final List<HatchChannel> channels = new ArrayList<>();
+
+            Alternate() {
+                super(BlockEntityType.CHEST, BlockPos.ZERO, Blocks.CHEST.defaultBlockState(), ClientSync.VISUAL);
+                for (var spec : DUPLEX.channels()) {
+                    var channel = addComponent(new ResourceHatchComponent(this, spec));
+                    addComponent(channel.storage());
+                    channels.add(channel);
+                }
+            }
+
+            @Override
+            public ResourceHatchComponent resources() {
+                throw new AssertionError("Compound host requires a channel id");
+            }
+
+            @Override
+            public List<HatchChannel> hatchChannels() {
+                return channels;
+            }
+        }
+        assertFalse(ResourceHatchHost.Ordinary.class.isAssignableFrom(NetworkHatchBlockEntity.class));
+        var hatch = new Alternate();
+        var input = hatch.resources("items");
+        var output = hatch.resources("out");
+        assertEquals(List.of(input, output), hatch.supported(ResourceType.ITEM));
+        assertEquals(2, HatchCapabilities.items(hatch).getSlots());
+        assertNull(HatchCapabilities.fluids(hatch));
+        var invalid = hatch.saveWithoutMetadata(registries);
+        invalid.getCompound("mmcece_items").putInt("auto_io_faces", 64);
+        hatch.loadWithComponents(invalid, registries);
+        assertFalse(input.schemaSupported());
+        assertSame(output.itemCapability(), HatchCapabilities.items(hatch));
     }
 
     @Test

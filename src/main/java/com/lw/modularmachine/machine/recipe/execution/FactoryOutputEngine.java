@@ -3,7 +3,6 @@ package com.lw.modularmachine.machine.recipe.execution;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.factory.run.FactoryRunSet;
@@ -267,7 +266,7 @@ public final class FactoryOutputEngine {
 
     private record Attempt(long tick, Result result) {}
 
-    public Result advance(FactoryControllerBlockEntity factory, String threadId, FactoryRunSet set) {
+    public Result advance(RecipeExecutionHost.Factory factory, String threadId, FactoryRunSet set) {
         if (!(factory.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread() || UpgradeLifecyclePublisher.isDispatchingAny()) {
             throw new IllegalStateException("Factory output planning outside server thread");
         }
@@ -289,7 +288,7 @@ public final class FactoryOutputEngine {
         } catch (RuntimeException failure) {
             discardThread(threadId);
             attempts.put(threadId, new Attempt(level.getGameTime(), Result.STALE));
-            factory.runCoordinator().warnFailure(threadId, "output planning", factory.getBlockPos(), failure);
+            factory.warnRunFailure(threadId, "output planning", failure);
 
             return Result.STALE;
         } finally {
@@ -297,12 +296,12 @@ public final class FactoryOutputEngine {
         }
     }
 
-    private Result advanceOnce(FactoryControllerBlockEntity factory, String threadId, FactoryRunSet set, ServerLevel level) {
+    private Result advanceOnce(RecipeExecutionHost.Factory factory, String threadId, FactoryRunSet set, ServerLevel level) {
         if (set == null || factory.runSet(threadId) != set || !set.allPendingOutput()) {
             discardThread(threadId);
             return Result.STALE;
         }
-        var registration = factory.registration();
+        var registration = factory.structureRegistration();
         if (registration == null || !factory.canCommitProduction()) {
             discardThread(threadId);
             return Result.STALE;
@@ -343,7 +342,7 @@ public final class FactoryOutputEngine {
             }
         } catch (RuntimeException failure) {
             discardThread(threadId);
-            factory.runCoordinator().warnFailure(threadId, "output preparation", factory.getBlockPos(), failure);
+            factory.warnRunFailure(threadId, "output preparation", failure);
             return Result.BLOCKED;
         }
         if (work.fluidPlanner != null && work.fluidPlanner.status() == RecipePlanner.Status.BUDGET_EXHAUSTED) {
@@ -471,7 +470,7 @@ public final class FactoryOutputEngine {
             }
             committed = true;
         } catch (RuntimeException failure) {
-            factory.runCoordinator().warnFailure(threadId, "output commit", factory.getBlockPos(), failure);
+            factory.warnRunFailure(threadId, "output commit", failure);
             discardThread(threadId);
             return Result.STALE;
         } finally {
@@ -515,8 +514,8 @@ public final class FactoryOutputEngine {
         workByThread.clear();
     }
 
-    private static boolean logicalHatchesMatch(FactoryControllerBlockEntity factory, FactoryRunSet set) {
-        var registration = factory.registration();
+    private static boolean logicalHatchesMatch(RecipeExecutionHost.Factory factory, FactoryRunSet set) {
+        var registration = factory.structureRegistration();
         if (registration == null || !factory.canCommitProduction()) {
             return false;
         }

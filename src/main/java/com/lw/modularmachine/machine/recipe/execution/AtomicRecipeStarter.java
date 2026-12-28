@@ -5,7 +5,6 @@ import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.controller.ControllerRunState;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
@@ -14,10 +13,11 @@ import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 import com.lw.modularmachine.machine.upgrade.UpgradeStartCosts;
 
+import net.minecraft.resources.ResourceLocation;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 
 /**
  * Main-thread in-memory atomicity for owned item buses plus the controller's
@@ -53,14 +53,16 @@ public final class AtomicRecipeStarter {
         }
         Objects.requireNonNull(plan, "plan");
         plan.source().requireServerThread();
-        var controller = plan.source().controller();
+        if (!(plan.source().owner() instanceof RecipeExecutionHost.Ordinary controller)) {
+            return Result.STALE;
+        }
         if (controller.recipeStartInProgress()) {
             return Result.BUSY;
         }
         if (controller.runningRecipe().isPresent()) {
             return Result.ALREADY_RUNNING;
         }
-        if (!controller.schemaSupported() || controller.isRemoved()) {
+        if (!controller.structureSchemaSupported() || controller.isRemoved()) {
             return Result.STALE;
         }
         if (budget == 0) {
@@ -68,12 +70,11 @@ public final class AtomicRecipeStarter {
         }
         // A structure predicate can reenter this controller during validation.
         try (var owner = controller.runState().tryAcquireStart()) {
-            return owner == null ? Result.STALE : start(plan, budget, owner);
+            return owner == null ? Result.STALE : start(controller, plan, budget, owner);
         }
     }
 
-    private static Result start(RecipeStartPlan plan, int budget, ControllerRunState.RunStartLease owner) {
-        var controller = plan.source().controller();
+    private static Result start(RecipeExecutionHost.Ordinary controller, RecipeStartPlan plan, int budget, RecipeExecutionHost.RunLease owner) {
         if (!plan.validateForStart()) {
             var source = plan.source();
             if (plan.catalog().isCurrent() && source.revalidateStructure() && itemHatchesBusy(source)) {
@@ -85,13 +86,14 @@ public final class AtomicRecipeStarter {
         if (nativeRecipe.isEmpty()) {
             return Result.UNMANAGED_RECIPE;
         }
-        if (!nativeRecipe.orElseThrow().executionOptions().threadName().isEmpty()) {
+        String thread = plan.source().defaultRecipeThread();
+        if (!controller.recipeThreadAllowed(thread, ResourceLocation.parse(plan.recipe().id()), nativeRecipe.orElseThrow().executionOptions())) {
             return Result.STALE;
         }
         if (RecipeResourceRequirements.missing(plan.source(), nativeRecipe.orElseThrow()).isPresent()) {
             return Result.STALE;
         }
-        var checks = plan.advanceFactoryChecks(controller, "main", budget);
+        var checks = plan.advanceFactoryChecks(controller, thread, budget);
         budget -= checks.workUsed();
         if (checks.status() == UpgradeRecipeCheckHandlers.Status.PENDING) {
             return Result.BUSY;
@@ -99,7 +101,7 @@ public final class AtomicRecipeStarter {
         if (checks.status() != UpgradeRecipeCheckHandlers.Status.ALLOWED) {
             return checks.status() == UpgradeRecipeCheckHandlers.Status.ERROR ? Result.FAILED : Result.STALE;
         }
-        int limit = Math.min(plan.source().parallelLimit(), UpgradeStartCosts.maxRuns(controller));
+        int limit = Math.min(plan.source().planningParallelLimit(thread), UpgradeStartCosts.maxRuns(controller));
         if (limit < 1) {
             return Result.STALE;
         }
@@ -121,7 +123,7 @@ public final class AtomicRecipeStarter {
         if (instances == 0) {
             return plan.modifiedOutputsRejected() ? Result.CHECK_REJECTED : Result.STALE;
         }
-        var startup = plan.prepareFactoryStartup(controller, "main", instances);
+        var startup = plan.prepareFactoryStartup(controller, thread, instances);
         var startupResult = startup.advance(budget);
         if (startupResult.status() == UpgradeStartCosts.Status.PENDING) {
             return Result.BUSY;
@@ -148,7 +150,7 @@ public final class AtomicRecipeStarter {
         var startupInputs = new RecipeStartupInputs(resourceTransaction);
         var patterns = startupInputs.patterns;
         resourceTransaction.phase().track(upgradeLeases, UpgradeBusBlockEntity.StartCostLease::resolve);
-        resourceTransaction.phase().enlist(owner, ControllerRunState.RunStartLease::resolve);
+        resourceTransaction.phase().enlist(owner);
         var additionalResourcePhase = resourceTransaction.phase();
         boolean committed = false;
         FrozenRecipeRun startedRun = null;
@@ -174,7 +176,7 @@ public final class AtomicRecipeStarter {
                     plan.source().ordinaryUpgrades(),
                     1,
                     instances,
-                    null,
+                    thread,
                     resourceBudget);
             resourceBudget -= startPreparation.workUsed();
             if (!startPreparation.complete()) {
@@ -208,12 +210,12 @@ public final class AtomicRecipeStarter {
             var inputCheck = RecipeItemPreparation.checkInputs(
                     nativeRecipe.orElseThrow(),
                     checked.orElseThrow(),
-                    Optional.empty(),
+                    checked.orElseThrow().callbackThread(thread),
                     instances,
                     run,
                     effectivePlan.inputAllocation());
             if (inputCheck != RecipeItemCallbackService.InputCheck.ALLOWED) {
-                if (!plan.factoryAdmissionCurrent(controller, "main") || !startup.current() || !plan.catalog().isCurrent()) {
+                if (!plan.factoryAdmissionCurrent(controller, thread) || !startup.current() || !plan.catalog().isCurrent()) {
                     return Result.STALE;
                 }
                 return switch (inputCheck) {
@@ -237,7 +239,7 @@ public final class AtomicRecipeStarter {
                     effectivePlan.inputAllocation())) {
                 return Result.STALE;
             }
-            if (!plan.factoryAdmissionCurrent(controller, "main") || !startup.current() || !additionalResources.current() || !plan.preparedOutputsCurrent(instances) || !run.preparedItemCallbacksCurrent()) {
+            if (!plan.factoryAdmissionCurrent(controller, thread) || !startup.current() || !additionalResources.current() || !plan.preparedOutputsCurrent(instances) || !run.preparedItemCallbacksCurrent()) {
                 return Result.STALE;
             }
             // No external callbacks, codecs, equality predicates or world writes after
@@ -282,7 +284,7 @@ public final class AtomicRecipeStarter {
             warning = true;
             ModularMachine.LOGGER.warn("Committed run dirty notification failed", error);
         }
-        UpgradeLifecyclePublisher.recipeStarted(controller, "main", List.of(startedRun));
+        UpgradeLifecyclePublisher.recipeStarted(controller, thread, List.of(startedRun));
         warning |= startupInputs.publishHatches();
         return warning ? Result.STARTED_WITH_NOTIFICATION_ERROR : Result.STARTED;
     }

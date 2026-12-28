@@ -9,6 +9,7 @@ import com.lw.modularmachine.machine.component.HatchChannel;
 import com.lw.modularmachine.machine.component.HatchDefinition;
 import com.lw.modularmachine.machine.component.RemovalDrops;
 import com.lw.modularmachine.machine.component.ResourceHatchComponent;
+import com.lw.modularmachine.machine.component.ResourceHatchHost;
 import com.lw.modularmachine.menu.hatch.HatchItemSlots;
 import com.lw.modularmachine.menu.hatch.HatchMenuHost;
 import com.lw.modularmachine.menu.hatch.MachineHatchMenu;
@@ -38,7 +39,7 @@ import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
-public final class MachineHatchBlockEntity extends MMBaseBlockEntity implements HatchMenuHost, ServerTicking {
+public final class MachineHatchBlockEntity extends MMBaseBlockEntity implements HatchMenuHost, ResourceHatchHost.Ordinary, ServerTicking {
 
     /**
      * The private constructor keeps live inventory access inside this menu
@@ -80,11 +81,6 @@ public final class MachineHatchBlockEntity extends MMBaseBlockEntity implements 
     @Override
     public Optional<HatchChannel> hatchChannel(String id) {
         return Optional.ofNullable(byId.get(id));
-    }
-
-    public List<ResourceHatchComponent> supported(ResourceType type) {
-        return channels.stream().filter(channel -> channel.kind().resource() == type)
-                .map(HatchChannel::resources).filter(ResourceHatchComponent::schemaSupported).toList();
     }
 
     /** Only called by a real block replacement, never by a chunk or component detach. */

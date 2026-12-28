@@ -3,8 +3,6 @@ package com.lw.modularmachine.machine.recipe.execution;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.controller.script.MachineControllerScriptDataService;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
@@ -170,25 +168,19 @@ public final class RecipeStartPlan {
     /**
      * Internal batch ceiling before any captured stock or output capacity limits.
      */
-    public int selectionParallelLimit(String factoryThread) {
+    public int selectionParallelLimit(String logicalThread) {
         source.requireServerThread();
         var definition = inputPreparedDefinition == null ? catalog.definition(recipe.id()) : inputPreparedDefinition;
         if (definition == null) {
             return 1;
         }
-        // Raw factory searches can defer the choice of thread to the starter.
-        int limit = factoryThread == null && source.owner() instanceof FactoryControllerBlockEntity ? (definition
-                .parallelized() ? Integer.MAX_VALUE : 1) : RecipePreparationHandlers
-                        .parallelLimit(source, factoryThread, definition);
+        int limit = RecipePreparationHandlers.parallelLimit(source, logicalThread, definition);
 
         return PatternProductionService.parallelLimit(source, definition, Math.min(limit, preparationLimit));
     }
 
     public RecipeStartPlan withOutputPreparationContext(String thread) {
-        // Ordinary callbacks have no factory thread, including searches checked as
-        // "main".
-        String outputThread = source.owner() instanceof MachineControllerBlockEntity ? null : thread;
-        if (!Objects.equals(outputPreparationThread, outputThread)) {
+        if (!Objects.equals(outputPreparationThread, thread)) {
             if (parallelAdmission != null) {
                 parallelAdmission.close();
                 parallelAdmission = null;
@@ -199,7 +191,7 @@ public final class RecipeStartPlan {
             clearFrozenStarts();
             clearBatchInputs();
         }
-        outputPreparationThread = outputThread;
+        outputPreparationThread = thread;
         return this;
     }
 
@@ -604,17 +596,10 @@ public final class RecipeStartPlan {
 
     private int prepareParallel(MachineRecipe definition, int limit, int budget, boolean prepareOutputCallbacks) {
         source.requireServerThread();
-        boolean aggregate = source.owner() instanceof MachineControllerBlockEntity;
-        var upgrades = source.ordinaryUpgrades();
-        if (!aggregate) {
-            if (outputPreparationThread == null) {
-                throw new UpgradeRecipeCheckHandlers.StaleException();
-            }
-            var thread = ((FactoryControllerBlockEntity) source.owner()).scheduler().channel(outputPreparationThread);
-            if (thread == null) {
-                throw new UpgradeRecipeCheckHandlers.StaleException();
-            }
-            upgrades = thread.upgradeSnapshot();
+        boolean aggregate = source.aggregateRuns();
+        var upgrades = source.planningUpgrades(outputPreparationThread);
+        if (upgrades == null) {
+            throw new UpgradeRecipeCheckHandlers.StaleException();
         }
         limit = definition.parallelized() ? limit : Math.min(limit, 1);
         limit = Math.min(limit, preparationLimit);
@@ -694,7 +679,7 @@ public final class RecipeStartPlan {
     /** One plan owns its unpaid frozen batch across resource-planning visits. */
     StartPreparation prepareStarts(MachineRecipe definition, RecipeExecutionTicket ticket, UpgradeSnapshot upgrades, int runCount, int instances, String thread, int budget) {
         source.requireServerThread();
-        boolean aggregate = source.owner() instanceof MachineControllerBlockEntity;
+        boolean aggregate = source.aggregateRuns();
         if (definition == null || upgrades == null || ticket.owner() != source.owner() || runCount < 1 || instances < 1 || budget < 0 || aggregate && runCount != 1 || !aggregate && instances != 1) {
             throw new IllegalArgumentException("Invalid frozen startup batch");
         }
@@ -783,7 +768,7 @@ public final class RecipeStartPlan {
                                 ticket.inputGroup(),
                                 instances,
                                 ticket.dynamicLengths(),
-                                RecipeItemPreparation.context(ticket, recipeId, Optional.ofNullable(thread), instances),
+                                RecipeItemPreparation.context(ticket, recipeId, ticket.callbackThread(thread), instances),
                                 ticket.componentSelectorBindings(),
                                 parallelBase);
                         if (!draft.callbacksCurrent()) {
@@ -898,7 +883,7 @@ public final class RecipeStartPlan {
                     recipe,
                     definition,
                     upper,
-                    source.owner() instanceof MachineControllerBlockEntity,
+                    source.aggregateRuns(),
                     inputAllocation);
             inputRequest = upper;
         }
@@ -966,7 +951,7 @@ public final class RecipeStartPlan {
             outputCapacityPlanning = new RecipeItemOutputLimit(
                     source,
                     recipe,
-                    source.owner() instanceof MachineControllerBlockEntity);
+                    source.aggregateRuns());
         }
         int used = outputCapacityPlanning.advance(budget);
         if (!factoryPlanningCurrent()) {

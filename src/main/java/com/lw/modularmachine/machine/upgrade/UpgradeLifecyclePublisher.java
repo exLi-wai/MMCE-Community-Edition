@@ -8,8 +8,6 @@ import com.lw.modularmachine.api.upgrade.UpgradeEvents.RunSnapshot;
 import com.lw.modularmachine.api.upgrade.UpgradeEvents.Type;
 import com.lw.modularmachine.api.upgrade.UpgradeEvents.Upgrade;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeDefinition;
@@ -61,8 +59,8 @@ public final class UpgradeLifecyclePublisher {
         REPORTED_FAILURES.remove(id);
     }
 
-    public static boolean isDispatching(UpgradeBusOwner factory) {
-        return UpgradeCallbackGuard.contains(factory) || RecipeLifecyclePublisher.isDispatching();
+    public static boolean isDispatching(UpgradeBusOwner owner) {
+        return UpgradeCallbackGuard.contains(owner) || RecipeLifecyclePublisher.isDispatching();
     }
 
     public static boolean isDispatchingAny() {
@@ -85,7 +83,7 @@ public final class UpgradeLifecyclePublisher {
 
     public static Subscription snapshot(ResourceLocation handlerId, UpgradeDefinition definition, ItemStack stack, BlockPos busPosition, int slot, UpgradeEntry effect) {
         if (!isRegistered(handlerId)) {
-            throw new IllegalArgumentException("Missing factory upgrade event handler: " + handlerId);
+            throw new IllegalArgumentException("Missing owner upgrade event handler: " + handlerId);
         }
 
         return new Subscription(handlerId, captureUpgrade(definition, stack, busPosition, slot, effect));
@@ -114,22 +112,20 @@ public final class UpgradeLifecyclePublisher {
                 busData);
     }
 
-    public static void recipeStarted(UpgradeBusOwner factory, String threadId, List<FrozenRecipeRun> runs) {
-        if (factory instanceof FactoryControllerBlockEntity controller) {
-            RecipeLifecyclePublisher.started(controller, threadId, runs);
-        } else if (factory instanceof MachineControllerBlockEntity controller && runs != null && runs.size() == 1) {
-            RecipeLifecyclePublisher.started(controller, runs.getFirst());
+    public static void recipeStarted(UpgradeBusOwner owner, String threadId, List<FrozenRecipeRun> runs) {
+        if (owner == null || runs == null || runs.isEmpty() || isDispatching(owner)) {
+            return;
         }
-        dispatch(factory, threadId, runs, Type.STARTED);
+        RecipeLifecyclePublisher.started(owner, threadId, runs);
+        dispatch(owner, threadId, runs, Type.STARTED);
     }
 
-    public static void recipeFinished(UpgradeBusOwner factory, String threadId, List<FrozenRecipeRun> runs) {
-        if (factory instanceof FactoryControllerBlockEntity controller) {
-            RecipeLifecyclePublisher.finished(controller, threadId, runs);
-        } else if (factory instanceof MachineControllerBlockEntity controller && runs != null && runs.size() == 1) {
-            RecipeLifecyclePublisher.finished(controller, runs.getFirst());
+    public static void recipeFinished(UpgradeBusOwner owner, String threadId, List<FrozenRecipeRun> runs) {
+        if (owner == null || runs == null || runs.isEmpty() || isDispatching(owner)) {
+            return;
         }
-        dispatch(factory, threadId, runs, Type.FINISHED);
+        RecipeLifecyclePublisher.finished(owner, threadId, runs);
+        dispatch(owner, threadId, runs, Type.FINISHED);
     }
 
     static void clearOnServerStop() {
@@ -137,8 +133,8 @@ public final class UpgradeLifecyclePublisher {
         REPORTED_FAILURES.clear();
     }
 
-    private static void dispatch(UpgradeBusOwner factory, String threadId, List<FrozenRecipeRun> runs, Type type) {
-        if (factory == null || runs == null || runs.isEmpty() || isDispatching(factory) || !(factory.getLevel() instanceof ServerLevel level)) {
+    private static void dispatch(UpgradeBusOwner owner, String threadId, List<FrozenRecipeRun> runs, Type type) {
+        if (owner == null || runs == null || runs.isEmpty() || isDispatching(owner) || !(owner.getLevel() instanceof ServerLevel level)) {
             return;
         }
         UpgradeHandlerRegistry.requireServer();
@@ -148,12 +144,12 @@ public final class UpgradeLifecyclePublisher {
         var deliveries = new ArrayList<Delivery>();
         var lockedBuses = new ArrayList<UpgradeBusBlockEntity>();
         try {
-            for (var bus : notificationBuses(factory, level)) {
-                if (!bus.upgradeCatalogValid(factory) || !bus.beginLifecycleNotification(factory)) {
+            for (var bus : owner.upgradeLifecycleBuses()) {
+                if (!bus.upgradeCatalogValid(owner) || !bus.beginLifecycleNotification(owner)) {
                     continue;
                 }
                 lockedBuses.add(bus);
-                for (var subscription : bus.lifecycleSubscriptions(factory)) {
+                for (var subscription : bus.lifecycleSubscriptions(owner)) {
                     var listener = listener(subscription.handlerId());
                     if (listener != null) {
                         deliveries.add(new Delivery(subscription.handlerId(), listener, subscription.upgrade()));
@@ -163,7 +159,7 @@ public final class UpgradeLifecyclePublisher {
             if (deliveries.isEmpty()) {
                 return;
             }
-            if (!UpgradeCallbackGuard.enter(factory)) {
+            if (!UpgradeCallbackGuard.enter(owner)) {
                 return;
             }
             var snapshots = runs.stream()
@@ -171,9 +167,9 @@ public final class UpgradeLifecyclePublisher {
                     .toList();
             var context = new Context(
                     type,
-                    factory.machineId(),
+                    owner.machineId(),
                     level.dimension().location(),
-                    factory.getBlockPos(),
+                    owner.getBlockPos(),
                     threadId,
                     level.getGameTime(),
                     snapshots);
@@ -184,25 +180,21 @@ public final class UpgradeLifecyclePublisher {
                     if (listener(delivery.handlerId()) == delivery.listener() && REPORTED_FAILURES.get(delivery.handlerId()) != delivery.listener()) {
                         REPORTED_FAILURES.put(delivery.handlerId(), delivery.listener());
                         ModularMachine.LOGGER.warn(
-                                "Factory upgrade event {} failed for handler {} at {}",
+                                "Controller upgrade event {} failed for handler {} at {}",
                                 type,
                                 delivery.handlerId(),
-                                factory.getBlockPos(),
+                                owner.getBlockPos(),
                                 failure);
                     }
                 }
             }
         } catch (RuntimeException failure) {
-            ModularMachine.LOGGER.warn("Factory upgrade event {} capture failed at {}", type, factory.getBlockPos(), failure);
+            ModularMachine.LOGGER.warn("Controller upgrade event {} capture failed at {}", type, owner.getBlockPos(), failure);
         } finally {
-            UpgradeCallbackGuard.exit(factory);
+            UpgradeCallbackGuard.exit(owner);
             for (int index = lockedBuses.size() - 1; index >= 0; index--) {
                 lockedBuses.get(index).endLifecycleNotification();
             }
         }
-    }
-
-    private static List<UpgradeBusBlockEntity> notificationBuses(UpgradeBusOwner owner, ServerLevel level) {
-        return owner.upgradeLifecycleBuses();
     }
 }

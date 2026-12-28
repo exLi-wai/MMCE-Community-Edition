@@ -1,6 +1,7 @@
 package com.lw.modularmachine.machine.controller;
 
 import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionHost;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 
 import net.minecraft.core.HolderLookup;
@@ -11,7 +12,7 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.Objects;
 
 /** Owns one ordinary paid run and its transactional start/update leases. */
-public final class ControllerRunState {
+public final class ControllerRunState implements RecipeExecutionHost.OrdinaryRuns {
 
     private final Host host;
     private FrozenRecipeRun runningRecipe;
@@ -63,6 +64,7 @@ public final class ControllerRunState {
         return lease;
     }
 
+    @Override
     public RunStartLease tryAcquireStart() {
         if (!host.onServerThread()) {
             throw new IllegalStateException("Recipe start outside server thread");
@@ -74,6 +76,7 @@ public final class ControllerRunState {
         return recipeStart;
     }
 
+    @Override
     public RunUpdateLease acquireUpdate(FrozenRecipeRun expected) {
         if (!host.onServerThread()) {
             throw new IllegalStateException("Run update outside server thread");
@@ -85,7 +88,7 @@ public final class ControllerRunState {
         return recipeUpdate;
     }
 
-    public final class RunUpdateLease implements AutoCloseable {
+    public final class RunUpdateLease implements RecipeExecutionHost.UpdateLease {
 
         private final FrozenRecipeRun before;
         private boolean resolved, installed;
@@ -100,6 +103,7 @@ public final class ControllerRunState {
             }
         }
 
+        @Override
         public void install(FrozenRecipeRun replacement) {
             check();
             if (replacement == null) {
@@ -115,6 +119,7 @@ public final class ControllerRunState {
             installed = true;
         }
 
+        @Override
         public void installFailure(FrozenRecipeRun replacement) {
             check();
             if (!before.sameRecipe(replacement) || before.pendingOutput() || replacement.pendingOutput() || replacement.progress() < 0 || replacement.progress() > before.progress()) {
@@ -124,6 +129,7 @@ public final class ControllerRunState {
             installed = true;
         }
 
+        @Override
         public void installDiscard() {
             check();
             if (before.pendingOutput()) {
@@ -133,6 +139,7 @@ public final class ControllerRunState {
             installed = true;
         }
 
+        @Override
         public void resolve(boolean commit) {
             check();
             if (commit && !installed) {
@@ -153,7 +160,7 @@ public final class ControllerRunState {
         }
     }
 
-    public final class RunStartLease implements AutoCloseable {
+    public final class RunStartLease implements RecipeExecutionHost.RunLease {
 
         private final FrozenRecipeRun before = runningRecipe;
         private boolean resolved;
@@ -164,6 +171,7 @@ public final class ControllerRunState {
             }
         }
 
+        @Override
         public void install(FrozenRecipeRun run) {
             check();
             if (run == null || !run.machineId().equals(host.machineId())) {
@@ -172,6 +180,7 @@ public final class ControllerRunState {
             runningRecipe = run;
         }
 
+        @Override
         public void resolve(boolean commit) {
             check();
             if (commit && runningRecipe == before) {

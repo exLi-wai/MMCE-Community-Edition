@@ -1,5 +1,6 @@
 package com.lw.modularmachine.blockentity.mmcece.controller;
 
+import com.lw.modularmachine.api.controller.ControllerSnapshot.RecipeThread;
 import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.lw.modularmachine.api.controller.VerificationState;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
@@ -16,6 +17,7 @@ import com.lw.modularmachine.machine.controller.ControllerRecipeSearch;
 import com.lw.modularmachine.machine.controller.ControllerRunState;
 import com.lw.modularmachine.machine.controller.lifecycle.MachineComponentManager;
 import com.lw.modularmachine.machine.controller.query.ControllerInspection;
+import com.lw.modularmachine.machine.controller.query.ControllerThreads;
 import com.lw.modularmachine.machine.controller.script.ControllerVisualDataSync;
 import com.lw.modularmachine.machine.orientation.ControllerPlacementData;
 import com.lw.modularmachine.machine.parallel.ParallelCapacity;
@@ -23,6 +25,7 @@ import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.RecipeCatalogRequest;
 import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
 import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionHost;
 import com.lw.modularmachine.machine.recipe.execution.RecipeRunEngine;
 import com.lw.modularmachine.machine.recipe.execution.TickOutputWork;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
@@ -60,7 +63,30 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-public final class MachineControllerBlockEntity extends ControllerBlockEntity {
+public final class MachineControllerBlockEntity extends ControllerBlockEntity implements RecipeExecutionHost.Ordinary {
+
+    @Override
+    public ControllerThreads threadSnapshot() {
+        var runs = runningRecipe().map(FrozenRecipeRun::lifecycleSnapshot).stream().toList();
+
+        var threads = List.of(
+                new RecipeThread(
+                        "main",
+                        true,
+                        0,
+                        upgradeSnapshot().parallelLimit(),
+                        Optional.empty(),
+                        runs.isEmpty() ? "IDLE" : "RUNNING",
+                        recipeRunStatus().name(),
+                        0,
+                        runs));
+        return new ControllerThreads(threads, 0);
+    }
+
+    @Override
+    public Role controllerRole() {
+        return Role.ORDINARY;
+    }
 
     private long conservativeChecks;
     private StructureService.Registration conservativeRegistration;
@@ -242,10 +268,6 @@ public final class MachineControllerBlockEntity extends ControllerBlockEntity {
                 signalPaused(),
                 energyTransfer.transferred(server.getGameTime()),
                 recipeSearch.idleAppearance());
-    }
-
-    public ResourceLocation blueprintMachineId() {
-        return blueprintInventory.machine();
     }
 
     @Override

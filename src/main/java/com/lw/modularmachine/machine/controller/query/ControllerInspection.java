@@ -5,10 +5,9 @@ import com.lw.modularmachine.api.controller.MachineControllerApi.RecipeInputDiag
 import com.lw.modularmachine.api.controller.MachineControllerApi.RunSnapshot;
 import com.lw.modularmachine.api.controller.MachineControllerApi.Snapshot;
 import com.lw.modularmachine.api.controller.MachineControllerApi.StructureDiagnostic;
-import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.component.HatchKind;
+import com.lw.modularmachine.machine.controller.lifecycle.ControllerServices;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
@@ -66,7 +65,7 @@ public final class ControllerInspection {
             throw new IllegalStateException("Controller API inspected outside server thread");
         }
         BlockPos position = controller.getBlockPos();
-        if (controller.isRemoved() || !level.hasChunkAt(position) || level.getBlockEntity(position) != controller) {
+        if (controller.structureRemoved() || !level.hasChunkAt(position) || level.getBlockEntity(position) != controller || !controller.matchesStructureBlock(level.getBlockState(position))) {
             return Optional.empty();
         }
         var run = controller.runningRecipe().map(ControllerInspection::snapshot);
@@ -78,7 +77,7 @@ public final class ControllerInspection {
                         position,
                         controller.machineId(),
                         StructureService.definitionEpoch(),
-                        MachineControllerBlock.orientationOf(level.getBlockState(position)),
+                        controller.structureOrientation(level),
                         controller.verificationState(),
                         controller.verificationFailure(),
                         diagnostic,
@@ -152,10 +151,6 @@ public final class ControllerInspection {
         return Optional.empty();
     }
 
-    private static Optional<StructureDiagnostic> structureDiagnostic(MachineControllerBlockEntity controller, ServerLevel level) {
-        return structureDiagnostic(level, controller.getBlockPos());
-    }
-
     /** Reads a loaded ordinary or factory controller without loading chunks. */
     public static Optional<StructureDiagnostic> structureDiagnostic(ServerLevel level, BlockPos position) {
         Objects.requireNonNull(level, "level");
@@ -164,15 +159,18 @@ public final class ControllerInspection {
         if (!level.hasChunkAt(position)) {
             return Optional.empty();
         }
-        var entity = level.getBlockEntity(position);
-        if ((entity instanceof MachineControllerBlockEntity || entity instanceof FactoryControllerBlockEntity) && entity instanceof StructureService.StructureSubject controller && !controller.structureRemoved()) {
-            var dynamic = StructureService.dynamicFailure(controller);
-            if (dynamic != null && level.hasChunkAt(dynamic.position())) {
-                return Optional.of(diagnostic(level, dynamic.position(), dynamic.partId(), dynamic.expected()));
-            }
-            return structureDiagnostic(controller.structureRegistration(), level);
+        if (!(level.getBlockEntity(position) instanceof ControllerServices.Host controller) || controller.structureRemoved() || controller.structureLevel() != level || !position.equals(controller.structurePosition()) || !controller.matchesStructureBlock(level.getBlockState(position))) {
+            return Optional.empty();
         }
-        return Optional.empty();
+        return structureDiagnostic(controller, level);
+    }
+
+    private static Optional<StructureDiagnostic> structureDiagnostic(ControllerServices.Host controller, ServerLevel level) {
+        var dynamic = StructureService.dynamicFailure(controller);
+        if (dynamic != null && level.hasChunkAt(dynamic.position())) {
+            return Optional.of(diagnostic(level, dynamic.position(), dynamic.partId(), dynamic.expected()));
+        }
+        return structureDiagnostic(controller.structureRegistration(), level);
     }
 
     private static Optional<StructureDiagnostic> structureDiagnostic(StructureService.Registration registration, ServerLevel level) {

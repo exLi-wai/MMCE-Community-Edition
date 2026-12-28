@@ -1,5 +1,7 @@
 package com.lw.modularmachine.machine.component;
 
+import com.lw.modularmachine.api.component.ResourceType;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 
@@ -11,6 +13,23 @@ import java.util.Optional;
  * and weak addresses.
  */
 public interface ResourceHatchHost {
+
+    /** Only ordinary ports opt into external capability views. Network buffers stay private. */
+    interface Ordinary extends ResourceHatchHost {
+
+        default List<ResourceHatchComponent> supported(ResourceType type) {
+            var channels = hatchChannels();
+            if (channels.size() == 1) {
+                var only = channels.getFirst().resources();
+                return supports(only, type) ? List.of(only) : List.of();
+            }
+            return channels.stream().map(HatchChannel::resources).filter(channel -> supports(channel, type)).toList();
+        }
+
+        private boolean supports(ResourceHatchComponent channel, ResourceType type) {
+            return channel.host() == this && channel.kind().resource() == type && !channel.spec().network() && channel.schemaSupported();
+        }
+    }
 
     /** Single-channel compatibility only. Compound hosts require a channel id. */
     ResourceHatchComponent resources();

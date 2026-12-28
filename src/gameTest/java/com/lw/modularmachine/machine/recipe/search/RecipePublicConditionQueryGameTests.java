@@ -184,7 +184,7 @@ public final class RecipePublicConditionQueryGameTests {
             helper.assertTrue(
                     resumeSearch(helper, cold).plan().isPresent(),
                     "Cold provider OR did not observe the item branch");
-            hint = cold.lockedRestart(recipe.toString(), factory.threadConfiguration().revision());
+            hint = cold.lockedRestart(recipe.toString());
             helper.assertTrue(hint != null, "Typed provider OR did not retain its locked candidate hint");
         }
         try (var hot = RecipeSearch.beginFactory(factory, thread, catalog, Set.of(recipe.toString()), hint).orElseThrow()) {

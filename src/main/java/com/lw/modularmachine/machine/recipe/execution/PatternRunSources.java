@@ -1,8 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.network.pattern.PatternContainerRef;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
 import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
@@ -82,12 +80,16 @@ public final class PatternRunSources {
         return opaque == null;
     }
 
-    public static PatternRunSources of(StructureSubject owner) {
-        if (owner instanceof MachineControllerBlockEntity controller) {
-            return controller.patternRunSources();
-        }
-        if (owner instanceof FactoryControllerBlockEntity factory) {
-            return factory.patternRunSources();
+    public interface Host extends StructureSubject {
+
+        PatternRunSources patternRunSources();
+
+        void patternResourcesChanged();
+    }
+
+    private static PatternRunSources of(StructureSubject owner) {
+        if (owner instanceof Host host) {
+            return host.patternRunSources();
         }
         throw new IllegalArgumentException("Unsupported pattern resource owner");
     }

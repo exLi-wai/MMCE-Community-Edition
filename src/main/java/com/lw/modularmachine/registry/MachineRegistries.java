@@ -65,7 +65,6 @@ import com.lw.modularmachine.util.Mods;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
@@ -146,7 +145,7 @@ public final class MachineRegistries {
             .creative(CreativeSection.CONTROLLERS)
             .item(MachineControllerItem::new)
             .entity("machine_controller", () -> new Factory<>(MachineControllerBlockEntity.class, MachineControllerBlockEntity::new), MachineRegistries::controllerBlocks)
-            .menu("machine_controller", MachineControllerMenu::new, "machine_controller")
+            .menu(MachineMenu.CONTROLLER)
             .renderer("controller_geo")
             .register();
     public static final DeferredBlock<MachineControllerBlock> CONTROLLER = CONTROLLER_DEFINITION.block();
@@ -157,7 +156,7 @@ public final class MachineRegistries {
             .creative(CreativeSection.CONTROLLERS)
             .item(ControllerBlockItem::new)
             .entity("factory_controller", () -> new Factory<>(FactoryControllerBlockEntity.class, FactoryControllerBlockEntity::new), MachineRegistries::factoryControllerBlocks)
-            .menu("factory_controller", FactoryControllerMenu::new, "factory_controller")
+            .menu(MachineMenu.FACTORY_CONTROLLER)
             .renderer("controller_geo")
             .register();
     public static final DeferredBlock<FactoryControllerBlock> FACTORY_CONTROLLER = FACTORY_CONTROLLER_DEFINITION.block();
@@ -240,7 +239,7 @@ public final class MachineRegistries {
             .creative(CreativeSection.PATTERN_BLOCKS)
             .item(PatternProviderBlockItem::new)
             .entity("pattern_provider", () -> new Factory<>(PatternProviderBlockEntity.class, PatternProviderBlockEntity::new))
-            .menu("pattern_provider", PatternProviderMenu::fromNetwork, "pattern_provider")
+            .menu(MachineMenu.PATTERN_PROVIDER)
             .register();
     public static final @Nullable DeferredBlock<PatternProviderBlock> ME_PATTERN_PROVIDER = PATTERN_PROVIDER_DEFINITION == null ? null : PATTERN_PROVIDER_DEFINITION.block();
 
@@ -252,7 +251,7 @@ public final class MachineRegistries {
             .group(TICKING_RECIPE_HATCHES)
             .simpleItem()
             .entity("compressed_air_hatch", () -> new Factory<>(CompressedAirHatchBlockEntity.class, CompressedAirHatchBlockEntity::new), MachineRegistries::compressedAirBlocks)
-            .menu("compressed_air_hatch", () -> new MenuType<>(LegacyHatchMenu.Kind.COMPRESSED_AIR::clientMenu, FeatureFlags.DEFAULT_FLAGS), "legacy_hatch")
+            .menu(MachineMenu.COMPRESSED_AIR)
             .register();
     public static final @Nullable DeferredBlock<CompressedAirHatchBlock> COMPRESSED_AIR_INPUT = COMPRESSED_AIR_INPUT_DEFINITION == null ? null : COMPRESSED_AIR_INPUT_DEFINITION.block();
 
@@ -367,7 +366,7 @@ public final class MachineRegistries {
             .simpleItem()
             .tooltips(StarlightHatchBlock::registrationTooltipLines)
             .entity("starlight_input_hatch", () -> new Factory<>(StarlightInputHatch.class, StarlightInputHatch::new), MachineRegistries::starlightInputBlocks)
-            .menu("starlight_hatch", () -> new MenuType<>(LegacyHatchMenu.Kind.STARLIGHT::clientMenu, FeatureFlags.DEFAULT_FLAGS), "legacy_hatch")
+            .menu(MachineMenu.STARLIGHT)
             .register();
     public static final @Nullable DeferredBlock<StarlightHatchBlock<StarlightInputHatch>> STARLIGHT_INPUT = STARLIGHT_INPUT_DEFINITION == null ? null : STARLIGHT_INPUT_DEFINITION.block();
 
@@ -453,7 +452,7 @@ public final class MachineRegistries {
             .group(TICKING_RECIPE_HATCHES)
             .simpleItem()
             .entity("life_essence_hatch", () -> new Factory<>(LifeEssenceHatchBlockEntity.class, LifeEssenceHatchBlockEntity::new), MachineRegistries::lifeEssenceBlocks)
-            .menu("life_essence_hatch", () -> new MenuType<>(LegacyHatchMenu.Kind.LIFE_ESSENCE::clientMenu, FeatureFlags.DEFAULT_FLAGS), "legacy_hatch")
+            .menu(MachineMenu.LIFE_ESSENCE)
             .register();
     public static final @Nullable DeferredBlock<LifeEssenceHatchBlock> LIFE_ESSENCE_INPUT = LIFE_ESSENCE_INPUT_DEFINITION == null ? null : LIFE_ESSENCE_INPUT_DEFINITION.block();
 
@@ -500,19 +499,19 @@ public final class MachineRegistries {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ParallelControllerBlockEntity>> PARALLEL_CONTROLLER_ENTITY = MachineRegistrar.PARALLEL_CONTROLLER_ENTITY;
 
     // Menus
-    public static final @Nullable DeferredHolder<MenuType<?>, MenuType<PatternProviderMenu>> PATTERN_PROVIDER_MENU = PATTERN_PROVIDER_DEFINITION == null ? null : PATTERN_PROVIDER_DEFINITION.menuHolder();
-    public static final DeferredHolder<MenuType<?>, MenuType<MachineHatchMenu>> HATCH_MENU = MachineRegistrar.HATCH_MENU;
-    public static final DeferredHolder<MenuType<?>, MenuType<NetworkHatchMenu>> NETWORK_HATCH_MENU = MachineRegistrar.NETWORK_HATCH_MENU;
-    public static final DeferredHolder<MenuType<?>, MenuType<GroupInputMenu>> GROUP_INPUT_MENU = MachineRegistrar.GROUP_INPUT_MENU;
-    public static final DeferredHolder<MenuType<?>, MenuType<MachineControllerMenu>> CONTROLLER_MENU = CONTROLLER_DEFINITION.menuHolder();
-    public static final DeferredHolder<MenuType<?>, MenuType<MachineResourceMenu>> RESOURCE_MENU = MachineRegistrar.RESOURCE_MENU;
-    public static final @Nullable DeferredHolder<MenuType<?>, MenuType<LegacyHatchMenu>> LIFE_ESSENCE_MENU = LIFE_ESSENCE_INPUT_DEFINITION == null ? null : LIFE_ESSENCE_INPUT_DEFINITION.menuHolder("life_essence_hatch");
-    public static final @Nullable DeferredHolder<MenuType<?>, MenuType<LegacyHatchMenu>> COMPRESSED_AIR_MENU = COMPRESSED_AIR_INPUT_DEFINITION == null ? null : COMPRESSED_AIR_INPUT_DEFINITION.menuHolder("compressed_air_hatch");
-    public static final @Nullable DeferredHolder<MenuType<?>, MenuType<LegacyHatchMenu>> STARLIGHT_MENU = STARLIGHT_INPUT_DEFINITION == null ? null : STARLIGHT_INPUT_DEFINITION.menuHolder("starlight_hatch");
+    public static final @Nullable DeferredHolder<MenuType<?>, MenuType<PatternProviderMenu>> PATTERN_PROVIDER_MENU = PATTERN_PROVIDER_DEFINITION == null ? null : MachineMenu.PATTERN_PROVIDER.holder();
+    public static final DeferredHolder<MenuType<?>, MenuType<MachineHatchMenu>> HATCH_MENU = MachineMenu.HATCH.holder();
+    public static final @Nullable DeferredHolder<MenuType<?>, MenuType<NetworkHatchMenu>> NETWORK_HATCH_MENU = NETWORK_HATCH_ENTITY == null ? null : MachineMenu.NETWORK_HATCH.holder();
+    public static final DeferredHolder<MenuType<?>, MenuType<GroupInputMenu>> GROUP_INPUT_MENU = MachineMenu.GROUP_INPUT.holder();
+    public static final DeferredHolder<MenuType<?>, MenuType<MachineControllerMenu>> CONTROLLER_MENU = MachineMenu.CONTROLLER.holder();
+    public static final DeferredHolder<MenuType<?>, MenuType<MachineResourceMenu>> RESOURCE_MENU = MachineMenu.RESOURCE.holder();
+    public static final @Nullable DeferredHolder<MenuType<?>, MenuType<LegacyHatchMenu>> LIFE_ESSENCE_MENU = LIFE_ESSENCE_INPUT_DEFINITION == null ? null : MachineMenu.LIFE_ESSENCE.holder();
+    public static final @Nullable DeferredHolder<MenuType<?>, MenuType<LegacyHatchMenu>> COMPRESSED_AIR_MENU = COMPRESSED_AIR_INPUT_DEFINITION == null ? null : MachineMenu.COMPRESSED_AIR.holder();
+    public static final @Nullable DeferredHolder<MenuType<?>, MenuType<LegacyHatchMenu>> STARLIGHT_MENU = STARLIGHT_INPUT_DEFINITION == null ? null : MachineMenu.STARLIGHT.holder();
 
-    public static final DeferredHolder<MenuType<?>, MenuType<FactoryControllerMenu>> FACTORY_CONTROLLER_MENU = FACTORY_CONTROLLER_DEFINITION.menuHolder();
-    public static final DeferredHolder<MenuType<?>, MenuType<UpgradeBusMenu>> UPGRADE_BUS_MENU = MachineRegistrar.UPGRADE_BUS_MENU;
-    public static final DeferredHolder<MenuType<?>, MenuType<ParallelControllerMenu>> PARALLEL_CONTROLLER_MENU = MachineRegistrar.PARALLEL_CONTROLLER_MENU;
+    public static final DeferredHolder<MenuType<?>, MenuType<FactoryControllerMenu>> FACTORY_CONTROLLER_MENU = MachineMenu.FACTORY_CONTROLLER.holder();
+    public static final DeferredHolder<MenuType<?>, MenuType<UpgradeBusMenu>> UPGRADE_BUS_MENU = MachineMenu.UPGRADE_BUS.holder();
+    public static final DeferredHolder<MenuType<?>, MenuType<ParallelControllerMenu>> PARALLEL_CONTROLLER_MENU = MachineMenu.PARALLEL_CONTROLLER.holder();
 
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB = MachineRegistrar.REGISTRATE.tab("machines")
             .title("itemGroup.mmcece.machines", "MMCE Community Edition", "模块化机械 - 社区社区版")

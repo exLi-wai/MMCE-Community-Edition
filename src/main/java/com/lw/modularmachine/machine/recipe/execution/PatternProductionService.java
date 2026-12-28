@@ -1,11 +1,8 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.recipe.ItemAmount;
-import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.network.pattern.PatternChanges;
 import com.lw.modularmachine.machine.network.pattern.PatternContainerRef;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderState;
@@ -481,22 +478,6 @@ public final class PatternProductionService {
         return false;
     }
 
-    private static UpgradeSnapshot currentUpgrades(StructureService.StructureSubject owner, String threadId) {
-        if (owner instanceof MachineControllerBlockEntity ordinary) {
-            var upgrades = ordinary.upgradeSnapshot();
-            return ordinary.upgradeSnapshotCurrent(upgrades) ? upgrades : null;
-        }
-        if (owner instanceof FactoryControllerBlockEntity factory && threadId != null) {
-            var thread = factory.scheduler().channel(threadId);
-            if (thread == null || !thread.enabled() || factory.scheduler().channels().indexOf(thread) >= factory.maximumBusinessThreads() || !factory.upgradeRestrictionsCurrent()) {
-                return null;
-            }
-            return thread.upgradeSnapshot();
-        }
-
-        return null;
-    }
-
     public static void invalidateProvider(PatternProviderBlockEntity provider) {
         if (!(provider.getLevel() instanceof ServerLevel)) {
             return;
@@ -569,7 +550,7 @@ public final class PatternProductionService {
         }
     }
 
-    public static PatternCompatibilityProof prepareMatch(RecipeExecutionTicket ticket, MachineRecipe recipe, String factoryThread) {
+    public static PatternCompatibilityProof prepareMatch(RecipeExecutionTicket ticket, MachineRecipe recipe, String logicalThread) {
         ticket.requireServerThread();
         var source = ticket.patternSource();
         if (source == null || source.container() == null) {
@@ -578,8 +559,7 @@ public final class PatternProductionService {
         if (source.definition() == null || recipe == null) {
             return PatternCompatibilityProof.terminal(PatternCompatibilityProof.Status.NO_MATCH);
         }
-        var upgrades = ticket.owner() instanceof MachineControllerBlockEntity ? ticket
-                .ordinaryUpgrades() : currentUpgrades(ticket.owner(), factoryThread);
+        var upgrades = ticket.patternUpgrades(logicalThread);
 
         return upgrades == null ? PatternCompatibilityProof
                 .terminal(PatternCompatibilityProof.Status.NO_MATCH) :
@@ -589,12 +569,12 @@ public final class PatternProductionService {
 
     /**
      * Each pattern delivery promises one complete native execution. Fixed rows are
-     * paid/produced once per run, so combining deliveries into an ordinary
-     * aggregate run would not preserve that promise. Factory runs stay separate.
+     * paid/produced once per run, so combining deliveries into one run would
+     * not preserve that promise.
      */
     static int parallelLimit(RecipeExecutionTicket ticket, MachineRecipe recipe, int limit) {
         var source = ticket.patternSource();
-        if (!(ticket.owner() instanceof MachineControllerBlockEntity) || source == null || source.container() == null) {
+        if (!ticket.aggregateRuns() || source == null || source.container() == null) {
             return limit;
         }
         boolean fixed = recipe.inputs().stream().anyMatch(ItemAmount::parallelUnaffected) || recipe.outputs().stream().anyMatch(ItemAmount::parallelUnaffected) || recipe.fluidInputRequirements().stream().anyMatch(value -> value.parallelUnaffected()) || recipe.fluidOutputRequirements().stream().anyMatch(value -> value.parallelUnaffected());
@@ -683,10 +663,8 @@ public final class PatternProductionService {
     }
 
     private static void wake(StructureService.StructureSubject owner) {
-        if (owner instanceof MachineControllerBlockEntity ordinary) {
-            ordinary.patternResourcesChanged();
-        } else if (owner instanceof FactoryControllerBlockEntity factory) {
-            factory.patternResourcesChanged();
+        if (owner instanceof PatternRunSources.Host host) {
+            host.patternResourcesChanged();
         }
     }
 

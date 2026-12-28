@@ -1,8 +1,8 @@
 package com.lw.modularmachine.machine.upgrade;
 
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
+import com.lw.modularmachine.machine.controller.ControllerEventSource;
 import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
-import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions;
 
 import net.minecraft.core.BlockPos;
@@ -17,7 +17,7 @@ import java.util.List;
  * Main-thread owner contract; neither ownership nor a displayed catalog grants
  * a resource lease.
  */
-public interface UpgradeBusOwner extends StructureService.StructureSubject {
+public interface UpgradeBusOwner extends ControllerEventSource {
 
     BlockPos getBlockPos();
 

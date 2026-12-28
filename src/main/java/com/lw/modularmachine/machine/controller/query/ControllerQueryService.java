@@ -5,12 +5,9 @@ import com.lw.modularmachine.api.controller.ControllerPatternSnapshot;
 import com.lw.modularmachine.api.controller.ControllerSnapshot;
 import com.lw.modularmachine.api.controller.ControllerSnapshot.DynamicPattern;
 import com.lw.modularmachine.api.controller.ControllerSnapshot.MachineUpgrade;
-import com.lw.modularmachine.api.controller.ControllerSnapshot.RecipeThread;
-import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents.RunSnapshot;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
+import com.lw.modularmachine.machine.controller.ControllerEventSource;
+import com.lw.modularmachine.machine.controller.lifecycle.ControllerServices;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusOwner;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
@@ -32,7 +29,7 @@ public final class ControllerQueryService {
 
     private ControllerQueryService() {}
 
-    private static UpgradeBusOwner owner(ServerLevel level, BlockPos position) {
+    private static ControllerServices.Host owner(ServerLevel level, BlockPos position) {
         Objects.requireNonNull(level, "level");
         Objects.requireNonNull(position, "position");
         ServerThreadGuard.require(level, "Controller queried");
@@ -41,7 +38,7 @@ public final class ControllerQueryService {
         }
         var entity = level.getBlockEntity(position);
 
-        return entity instanceof UpgradeBusOwner owner && (owner instanceof MachineControllerBlockEntity || owner instanceof FactoryControllerBlockEntity) && !owner.structureRemoved() && owner.matchesStructureBlock(level.getBlockState(position)) ? owner : null;
+        return entity instanceof ControllerServices.Host owner && owner.structureLevel() == level && position.equals(owner.structurePosition()) && !owner.structureRemoved() && owner.matchesStructureBlock(level.getBlockState(position)) ? owner : null;
     }
 
     public static Optional<ControllerSnapshot> inspect(ServerLevel level, BlockPos position) {
@@ -51,11 +48,9 @@ public final class ControllerQueryService {
         }
         var registration = owner.structureRegistration();
         boolean formed = registration != null && registration.currentForObservation(level);
-        var threads = threads(owner);
+        var snapshot = owner.threadSnapshot();
+        var threads = snapshot.threads();
         var runs = threads.stream().flatMap(thread -> thread.activeRecipes().stream()).toList();
-        var definition = StructureService.definition(owner.machineId());
-        int extraThreads = owner instanceof FactoryControllerBlockEntity factory && definition != null ? factory.scheduler()
-                .extraThreads(definition.factoryPreset()) : 0;
         var patterns = new LinkedHashMap<String, DynamicPattern>();
         if (formed) {
             for (var pattern : registration.pattern.definition.sourceDefinition().dynamicPatterns()) {
@@ -77,60 +72,17 @@ public final class ControllerQueryService {
                         level.dimension().location(),
                         position,
                         owner.machineId(),
-                        owner instanceof FactoryControllerBlockEntity,
+                        owner.controllerRole() == ControllerEventSource.Role.FACTORY,
                         formed,
                         Math.max(0, level.getGameTime()),
                         registration == null ? -1 : registration.generation(),
                         runs,
                         threads,
-                        extraThreads,
+                        snapshot.extraThreads(),
                         formed ? registration.activeModifierIds(level) : List.of(),
                         formed ? registration.observedRecipeModifiers(level) : List.of(),
                         upgrades(owner, level),
                         patterns));
-    }
-
-    private static List<RecipeThread> threads(UpgradeBusOwner owner) {
-        if (owner instanceof FactoryControllerBlockEntity factory) {
-            return factory.scheduler().channels().stream()
-                    .map(
-                            thread -> new RecipeThread(
-                                    thread.threadId(),
-                                    thread.enabled(),
-                                    thread.priority(),
-                                    thread.parallelIntent(),
-                                    Optional.ofNullable(thread.lockedRecipe()),
-                                    thread.state().name(),
-                                    thread.reason().name(),
-                                    thread.revision(),
-                                    factory.runSet(thread.threadId()).runs().stream().map(ControllerQueryService::run).toList()))
-                    .toList();
-        }
-        var controller = (MachineControllerBlockEntity) owner;
-        var runs = controller.runningRecipe().map(ControllerQueryService::run).stream().toList();
-
-        return List.of(
-                new RecipeThread(
-                        "main",
-                        true,
-                        0,
-                        controller.upgradeSnapshot().parallelLimit(),
-                        Optional.empty(),
-                        runs.isEmpty() ? "IDLE" : "RUNNING",
-                        controller.recipeRunStatus().name(),
-                        0,
-                        runs));
-    }
-
-    private static RunSnapshot run(FrozenRecipeRun run) {
-        return new RunSnapshot(
-                run.runId(),
-                run.recipeId(),
-                run.state(),
-                run.parallelInstances(),
-                run.progress(),
-                run.duration(),
-                run.lastProgressTick());
     }
 
     private static List<MachineUpgrade> upgrades(UpgradeBusOwner owner, ServerLevel level) {

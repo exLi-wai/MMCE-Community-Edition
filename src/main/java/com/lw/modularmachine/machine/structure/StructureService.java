@@ -6,12 +6,12 @@ import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.component.ResourceHatchComponent;
+import com.lw.modularmachine.machine.controller.ControllerEventSource;
 import com.lw.modularmachine.machine.controller.MachineEventPublisher;
 import com.lw.modularmachine.machine.controller.lifecycle.ControllerServices;
+import com.lw.modularmachine.machine.controller.script.ControllerScriptStateOwner;
 import com.lw.modularmachine.machine.controller.script.MachineControllerScriptDataService;
 import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
@@ -207,10 +207,6 @@ public final class StructureService {
         return Optional.ofNullable(REJECTED_RELOADS.get(manager));
     }
 
-    public static void register(MachineControllerBlockEntity controller) {
-        register((StructureSubject) controller);
-    }
-
     public static void register(StructureSubject controller) {
         request(controller, false, false);
     }
@@ -306,10 +302,6 @@ public final class StructureService {
         state.enqueue(anchor);
     }
 
-    public static void unregister(MachineControllerBlockEntity controller) {
-        unregister((StructureSubject) controller);
-    }
-
     public static void unregister(StructureSubject controller) {
         if (!(controller.structureLevel() instanceof ServerLevel level)) {
             return;
@@ -346,7 +338,7 @@ public final class StructureService {
             return TurnResult.STALE_CONTROLLER;
         }
         var entity = level.getBlockEntity(position);
-        if (!(entity instanceof MachineControllerBlockEntity || entity instanceof FactoryControllerBlockEntity) || !(entity instanceof StructureSubject controller)) {
+        if (!(entity instanceof ControllerServices.Host controller) || controller.structureLevel() != level || !position.equals(controller.structurePosition())) {
             return TurnResult.STALE_CONTROLLER;
         }
 
@@ -357,7 +349,7 @@ public final class StructureService {
      * Player-facing adapters must use this overload or perform equivalent
      * permission checks.
      */
-    public static TurnResult reorient(StructureSubject controller, MachineOrientation target, ServerPlayer player) {
+    public static TurnResult reorient(ControllerServices.Host controller, MachineOrientation target, ServerPlayer player) {
         if (!(controller.structureLevel() instanceof ServerLevel level)) {
             return TurnResult.STALE_CONTROLLER;
         }
@@ -372,7 +364,7 @@ public final class StructureService {
      * Trusted server API. It rotates the controller state, never other blocks or
      * inventories.
      */
-    public static TurnResult reorient(StructureSubject controller, MachineOrientation target) {
+    public static TurnResult reorient(ControllerServices.Host controller, MachineOrientation target) {
         if (!(controller.structureLevel() instanceof ServerLevel level)) {
             return TurnResult.STALE_CONTROLLER;
         }
@@ -386,6 +378,9 @@ public final class StructureService {
         }
         var position = controller.structurePosition();
         var before = level.getBlockState(position);
+        if (!(before.getBlock() instanceof MachineControllerBlock || before.getBlock() instanceof FactoryControllerBlock)) {
+            return TurnResult.STALE_CONTROLLER;
+        }
         if (controller.structureOrientation(level) == target) {
             return TurnResult.UNCHANGED;
         }
@@ -661,7 +656,9 @@ public final class StructureService {
         }
         PatternProductionService.observe(anchor.controller);
         refreshAppearance(anchor.controller);
-        MachineEventPublisher.observeStructure(anchor.controller);
+        if (anchor.controller instanceof ControllerEventSource source) {
+            MachineEventPublisher.observeStructure(source);
+        }
         return used;
     }
 
@@ -760,10 +757,8 @@ public final class StructureService {
     }
 
     static void refreshAppearance(StructureSubject controller) {
-        if (controller instanceof MachineControllerBlockEntity ordinary) {
-            ordinary.refreshAppearanceState();
-        } else if (controller instanceof FactoryControllerBlockEntity factory) {
-            factory.refreshAppearanceState();
+        if (controller instanceof ControllerServices.Host host) {
+            host.refreshAppearanceState();
         }
     }
 
@@ -789,7 +784,7 @@ public final class StructureService {
             return;
         }
         var state = LEVELS.get(level);
-        if (state != null && !clearScriptState(controller)) {
+        if (state != null && clearScriptState(controller) == CleanupResult.RETRY) {
             var anchor = state.anchors.get(controller.structurePosition().asLong());
             if (anchor != null) {
                 var registration = anchor.registration;
@@ -805,15 +800,22 @@ public final class StructureService {
         }
     }
 
-    private static boolean clearScriptState(StructureSubject controller) {
-        if (controller instanceof MachineControllerBlockEntity ordinary) {
-            return ordinary.clearControllerScriptState() || ordinary.scriptState().isEmpty();
+    enum CleanupResult {
+        UNSUPPORTED,
+        EMPTY,
+        CLEARED,
+        RETRY
+    }
+
+    static CleanupResult clearScriptState(StructureSubject controller) {
+        if (!(controller instanceof ControllerScriptStateOwner scripted)) {
+            return CleanupResult.UNSUPPORTED;
         }
-        if (controller instanceof FactoryControllerBlockEntity factory) {
-            return factory.clearControllerScriptState() || factory.scriptState().isEmpty();
+        if (scripted.scriptState().isEmpty()) {
+            return CleanupResult.EMPTY;
         }
 
-        return true;
+        return scripted.clearControllerScriptState() ? CleanupResult.CLEARED : CleanupResult.RETRY;
     }
 
     static int advanceScriptCleanup(StructureLevelState state, ServerLevel level, int budget, long deadline) {
@@ -830,7 +832,7 @@ public final class StructureService {
             if (!MachineConfig.cleanCustomDataOnStructureFailure() || !liveController(level, controller) || MachineControllerScriptDataService.revision(controller) != cleanup.scriptRevision() || anchor != cleanup.anchor() || anchor.generation != cleanup.generation() || anchor.registration != cleanup.registration() || anchor.registration != null && (anchor.registration.verifier.revision() != cleanup.structureRevision() || anchor.registration.verifier.failure() != VerificationFailure.MISMATCH) || anchor.registration == null && anchor.failure != VerificationFailure.MISMATCH) {
                 continue;
             }
-            if (!clearScriptState(controller)) {
+            if (clearScriptState(controller) == CleanupResult.RETRY) {
                 state.scriptCleanup.put(controller, cleanup);
             }
         }
@@ -853,8 +855,8 @@ public final class StructureService {
         return result;
     }
 
-    public static int pendingWorkCount(MachineControllerBlockEntity controller) {
-        if (!(controller.getLevel() instanceof ServerLevel level)) {
+    public static int pendingWorkCount(StructureSubject controller) {
+        if (!(controller.structureLevel() instanceof ServerLevel level)) {
             return 0;
         }
         ServerThreadGuard.require(level, "Structure state accessed");

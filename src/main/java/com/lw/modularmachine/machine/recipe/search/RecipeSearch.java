@@ -5,8 +5,6 @@ import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
@@ -23,11 +21,11 @@ import com.lw.modularmachine.machine.recipe.execution.RecipeItemCallbackService;
 import com.lw.modularmachine.machine.recipe.execution.RecipeItemInputAllocation;
 import com.lw.modularmachine.machine.recipe.execution.RecipeItemPayments;
 import com.lw.modularmachine.machine.recipe.execution.RecipeItemPreparation;
+import com.lw.modularmachine.machine.recipe.execution.RecipePlanningHost;
 import com.lw.modularmachine.machine.recipe.execution.RecipeStartPlan;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
 import com.lw.modularmachine.machine.structure.StructureService;
-import com.lw.modularmachine.machine.upgrade.UpgradeBusOwner;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
@@ -101,20 +99,8 @@ public final class RecipeSearch implements AutoCloseable {
     private RecipeInputPlanning resourceInputs;
     private long resourceWork;
     private final UpgradeRecipeCheckHandlers.Scope factoryScope;
-    private final UpgradeBusOwner factory;
-    private final String factoryThread;
+    private final ThreadSelection selection;
     private final UpgradeSnapshot upgrades;
-
-    private static UpgradeSnapshot upgrades(RecipeExecutionTicket ticket, String thread) {
-        if (ticket.owner() instanceof MachineControllerBlockEntity controller) {
-            return controller.upgradeSnapshot();
-        }
-        if (ticket.owner() instanceof FactoryControllerBlockEntity factory && thread != null) {
-            var channel = factory.scheduler().channel(thread);
-            return channel == null ? null : channel.upgradeSnapshot();
-        }
-        return null;
-    }
 
     private RecipeStartPlan pendingFactoryPlan;
     private SelectedInputs selectedInputs;
@@ -331,22 +317,17 @@ public final class RecipeSearch implements AutoCloseable {
             registration = new WeakReference<>(search.ticket.owner().structureRegistration());
             groups = Map.copyOf(search.retained.states);
             owner = new WeakReference<>(search.ticket.owner());
-            thread = search.factoryThread;
+            thread = search.selection.threadId();
             preparationEpoch = search.preparationHandlerEpoch;
             itemEpoch = search.itemCallbackEpoch;
-            configurationRevision = configurationRevision(search.ticket);
+            configurationRevision = search.ticket.threadConfigurationRevision();
             upgrades = search.upgrades;
             entries = search.retained.entries;
             bytes = search.retained.bytes;
         }
 
-        private static long configurationRevision(RecipeExecutionTicket ticket) {
-            return ticket.owner() instanceof FactoryControllerBlockEntity factory ? factory.threadConfiguration()
-                    .revision() : -1;
-        }
-
         private boolean matches(RecipeCatalog currentCatalog, RecipeExecutionTicket currentTicket, RecipeCatalog.CandidateFilter currentFilter, String currentThread) {
-            return catalog.get() == currentCatalog && owner.get() == currentTicket.owner() && registration.get() == currentTicket.owner().structureRegistration() && Objects.equals(thread, startThread(currentTicket, currentThread)) && preparationEpoch == RecipePreparationHandlers.epoch() && RecipeItemCallbackService.isCurrent(itemEpoch) && configurationRevision == configurationRevision(currentTicket) && Objects.equals(upgrades, upgrades(currentTicket, thread)) && Objects.equals(allowedIds, currentFilter.allowedIds) && generation == currentTicket.generation() && definitionEpoch == currentTicket.definitionEpoch() && structureRevision == currentTicket.structureRevision();
+            return catalog.get() == currentCatalog && owner.get() == currentTicket.owner() && registration.get() == currentTicket.owner().structureRegistration() && Objects.equals(thread, currentThread) && preparationEpoch == RecipePreparationHandlers.epoch() && RecipeItemCallbackService.isCurrent(itemEpoch) && configurationRevision == currentTicket.threadConfigurationRevision() && Objects.equals(upgrades, currentTicket.planningUpgrades(thread)) && Objects.equals(allowedIds, currentFilter.allowedIds) && generation == currentTicket.generation() && definitionEpoch == currentTicket.definitionEpoch() && structureRevision == currentTicket.structureRevision();
         }
 
         private IndexGroupState find(RecipeExecutionTicket ticket) {
@@ -385,12 +366,12 @@ public final class RecipeSearch implements AutoCloseable {
         private final Set<ItemResourceKey> itemKeys;
         private final boolean providerConditions;
 
-        private LockedRestart(RecipeSearch search, String recipeId, long configurationRevision) {
+        private LockedRestart(RecipeSearch search, String recipeId) {
             this.catalog = search.catalog;
             filter = search.filter;
-            threadId = search.factoryThread;
+            threadId = search.selection.threadId();
             this.recipeId = recipeId;
-            this.configurationRevision = configurationRevision;
+            configurationRevision = search.ticket.threadConfigurationRevision();
             generation = search.ticket.generation();
             definitionEpoch = search.ticket.definitionEpoch();
             structureRevision = search.ticket.structureRevision();
@@ -425,8 +406,16 @@ public final class RecipeSearch implements AutoCloseable {
             return candidates;
         }
 
-        private boolean matches(RecipeCatalog currentCatalog, RecipeExecutionTicket ticket, Set<String> allowedIds, FactoryControllerBlockEntity controller) {
-            return catalog == currentCatalog && allowedIds != null && allowedIds.size() == 1 && allowedIds.contains(recipeId) && generation == ticket.generation() && definitionEpoch == ticket.definitionEpoch() && structureRevision == ticket.structureRevision() && configurationRevision == controller.threadConfiguration().revision();
+        private boolean matches(RecipeCatalog currentCatalog, RecipeExecutionTicket ticket, Set<String> allowedIds) {
+            return catalog == currentCatalog && allowedIds != null && allowedIds.size() == 1 && allowedIds.contains(recipeId) && generation == ticket.generation() && definitionEpoch == ticket.definitionEpoch() && structureRevision == ticket.structureRevision() && configurationRevision == ticket.threadConfigurationRevision();
+        }
+    }
+
+    /** Bind the logical thread once for all groups and retries. Only beginFactory requests early upgrade checks. */
+    private record ThreadSelection(String threadId, RecipePlanningHost.Factory factory) {
+
+        UpgradeRecipeCheckHandlers.Scope captureChecks() {
+            return factory == null ? null : UpgradeRecipeCheckHandlers.capture(factory, threadId);
         }
     }
 
@@ -461,28 +450,27 @@ public final class RecipeSearch implements AutoCloseable {
                                 ResourcePlanningSequence outputs,
                                 List<RecipeResourceExecution.Output> liveOutputs) {}
 
-    private RecipeSearch(RecipeExecutionTicket ticket, RecipeCatalog catalog, RecipeCatalog.CandidateFilter filter, String factoryThread, List<RecipeExecutionTicket> groups, IndexContinuation continuation) {
+    private RecipeSearch(RecipeExecutionTicket ticket, RecipeCatalog catalog, RecipeCatalog.CandidateFilter filter, ThreadSelection selection, List<RecipeExecutionTicket> groups, IndexContinuation continuation) {
         this.ticket = ticket;
         this.catalog = catalog;
         resources = new RecipeSearchResources(catalog, filter, null);
         this.filter = filter;
         continuationGroup = null;
         groupSlotIndex = -1;
-        this.factoryThread = startThread(ticket, factoryThread);
-        upgrades = upgrades(ticket, this.factoryThread);
+        this.selection = selection;
+        upgrades = ticket.planningUpgrades(selection.threadId());
         this.groups = groups;
         this.continuation = continuation;
 
         pendingInputs = new PendingInputsQueue();
         ownsPendingInputs = true;
-        factory = this.factoryThread != null && ticket.owner() instanceof FactoryControllerBlockEntity factoryOwner ? factoryOwner : null;
-        factoryScope = factory == null ? null : UpgradeRecipeCheckHandlers.capture(factory, this.factoryThread);
+        factoryScope = selection.captureChecks();
         groupItems = null;
         session = null;
         resourceSearches = null;
     }
 
-    private RecipeSearch(RecipeExecutionTicket ticket, RecipeCatalog catalog, RecipeCatalog.CandidateFilter filter, String factoryThread, RecipeSearchResources resources, PendingInputsQueue pendingInputs, IndexGroupState continuationGroup, int groupSlotIndex) {
+    private RecipeSearch(RecipeExecutionTicket ticket, RecipeCatalog catalog, RecipeCatalog.CandidateFilter filter, ThreadSelection selection, RecipeSearchResources resources, PendingInputsQueue pendingInputs, IndexGroupState continuationGroup, int groupSlotIndex) {
         this.ticket = ticket;
         this.catalog = catalog;
         this.resources = resources;
@@ -491,10 +479,9 @@ public final class RecipeSearch implements AutoCloseable {
         this.filter = filter;
         this.continuationGroup = continuationGroup;
         this.groupSlotIndex = groupSlotIndex;
-        this.factoryThread = startThread(ticket, factoryThread);
-        upgrades = upgrades(ticket, this.factoryThread);
-        factory = this.factoryThread != null && ticket.owner() instanceof FactoryControllerBlockEntity factoryOwner ? factoryOwner : null;
-        factoryScope = factory == null ? null : UpgradeRecipeCheckHandlers.capture(factory, this.factoryThread);
+        this.selection = selection;
+        upgrades = ticket.planningUpgrades(selection.threadId());
+        factoryScope = selection.captureChecks();
         if (continuationGroup != null) {
             wakeScope = ticket.patternChangeScope(continuationGroup.sequence());
         }
@@ -528,7 +515,7 @@ public final class RecipeSearch implements AutoCloseable {
             if (quantities.excludesAll(filter.allowedRanks)) {
                 // No resource query, output posting or preparation can restore a
                 // missing mandatory row in this exact group and capture.
-                physicalInputsMissing = factoryThread != null && ticket.owner() instanceof FactoryControllerBlockEntity && rankLimit == Integer.MAX_VALUE && rejectedRanks == null;
+                physicalInputsMissing = factoryScope != null && rankLimit == Integer.MAX_VALUE && rejectedRanks == null;
                 indexedItemCandidates = new BitSet();
                 excludedByItems = true;
                 bootstrapComplete = true;
@@ -578,7 +565,7 @@ public final class RecipeSearch implements AutoCloseable {
                     indexedItemCandidates = candidateQuery.itemCandidateRanks();
                     screeningCandidates = candidateQuery.candidates();
                     candidateCount = screeningCandidates.size();
-                    physicalInputsMissing = factoryThread != null && ticket.owner() instanceof FactoryControllerBlockEntity && screeningCandidates.isEmpty() && rankLimit == Integer.MAX_VALUE && rejectedRanks == null && resourceSearches.missingPhysicalInputs(preparationSnapshot.inputs(), filter);
+                    physicalInputsMissing = factoryScope != null && screeningCandidates.isEmpty() && rankLimit == Integer.MAX_VALUE && rejectedRanks == null && resourceSearches.missingPhysicalInputs(preparationSnapshot.inputs(), filter);
                     bootstrapComplete = true;
                 }
             }
@@ -650,7 +637,7 @@ public final class RecipeSearch implements AutoCloseable {
                 continue;
             }
             if (!transformsInput && !screeningPatternAccepted) {
-                screeningPatternProof = PatternProductionService.prepareMatch(ticket, definition, this.factoryThread);
+                screeningPatternProof = PatternProductionService.prepareMatch(ticket, definition, selection.threadId());
                 if (screeningPatternProof.status() == PatternCompatibilityProof.Status.PENDING) {
                     continue;
                 }
@@ -724,16 +711,7 @@ public final class RecipeSearch implements AutoCloseable {
     }
 
     private boolean threadAllows(RecipeCatalog.SearchEntry entry, MachineRecipe definition, boolean needsPreparation) {
-        if (definition == null) {
-            return true;
-        }
-        if (ticket.owner() instanceof FactoryControllerBlockEntity controller) {
-            // Raw factory plans can defer admission to a starter, but input preparation
-            // already needs the real thread's parallel limit and callback context.
-            return factoryThread == null ? !needsPreparation : controller
-                    .recipeThreadAllowed(factoryThread, entry.id(), definition.executionOptions());
-        }
-        return !(ticket.owner() instanceof MachineControllerBlockEntity) || definition.executionOptions().threadName().isEmpty();
+        return definition == null || ticket.threadAllows(selection.threadId(), entry.id(), definition.executionOptions(), needsPreparation);
     }
 
     static boolean resourcesFeasible(String recipeId, MachineRecipe definition, List<RecipeSearchResource.Captured> resources) {
@@ -757,9 +735,9 @@ public final class RecipeSearch implements AutoCloseable {
                     preChecks = RecipePreparationHandlers.begin(
                             ticket.owner(),
                             catalog.searchEntry(original.id()).id(),
-                            factoryThread,
+                            selection.threadId(),
                             RecipePreparationEvents.Type.PRE_CHECK,
-                            RecipePreparationHandlers.parallelLimit(ticket, factoryThread, definition),
+                            RecipePreparationHandlers.parallelLimit(ticket, selection.threadId(), definition),
                             null);
                 }
                 int work = preChecks.advance(budget - used);
@@ -804,7 +782,7 @@ public final class RecipeSearch implements AutoCloseable {
                             preparationSnapshot,
                             groupItems.completeMatchingSlots(),
                             resourceSearches.forRecipe(original.id()),
-                            factoryThread,
+                            selection.threadId(),
                             catalog,
                             preparationLimits.getOrDefault(original.id(), Integer.MAX_VALUE));
                 }
@@ -831,8 +809,7 @@ public final class RecipeSearch implements AutoCloseable {
             }
             if (inputPreparation == null) {
                 var registries = ticket.level().registryAccess();
-                var thread = ticket.owner() instanceof FactoryControllerBlockEntity ? Optional.of(factoryThread) : Optional
-                        .<String>empty();
+                var thread = ticket.callbackThread(selection.threadId());
                 inputPreparation = RecipeItemCallbackService.beginInputs(
                         definition,
                         RecipeItemPreparation.context(ticket, catalog.searchEntry(original.id()).id(), thread, 1),
@@ -850,7 +827,7 @@ public final class RecipeSearch implements AutoCloseable {
                 var nativeRecipe = value.definition();
                 if (RecipeResourceRequirements.missing(ticket, nativeRecipe).isEmpty() && resourcesFeasible(original.id(), nativeRecipe, resourceSearches.forRecipe(original.id()))) {
                     if (preparedPatternProof == null) {
-                        preparedPatternProof = PatternProductionService.prepareMatch(ticket, nativeRecipe, factoryThread);
+                        preparedPatternProof = PatternProductionService.prepareMatch(ticket, nativeRecipe, selection.threadId());
                     }
                     int work = preparedPatternProof.advance(budget - used);
                     used += work;
@@ -901,14 +878,6 @@ public final class RecipeSearch implements AutoCloseable {
                 CompiledRecipeSet.compileOutputCandidate(RecipeItemPreparation.inputCandidate(candidate, definition)));
     }
 
-    private static String startThread(RecipeExecutionTicket ticket, String threadId) {
-        if (threadId == null && ticket.owner() instanceof MachineControllerBlockEntity) {
-            return "main";
-        }
-
-        return threadId;
-    }
-
     /**
      * Built-in search checks FE hatch roles and selectors. Payment checks stored FE,
      * so transfers can leave the scheduled retry in place. External strategies may
@@ -918,15 +887,15 @@ public final class RecipeSearch implements AutoCloseable {
         return kind.resource() != ResourceType.ENERGY || catalog != null && catalog.hasExternalSearchStrategies();
     }
 
-    public static Optional<RecipeSearch> begin(MachineControllerBlockEntity controller, RecipeCatalog catalog) {
+    public static Optional<RecipeSearch> begin(RecipePlanningHost.Ordinary controller, RecipeCatalog catalog) {
         return begin(controller, catalog, (IndexContinuation) null);
     }
 
-    public static Optional<RecipeSearch> begin(MachineControllerBlockEntity controller, RecipeCatalog catalog, IndexContinuation continuation) {
+    public static Optional<RecipeSearch> begin(RecipePlanningHost.Ordinary controller, RecipeCatalog catalog, IndexContinuation continuation) {
         if (controller.runningRecipe().isPresent() || controller.recipeStartInProgress()) {
             return Optional.empty();
         }
-        return begin((StructureService.StructureSubject) controller, catalog, null, null, null, continuation);
+        return begin(controller, catalog, null, null, null, continuation);
     }
 
     public static Optional<RecipeSearch> begin(StructureService.StructureSubject owner, RecipeCatalog catalog, Set<String> allowedIds) {
@@ -937,7 +906,7 @@ public final class RecipeSearch implements AutoCloseable {
         return begin(owner, catalog, allowedIds, null, null, continuation);
     }
 
-    private static Optional<RecipeSearch> begin(StructureService.StructureSubject owner, RecipeCatalog catalog, Set<String> allowedIds, String factoryThread, LockedRestart restart, IndexContinuation continuation) {
+    private static Optional<RecipeSearch> begin(StructureService.StructureSubject owner, RecipeCatalog catalog, Set<String> allowedIds, ThreadSelection selection, LockedRestart restart, IndexContinuation continuation) {
         Objects.requireNonNull(owner, "owner");
         Objects.requireNonNull(catalog, "catalog");
         if (catalog.recipes().size() == 0) {
@@ -946,28 +915,31 @@ public final class RecipeSearch implements AutoCloseable {
         // capture enforces server affinity before the search reads any inventory or
         // compiles slot
         // limits.
-        var captured = RecipeExecutionTicket.captureForSearch(owner, catalog, allowedIds);
+        var captured = RecipeExecutionTicket.captureForSearch(owner, catalog, allowedIds, selection == null ? null : selection.threadId());
         if (captured.isEmpty() || !owner.structureMachineId().equals(catalog.machineId()) || !catalog.isCurrent()) {
             return Optional.empty();
         }
         var ticket = captured.orElseThrow();
         var groups = ticket.discoveryComplete() ? ticket.searchContexts() : List.<RecipeExecutionTicket>of();
-        if (restart != null && (groups.size() != 1 || !(owner instanceof FactoryControllerBlockEntity controller) || !restart.matches(catalog, ticket, allowedIds, controller))) {
+        if (restart != null && (groups.size() != 1 || !restart.matches(catalog, ticket, allowedIds))) {
             restart = null;
         }
         var filter = restart == null ? catalog.candidateFilter(allowedIds) : restart.filter;
-        if (restart != null || continuation == null || !continuation.matches(catalog, ticket, filter, factoryThread)) {
+        if (selection == null) {
+            selection = new ThreadSelection(ticket.defaultRecipeThread(), null);
+        }
+        if (restart != null || continuation == null || !continuation.matches(catalog, ticket, filter, selection.threadId())) {
             continuation = null;
         }
         var search = groups.size() == 1 ? new RecipeSearch(
                 ticket,
                 catalog,
                 filter,
-                factoryThread,
+                selection,
                 new RecipeSearchResources(catalog, filter, restart),
                 null,
                 continuation == null ? null : continuation.find(ticket),
-                -1) : new RecipeSearch(ticket, catalog, filter, factoryThread, groups, continuation);
+                -1) : new RecipeSearch(ticket, catalog, filter, selection, groups, continuation);
         return catalog.isCurrent() ? Optional.of(search) : Optional.empty();
     }
 
@@ -975,7 +947,7 @@ public final class RecipeSearch implements AutoCloseable {
      * Published machine catalog entry point. Returns no authority while catalogs
      * are unvalidated or stale.
      */
-    public static Optional<RecipeSearch> begin(MachineControllerBlockEntity controller) {
+    public static Optional<RecipeSearch> begin(RecipePlanningHost.Ordinary controller) {
         return MachineRecipeService.catalogFor(controller).flatMap(catalog -> begin(controller, catalog));
     }
 
@@ -983,21 +955,21 @@ public final class RecipeSearch implements AutoCloseable {
         return MachineRecipeService.catalogFor(owner).flatMap(catalog -> begin(owner, catalog, allowedIds));
     }
 
-    public static Optional<RecipeSearch> beginFactory(FactoryControllerBlockEntity factory, String threadId, RecipeCatalog catalog, Set<String> allowedIds) {
+    public static Optional<RecipeSearch> beginFactory(RecipePlanningHost.Factory factory, String threadId, RecipeCatalog catalog, Set<String> allowedIds) {
         return beginFactory(factory, threadId, catalog, allowedIds, null);
     }
 
-    public static Optional<RecipeSearch> beginFactory(FactoryControllerBlockEntity factory, String threadId, RecipeCatalog catalog, Set<String> allowedIds, LockedRestart restart) {
+    public static Optional<RecipeSearch> beginFactory(RecipePlanningHost.Factory factory, String threadId, RecipeCatalog catalog, Set<String> allowedIds, LockedRestart restart) {
         return beginFactory(factory, threadId, catalog, allowedIds, restart, null);
     }
 
-    public static Optional<RecipeSearch> beginFactory(FactoryControllerBlockEntity factory, String threadId, RecipeCatalog catalog, Set<String> allowedIds, LockedRestart restart, IndexContinuation continuation) {
+    public static Optional<RecipeSearch> beginFactory(RecipePlanningHost.Factory factory, String threadId, RecipeCatalog catalog, Set<String> allowedIds, LockedRestart restart, IndexContinuation continuation) {
         return beginFactory(factory, threadId, catalog, allowedIds, restart, continuation, null);
     }
 
-    public static Optional<RecipeSearch> beginFactory(FactoryControllerBlockEntity factory, String threadId, RecipeCatalog catalog, Set<String> allowedIds, LockedRestart restart, IndexContinuation continuation, RecipeCatalogRequest request) {
+    public static Optional<RecipeSearch> beginFactory(RecipePlanningHost.Factory factory, String threadId, RecipeCatalog catalog, Set<String> allowedIds, LockedRestart restart, IndexContinuation continuation, RecipeCatalogRequest request) {
         Objects.requireNonNull(threadId, "threadId");
-        var thread = factory.scheduler().channel(threadId);
+        var thread = factory.upgradeStartState(threadId);
         if (thread == null) {
             return Optional.empty();
         }
@@ -1014,19 +986,19 @@ public final class RecipeSearch implements AutoCloseable {
         var finalAllowed = allowedIds;
         var locked = restart != null && threadId.equals(restart.threadId) && thread.lockedRecipe() != null && thread.lockedRecipe().toString().equals(restart.recipeId) ? restart : null;
         return MachineRecipeService.catalogForFactory(factory, threadId, catalog, request)
-                .flatMap(effective -> begin(factory, effective, finalAllowed, threadId, locked, continuation));
+                .flatMap(effective -> begin(factory, effective, finalAllowed, new ThreadSelection(threadId, factory), locked, continuation));
     }
 
-    public LockedRestart lockedRestart(String recipeId, long configurationRevision) {
+    public LockedRestart lockedRestart(String recipeId) {
         if (!catalog.supportsLockedRestart() || groups != null || selected == null || !selected.recipe().id().equals(recipeId) || filter.allowedIds == null || filter.allowedIds.size() != 1 || !filter.allowedIds.contains(recipeId)) {
             return null;
         }
-        return resources.restart == null ? new LockedRestart(this, recipeId, configurationRevision) : resources.restart;
+        return resources.restart == null ? new LockedRestart(this, recipeId) : resources.restart;
     }
 
-    public static Optional<RecipeSearch> beginFactory(FactoryControllerBlockEntity factory, String threadId) {
+    public static Optional<RecipeSearch> beginFactory(RecipePlanningHost.Factory factory, String threadId) {
         return MachineRecipeService.catalogFor(factory).flatMap(catalog -> {
-            var thread = factory.scheduler().channel(threadId);
+            var thread = factory.upgradeStartState(threadId);
             if (thread == null) {
                 return Optional.empty();
             }
@@ -1112,7 +1084,7 @@ public final class RecipeSearch implements AutoCloseable {
                     catalog,
                     resources.startupItems,
                     ticket,
-                    selected.selectionParallelLimit(factoryThread));
+                    selected.selectionParallelLimit(selection.threadId()));
             choiceCursor = 0;
         }
         boolean parallel = pendingChoice.parallel();
@@ -1373,7 +1345,7 @@ public final class RecipeSearch implements AutoCloseable {
                 retryTicket,
                 catalog,
                 retryFilter,
-                factoryThread,
+                selection,
                 new RecipeSearchResources(catalog, retryFilter, null),
                 pendingInputs,
                 indexGroupState(),
@@ -1782,7 +1754,7 @@ public final class RecipeSearch implements AutoCloseable {
         return new PendingCheck(
                 pending,
                 current,
-                PatternProductionService.prepareMatch(current, definition, factoryThread),
+                PatternProductionService.prepareMatch(current, definition, selection.threadId()),
                 new RecipeInputPlanning(candidate.id(), definition, captured),
                 new ResourcePlanningSequence(steps),
                 liveOutputs);
@@ -1793,12 +1765,11 @@ public final class RecipeSearch implements AutoCloseable {
         if (definition.scriptOptions().itemCallbacks().stream().noneMatch(callback -> callback.checker().isPresent())) {
             return true;
         }
-        if (current.owner() instanceof FactoryControllerBlockEntity && factoryThread == null) {
+        var recipeId = catalog.searchEntry(pending.candidate().id()).id();
+        if (!current.threadAllows(selection.threadId(), recipeId, definition.executionOptions(), true)) {
             return false;
         }
-        var recipeId = catalog.searchEntry(pending.candidate().id()).id();
-        var thread = current.owner() instanceof FactoryControllerBlockEntity ? Optional.of(factoryThread) : Optional
-                .<String>empty();
+        var thread = current.callbackThread(selection.threadId());
         var slices = RecipeIngredientArrayResolution.checkerSlices(definition, current, 1, pending.allocation());
         if (slices.isEmpty()) {
             return false;
@@ -1974,7 +1945,7 @@ public final class RecipeSearch implements AutoCloseable {
                                 payment.seed,
                                 factoryScope)
                         .withInputAllocation(payment.reservations.allocation().orElseThrow())
-                        .withOutputPreparationContext(factoryThread)
+                        .withOutputPreparationContext(selection.threadId())
                         .withPreparationLimit(preparationLimits.getOrDefault(generic.candidate().id(), Integer.MAX_VALUE));
                 if (prepared != null) {
                     pendingFactoryPlan.withPreparedInputs(prepared.definition(), prepared.original(), prepared.epoch());
@@ -1988,7 +1959,7 @@ public final class RecipeSearch implements AutoCloseable {
                         catalog.ticketForRecipe(ticket, pendingFactoryPlan.recipe(), definition));
             }
             if (factoryScope != null) {
-                var checked = pendingFactoryPlan.advanceFactoryChecks(factory, factoryThread, budget - used);
+                var checked = pendingFactoryPlan.advanceFactoryChecks(selection.factory(), selection.threadId(), budget - used);
                 used += checked.workUsed();
                 checkWork += checked.workUsed();
                 switch (checked.status()) {
@@ -2118,7 +2089,7 @@ public final class RecipeSearch implements AutoCloseable {
             cache = groupItems.reusedCounts() ? "COUNTS" : quantities != null && quantities == continuationGroup.quantities() ? "LEDGER" : "DIFF";
         }
         return new GroupDiagnostic(
-                factoryThread,
+                selection.threadId(),
                 order,
                 ticket.inputGroup(),
                 type,
@@ -2347,7 +2318,7 @@ public final class RecipeSearch implements AutoCloseable {
                             context,
                             catalog,
                             filter,
-                            factoryThread,
+                            selection,
                             resources,
                             pendingInputs,
                             continuation == null ? null : continuation.find(context),
@@ -2367,7 +2338,7 @@ public final class RecipeSearch implements AutoCloseable {
                             continuation.ticket(),
                             catalog,
                             filter,
-                            factoryThread,
+                            selection,
                             resources,
                             pendingInputs,
                             continuation.state(),
@@ -2425,7 +2396,7 @@ public final class RecipeSearch implements AutoCloseable {
                     budget - used,
                     groupBest,
                     strict ? null : independentFluids,
-                    factoryThread,
+                    selection.threadId(),
                     !strict);
             used += checked;
             completedGroupWork += checked;
@@ -2462,7 +2433,7 @@ public final class RecipeSearch implements AutoCloseable {
         boolean current;
         if (allocationFailure != null || selected == null) {
             current = ticket.searchContextCurrent();
-        } else if (factoryThread != null) {
+        } else if (selection.threadId() != null) {
             current = selected.factoryPlanningCurrent();
         } else {
             current = selected.resourcesCurrent();
@@ -2552,7 +2523,7 @@ public final class RecipeSearch implements AutoCloseable {
             }
             diagnosticCandidates = allDiagnosticRolesPresent ? List.of() : catalog.recipes().candidatesFor(filter.allowedIds);
             if (allDiagnosticRolesPresent && (groups == null ? physicalInputsMissing : allGroupsMissingInputs)) {
-                inputMissCapture = ticket.beginMissingFactoryInputs(factoryThread, catalog);
+                inputMissCapture = ticket.beginMissingFactoryInputs(selection.threadId(), catalog);
             }
         }
         if (inputMissCapture != null) {

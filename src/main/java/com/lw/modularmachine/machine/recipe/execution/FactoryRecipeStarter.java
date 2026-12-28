@@ -2,7 +2,6 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
@@ -10,7 +9,6 @@ import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 
 import java.util.List;
-import java.util.Optional;
 
 /** Atomic item-input commit for one independent factory channel. */
 public final class FactoryRecipeStarter {
@@ -29,11 +27,11 @@ public final class FactoryRecipeStarter {
 
     private FactoryRecipeStarter() {}
 
-    public static Result start(FactoryControllerBlockEntity factory, String threadId, RecipeStartPlan plan) {
+    public static Result start(RecipeExecutionHost.Factory factory, String threadId, RecipeStartPlan plan) {
         return start(factory, threadId, plan, MachineConfig.FACTORY_SEARCH_WORK.get());
     }
 
-    public static Result start(FactoryControllerBlockEntity factory, String threadId, RecipeStartPlan plan, int workBudget) {
+    public static Result start(RecipeExecutionHost.Factory factory, String threadId, RecipeStartPlan plan, int workBudget) {
         if (workBudget < 0) {
             throw new IllegalArgumentException("Negative factory start budget");
         }
@@ -123,7 +121,11 @@ public final class FactoryRecipeStarter {
                 }
                 case READY -> {}
             }
-            var upgrades = factory.scheduler().requireChannel(threadId).upgradeSnapshot();
+            var startState = factory.upgradeStartState(threadId);
+            if (startState == null) {
+                return Result.STALE;
+            }
+            var upgrades = startState.upgradeSnapshot();
             checkBudget -= prepared.workUsed();
             var startPreparation = plan
                     .prepareStarts(nativeRecipe.orElseThrow(), ticket, upgrades, 1, 1, threadId, checkBudget);
@@ -153,7 +155,7 @@ public final class FactoryRecipeStarter {
             }
             resources.enlistAdditional(additionalResources);
             var inputCheck = RecipeItemPreparation
-                    .checkInputs(nativeRecipe.orElseThrow(), ticket, Optional.of(threadId), 1, run, plan.inputAllocation());
+                    .checkInputs(nativeRecipe.orElseThrow(), ticket, ticket.callbackThread(threadId), 1, run, plan.inputAllocation());
             if (inputCheck != RecipeItemCallbackService.InputCheck.ALLOWED) {
                 if (!plan.factoryAdmissionCurrent(factory, threadId) || !startCosts.current() || !plan.catalog().isCurrent()) {
                     return Result.STALE;

@@ -1,12 +1,14 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.machine.controller.ControllerRunState;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
 
 import net.minecraft.resources.ResourceLocation;
 
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class ControllerRunStateTest {
 
@@ -51,6 +53,34 @@ class ControllerRunStateTest {
             lease.resolve(true);
         }
         return run;
+    }
+
+    @Test
+    void alternateRunLeasesJoinTheSameResourceDecision() {
+        var runs = mock(RecipeExecutionHost.OrdinaryRuns.class);
+        var start = mock(RecipeExecutionHost.RunLease.class);
+        var update = mock(RecipeExecutionHost.UpdateLease.class);
+        var run = FrozenRecipeRun.read(FrozenRecipeRunTest.valid());
+        when(runs.tryAcquireStart()).thenReturn(start);
+        when(runs.acquireUpdate(run)).thenReturn(update);
+
+        var payment = new RecipeResourceTransaction();
+        try (var lease = payment.phase().enlist(runs.tryAcquireStart())) {
+            lease.install(run);
+            payment.resolve(true);
+        }
+        var progress = new RecipeResourceTransaction();
+        try (var lease = progress.phase().enlist(runs.acquireUpdate(run))) {
+            lease.installDiscard();
+            progress.resolve(false);
+        }
+        var order = inOrder(start, update);
+        order.verify(start).install(run);
+        order.verify(start).resolve(true);
+        order.verify(start).close();
+        order.verify(update).installDiscard();
+        order.verify(update).resolve(false);
+        order.verify(update).close();
     }
 
     @Test

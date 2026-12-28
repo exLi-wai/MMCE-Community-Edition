@@ -2,7 +2,6 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.factory.FactoryParallelBatch;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
@@ -16,7 +15,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 
 /** Admission, resource acquisition and atomic multi-run factory start. */
 public final class FactoryParallelStarter {
@@ -36,19 +34,19 @@ public final class FactoryParallelStarter {
         UPGRADE_COST_MISSING
     }
 
-    public static Result commit(FactoryControllerBlockEntity factory, String threadId, List<RecipeStartPlan> plans) {
+    public static Result commit(RecipeExecutionHost.Factory factory, String threadId, List<RecipeStartPlan> plans) {
         return commit(factory, threadId, plans, MachineConfig.FACTORY_SEARCH_WORK.get());
     }
 
-    public static Result commit(FactoryControllerBlockEntity factory, String threadId, List<RecipeStartPlan> plans, int workBudget) {
+    public static Result commit(RecipeExecutionHost.Factory factory, String threadId, List<RecipeStartPlan> plans, int workBudget) {
         return commit(factory, threadId, plans, workBudget, false);
     }
 
-    public static Result commit(FactoryControllerBlockEntity factory, String threadId, RecipeStartPlan plan, int count, int workBudget) {
+    public static Result commit(RecipeExecutionHost.Factory factory, String threadId, RecipeStartPlan plan, int count, int workBudget) {
         return commit(factory, threadId, Collections.nCopies(count, plan), workBudget, true);
     }
 
-    private static Result commit(FactoryControllerBlockEntity factory, String threadId, List<RecipeStartPlan> plans, int workBudget, boolean repeated) {
+    private static Result commit(RecipeExecutionHost.Factory factory, String threadId, List<RecipeStartPlan> plans, int workBudget, boolean repeated) {
         if (workBudget < 0) {
             throw new IllegalArgumentException("Negative factory start budget");
         }
@@ -134,7 +132,11 @@ public final class FactoryParallelStarter {
             if (outputCheck.status() != RecipeResourcePlanning.Status.READY) {
                 return stale("output-check");
             }
-            var upgrades = factory.scheduler().requireChannel(threadId).upgradeSnapshot();
+            var startState = factory.upgradeStartState(threadId);
+            if (startState == null) {
+                return Result.STALE;
+            }
+            var upgrades = startState.upgradeSnapshot();
             var startCosts = plans.getFirst().prepareFactoryStartup(factory, threadId, plans.size());
             if (!startCosts.current()) {
                 return stale("startup-cost-scope");
@@ -209,7 +211,7 @@ public final class FactoryParallelStarter {
             var inputCheck = RecipeItemPreparation.checkInputs(
                     nativeRecipe.orElseThrow(),
                     ticket,
-                    Optional.of(threadId),
+                    ticket.callbackThread(threadId),
                     plans.size(),
                     runs.getFirst(),
                     allocated.inputAllocation());
@@ -330,7 +332,7 @@ public final class FactoryParallelStarter {
      * Read-only admission from supplied capacities; commit owns the budgeted input
      * proof.
      */
-    public static Admission admit(FactoryControllerBlockEntity factory, String threadId, List<RecipeStartPlan> plans, int inputCapacity, int outputCapacity, int startBudget) {
+    public static Admission admit(RecipeExecutionHost.Factory factory, String threadId, List<RecipeStartPlan> plans, int inputCapacity, int outputCapacity, int startBudget) {
         var uniquePlans = plans.stream().distinct().toList();
         var admission = planAdmission(factory, threadId, plans, uniquePlans, inputCapacity, outputCapacity, startBudget);
         if (admission.result() == Result.ADMITTED && uniquePlans.stream().anyMatch(plan -> !plan.validateForStart())) {
@@ -339,10 +341,10 @@ public final class FactoryParallelStarter {
         return admission;
     }
 
-    private static Admission planAdmission(FactoryControllerBlockEntity factory, String threadId, List<RecipeStartPlan> plans, List<RecipeStartPlan> uniquePlans, int inputCapacity, int outputCapacity, int startBudget) {
+    private static Admission planAdmission(RecipeExecutionHost.Factory factory, String threadId, List<RecipeStartPlan> plans, List<RecipeStartPlan> uniquePlans, int inputCapacity, int outputCapacity, int startBudget) {
         Objects.requireNonNull(factory, "factory");
         Objects.requireNonNull(plans, "plans");
-        var thread = threadId == null ? null : factory.scheduler().channel(threadId);
+        var thread = threadId == null ? null : factory.upgradeStartState(threadId);
         if (thread == null || plans.isEmpty()) {
             return new Admission(plans.isEmpty() ? Result.EMPTY : Result.STALE, null);
         }

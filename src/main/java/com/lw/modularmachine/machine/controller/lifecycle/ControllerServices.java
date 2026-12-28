@@ -4,6 +4,8 @@ import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.lw.modularmachine.api.controller.VerificationState;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.controller.MachineEventPublisher;
+import com.lw.modularmachine.machine.controller.ProductionGate;
+import com.lw.modularmachine.machine.controller.query.ControllerThreads;
 import com.lw.modularmachine.machine.controller.script.ControllerScriptStateOwner;
 import com.lw.modularmachine.machine.controller.script.ControllerVisualDataSync;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
@@ -11,6 +13,7 @@ import com.lw.modularmachine.machine.recipe.RecipePreparationHandlers;
 import com.lw.modularmachine.machine.recipe.command.ControllerCommandSubject;
 import com.lw.modularmachine.machine.recipe.command.RecipeCommandService;
 import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
+import com.lw.modularmachine.machine.recipe.execution.PatternRunSources;
 import com.lw.modularmachine.machine.recipe.execution.RecipeItemCallbackService;
 import com.lw.modularmachine.machine.recipe.execution.TickOutputWork;
 import com.lw.modularmachine.machine.structure.StructureService;
@@ -18,18 +21,17 @@ import com.lw.modularmachine.machine.upgrade.UpgradeBusOwner;
 import com.lw.modularmachine.machine.upgrade.UpgradeCatalogService;
 import com.lw.modularmachine.machine.upgrade.UpgradeNotificationPublisher;
 
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 
 /** Internal lifecycle adapter for services shared by both controller roles. */
 public final class ControllerServices implements MachineComponent {
 
-    public interface Host extends ControllerCommandSubject, ControllerScriptStateOwner, UpgradeBusOwner {
+    public interface Host extends ControllerCommandSubject, ControllerScriptStateOwner, UpgradeBusOwner, PatternRunSources.Host, ProductionGate {
 
-        VerificationState verificationState();
+        ResourceLocation blueprintMachineId();
 
-        VerificationFailure verificationFailure();
-
-        boolean canCommitProduction();
+        ControllerThreads threadSnapshot();
 
         void refreshAppearanceState();
 

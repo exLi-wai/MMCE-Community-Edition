@@ -1,7 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity.StartCostLease;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
@@ -15,7 +14,7 @@ import java.util.List;
  */
 final class FactoryStartupResources {
 
-    private final FactoryControllerBlockEntity factory;
+    private final RecipeExecutionHost.Factory factory;
     private final String threadId;
     private RecipeResourceExecutionRegistry.Prepared additionalResources;
     private final List<StartCostLease> upgradeLeases = new ArrayList<>();
@@ -23,7 +22,7 @@ final class FactoryStartupResources {
     final RecipeStartupInputs inputs = new RecipeStartupInputs(transaction);
     private final RecipeResourceTransaction.Phase additionalResourcePhase;
 
-    FactoryStartupResources(FactoryControllerBlockEntity factory, String threadId) {
+    FactoryStartupResources(RecipeExecutionHost.Factory factory, String threadId) {
         this.factory = factory;
         this.threadId = threadId;
         transaction.phase().track(upgradeLeases, StartCostLease::resolve);
