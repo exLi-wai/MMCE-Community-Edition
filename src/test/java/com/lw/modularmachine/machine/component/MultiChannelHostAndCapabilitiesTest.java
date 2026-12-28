@@ -1,6 +1,10 @@
 package com.lw.modularmachine.machine.component;
 
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
+import com.lw.modularmachine.machine.component.InputGroupConfigurationData.Family;
+import com.lw.modularmachine.machine.configuration.ConfigurationData;
+import com.lw.modularmachine.machine.configuration.ConfigurationSnapshot;
+import com.lw.modularmachine.machine.parallel.ParallelConfigurationData;
 import com.lw.modularmachine.menu.hatch.HatchItemSlots;
 import com.lw.modularmachine.menu.hatch.HatchMenuModules;
 import com.lw.modularmachine.menu.hatch.MachineHatchMenu;
@@ -68,6 +72,72 @@ class MultiChannelHostAndCapabilitiesTest {
         when(level.getBlockState(BlockPos.ZERO)).thenReturn(Blocks.CHEST.defaultBlockState());
         host.setLevel(level);
         return host;
+    }
+
+    @Test
+    void cardAppliesOnlyCompatibleFieldsFromTheCapturedSnapshot() {
+        var player = mock(ServerPlayer.class);
+        var source = host(INPUT.build());
+        var settings = source.resources().configuration();
+        assertTrue(settings.configure(4, 3, settings.groupRevision()));
+        var saved = source.copyConfiguration(player).left().orElseThrow();
+        assertEquals(ConfigurationSnapshot.of(new InputGroupConfigurationData(Family.ITEM_GROUP, 3), new AutoIoConfigurationData(4)), saved);
+        assertTrue(settings.configure(0, 7, settings.groupRevision()));
+
+        var items = host(INPUT.build());
+        long oldGroup = items.resources().configuration().groupRevision();
+        long oldFaces = items.resources().configuration().autoIoRevision();
+        items.pasteConfiguration(player, saved);
+        assertEquals(oldGroup + 1, items.resources().configuration().groupRevision());
+        assertEquals(oldFaces + 1, items.resources().configuration().autoIoRevision());
+        verify(items.getLevel(), times(1)).blockEntityChanged(BlockPos.ZERO);
+        assertEquals(4, items.resources().configuration().autoIoMask());
+        assertEquals(3, items.resources().configuration().inputGroup());
+
+        var fluids = host(HatchBuilder.create("fluid").fluidInput("in", HatchTier.FLUIDS.getFirst()).build());
+        var target = fluids.resources().configuration();
+        assertTrue(target.configure(63, 5, target.groupRevision()));
+        long revision = target.groupRevision();
+        fluids.pasteConfiguration(player, saved);
+        assertEquals(4, target.autoIoMask());
+        assertEquals(5, target.inputGroup());
+        assertEquals(revision, target.groupRevision());
+
+        fluids.pasteConfiguration(player, ConfigurationSnapshot.of(new InputGroupConfigurationData(Family.FLUID_GROUP, -1)));
+        assertEquals(-1, target.inputGroup());
+        assertEquals(4, target.autoIoMask());
+    }
+
+    @Test
+    void cardRejectsCompoundHostsAndUnrelatedPayloadsWithoutChangingTheFirstChannel() {
+        var player = mock(ServerPlayer.class);
+        var compound = host(MIXED);
+        assertTrue(compound.copyConfiguration(player).right().isPresent());
+        var saved = ConfigurationSnapshot.of(new InputGroupConfigurationData(Family.ITEM_GROUP, 3), new AutoIoConfigurationData(0));
+        assertEquals(ConfigurationData.incompatible(), compound.pasteConfiguration(player, saved));
+        assertEquals(63, compound.resources("items").configuration().autoIoMask());
+        assertEquals(-1, compound.resources("items").configuration().inputGroup());
+
+        var items = host(INPUT.build());
+        var parallel = new ParallelConfigurationData(12);
+        assertEquals(ConfigurationData.incompatible(), items.pasteConfiguration(player, ConfigurationSnapshot.of(parallel)));
+        assertEquals(63, items.resources().configuration().autoIoMask());
+        assertEquals(-1, items.resources().configuration().inputGroup());
+    }
+
+    @Test
+    void outputCardCanDisableEveryFaceWithoutChangingTheInputGroup() {
+        var player = mock(ServerPlayer.class);
+        var output = host(HatchBuilder.create("output").itemOutput("out", TINY).build());
+        assertTrue(output.resources().configuration().configure(0, null, 0));
+        var saved = output.copyConfiguration(player).left().orElseThrow();
+        assertEquals(ConfigurationSnapshot.of(new AutoIoConfigurationData(0)), saved);
+        var input = host(INPUT.build());
+        var settings = input.resources().configuration();
+        assertTrue(settings.configureInputGroup(9, settings.groupRevision()));
+        assertEquals(ConfigurationData.feedback("applied_faces"), input.pasteConfiguration(player, saved));
+        assertEquals(0, settings.autoIoMask());
+        assertEquals(9, settings.inputGroup());
     }
 
     @Test

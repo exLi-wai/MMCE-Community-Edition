@@ -9,6 +9,10 @@ import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.component.ItemStorageComponent.HatchInventory;
 import com.lw.modularmachine.machine.component.ItemStorageComponent.MenuInventory;
+import com.lw.modularmachine.machine.configuration.ConfigurationData;
+import com.lw.modularmachine.machine.configuration.ConfigurationSnapshot;
+import com.lw.modularmachine.machine.configuration.ConfigurationSource;
+import com.lw.modularmachine.machine.configuration.ConfigurationTarget;
 import com.lw.modularmachine.machine.structure.StructureChangeRouter;
 
 import net.minecraft.core.HolderLookup;
@@ -16,12 +20,16 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.items.IItemHandler;
 
+import com.mojang.datafixers.util.Either;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntFunction;
@@ -30,7 +38,7 @@ import java.util.function.IntFunction;
  * Internal role, configuration, structure notifications and recipe access for
  * one independently stored channel on a physical hatch.
  */
-public class ResourceHatchComponent implements BlockEntityComponent, HatchChannel {
+public class ResourceHatchComponent implements BlockEntityComponent, HatchChannel, ConfigurationSource, ConfigurationTarget {
 
     private final MMBaseBlockEntity owner;
     private final ResourceHatchHost host;
@@ -379,5 +387,55 @@ public class ResourceHatchComponent implements BlockEntityComponent, HatchChanne
             return Component.translatable("message.mmcece.unsupported_schema");
         }
         return HatchResourceAccess.require(kind().resource()).status().apply(this);
+    }
+
+    private InputGroupConfigurationData.Family groupFamily() {
+        return kind().resource() == ResourceType.ITEM ? InputGroupConfigurationData.Family.ITEM_GROUP : InputGroupConfigurationData.Family.FLUID_GROUP;
+    }
+
+    @Override
+    public Either<List<ConfigurationData>, Component> captureConfiguration(ServerPlayer player) {
+        if (host.hatchChannels().size() != 1) {
+            return Either.left(List.of());
+        }
+        if (!schemaSupported()) {
+            return Either.right(ConfigurationData.feedback("unavailable"));
+        }
+        var entries = new ArrayList<ConfigurationData>(2);
+        if (configuration.canGroupInput()) {
+            entries.add(new InputGroupConfigurationData(groupFamily(), configuration.inputGroup()));
+        }
+        if (configuration.canConfigureAutoIo()) {
+            entries.add(new AutoIoConfigurationData(configuration.autoIoMask()));
+        }
+        return Either.left(entries);
+    }
+
+    @Override
+    public Preparation prepareConfiguration(ServerPlayer player, ConfigurationSnapshot saved) {
+        if (host.hatchChannels().size() != 1) {
+            return Skip.INSTANCE;
+        }
+        var group = saved.find(InputGroupConfigurationData.TYPE)
+                .filter(value -> configuration.canGroupInput() && value.family() == groupFamily()).orElse(null);
+        var faces = saved.find(AutoIoConfigurationData.TYPE).filter(value -> configuration.canConfigureAutoIo()).orElse(null);
+        if (group == null && faces == null) {
+            return Skip.INSTANCE;
+        }
+        if (!schemaSupported()) {
+            return new Rejected(ConfigurationData.incompatible());
+        }
+        long revision = configuration.groupRevision();
+        long faceRevision = configuration.autoIoRevision();
+        return new Exclusive(() -> {
+            if (faces != null && faceRevision != configuration.autoIoRevision() ||
+                    !configuration.configure(faces == null ? null : faces.mask(), group == null ? null : group.number(), revision)) {
+                return ConfigurationData.incompatible();
+            }
+            if (faces == null) {
+                return ConfigurationData.applied(group);
+            }
+            return ConfigurationData.feedback(group == null ? "applied_faces" : "applied_group_faces");
+        });
     }
 }

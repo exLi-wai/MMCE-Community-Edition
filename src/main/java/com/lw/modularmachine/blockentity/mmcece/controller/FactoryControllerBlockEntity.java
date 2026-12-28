@@ -87,8 +87,8 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
         return tickResourceTickets;
     }
 
-    private final FactoryThreadConfiguration threadConfiguration = new FactoryThreadConfiguration(
-            new ThreadConfigurationHost());
+    private final FactoryThreadConfiguration threadConfiguration = addComponent(new FactoryThreadConfiguration(
+            new ThreadConfigurationHost()));
     private boolean persistentStateValid = true;
     private CompoundTag opaqueFactoryState;
     private final FactorySearchCoordinator searchCoordinator = new FactorySearchCoordinator(

@@ -522,7 +522,7 @@ public final class MachineRegistries {
 
     private MachineRegistries() {}
 
-    /** Forces all built-in registry declarations before integrations can inspect this class. */
+    /** Triggers static built-in declarations before the registrar is attached to the mod event bus. */
     public static void prepareRegistration() {}
 
     static Stream<? extends DeferredBlock<? extends MMBaseBlock<MachineCasingBlockEntity>>> casingBlocks() {

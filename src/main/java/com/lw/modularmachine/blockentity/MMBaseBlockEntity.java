@@ -4,17 +4,26 @@ import com.lw.modularmachine.api.component.BlockEntityComponent;
 import com.lw.modularmachine.api.component.BlockEntityVisualState;
 import com.lw.modularmachine.api.component.StorageHost;
 import com.lw.modularmachine.machine.component.StorageComponent;
+import com.lw.modularmachine.machine.configuration.ConfigurationData;
+import com.lw.modularmachine.machine.configuration.ConfigurationSnapshot;
+import com.lw.modularmachine.machine.configuration.ConfigurationSource;
+import com.lw.modularmachine.machine.configuration.ConfigurationTarget;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+
+import com.mojang.datafixers.util.Either;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -35,6 +44,8 @@ public abstract class MMBaseBlockEntity extends BlockEntity implements StorageHo
     private final ClientSync clientSync;
     private final List<BlockEntityComponent> components = new ArrayList<>(2);
     private final List<BlockEntityVisualState> visualStates = new ArrayList<>(1);
+    private final List<ConfigurationSource> sources = new ArrayList<>(1);
+    private final List<ConfigurationTarget> targets = new ArrayList<>(1);
     private BlockEntityComponent restoring;
     private boolean loading;
     private boolean installing;
@@ -42,6 +53,7 @@ public abstract class MMBaseBlockEntity extends BlockEntity implements StorageHo
     protected MMBaseBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state, ClientSync clientSync) {
         super(type, pos, state);
         this.clientSync = Objects.requireNonNull(clientSync);
+        indexConfiguration(this);
     }
 
     /**
@@ -61,11 +73,79 @@ public abstract class MMBaseBlockEntity extends BlockEntity implements StorageHo
             }
         }
         components.add(component);
+        indexConfiguration(component);
         if (component instanceof BlockEntityVisualState visualState) {
             visualStates.add(visualState);
         }
 
         return component;
+    }
+
+    private void indexConfiguration(Object owner) {
+        if (owner instanceof ConfigurationSource source) {
+            sources.add(source);
+        }
+        if (owner instanceof ConfigurationTarget target) {
+            targets.add(target);
+        }
+    }
+
+    /** Host-owned state comes first, followed by components in construction order. */
+    public final Either<ConfigurationSnapshot, Component> copyConfiguration(ServerPlayer player) {
+        var entries = new ArrayList<ConfigurationData>();
+        for (var source : sources) {
+            var result = source.captureConfiguration(player);
+            if (result.right().isPresent()) {
+                return Either.right(result.right().orElseThrow());
+            }
+            var contribution = result.left().orElseThrow();
+            if (contribution.size() > ConfigurationSnapshot.MAX_ENTRIES - entries.size()) {
+                return Either.right(ConfigurationData.feedback("unavailable"));
+            }
+            entries.addAll(contribution);
+        }
+        if (entries.isEmpty()) {
+            return Either.right(ConfigurationData.feedback("unsupported"));
+        }
+        try {
+            return Either.left(new ConfigurationSnapshot(entries));
+        } catch (IllegalArgumentException invalid) {
+            return Either.right(ConfigurationData.feedback("unavailable"));
+        }
+    }
+
+    /** Prepare each owner once. Transactions with inline publication cannot share a commit. */
+    public final Component pasteConfiguration(ServerPlayer player, ConfigurationSnapshot snapshot) {
+        var staged = new ArrayList<ConfigurationTarget.Staged>();
+        ConfigurationTarget.Exclusive exclusive = null;
+        for (var target : targets) {
+            switch (target.prepareConfiguration(player, snapshot)) {
+                case ConfigurationTarget.Skip ignored -> {}
+                case ConfigurationTarget.Rejected rejected -> {
+                    return rejected.reason();
+                }
+                case ConfigurationTarget.Staged change -> staged.add(change);
+                case ConfigurationTarget.Exclusive transaction -> {
+                    if (exclusive != null) {
+                        return ConfigurationData.incompatible();
+                    }
+                    exclusive = transaction;
+                }
+            }
+        }
+        if (exclusive != null) {
+            return staged.isEmpty() ? exclusive.commit().get() : ConfigurationData.incompatible();
+        }
+        if (staged.isEmpty()) {
+            return ConfigurationData.incompatible();
+        }
+        for (var change : staged) {
+            change.install().run();
+        }
+        for (var change : staged) {
+            change.publish().run();
+        }
+        return staged.size() == 1 ? staged.getFirst().message() : ComponentUtils.formatList(staged, ConfigurationTarget.Staged::message);
     }
 
     protected final void saveVisualState(CompoundTag tag) {

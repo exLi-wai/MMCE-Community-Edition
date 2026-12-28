@@ -40,6 +40,11 @@ public final class ExactIntegers {
 
     /** Preserves decimal parsing, exactness, overflow and null exceptions. */
     public static long longValueExact(Number value) {
+        if (value instanceof Float floating) {
+            // Float.toString() can round an integer (123456792f prints as 1.2345679E8).
+            // Widening is lossless and BigDecimal(double) captures the exact binary value.
+            return new BigDecimal(floating.doubleValue()).longValueExact();
+        }
         return new BigDecimal(value.toString()).longValueExact();
     }
 }

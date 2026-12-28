@@ -2,7 +2,7 @@ package com.lw.modularmachine.registry;
 
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.machine.blueprint.MachineBlueprint;
-import com.lw.modularmachine.machine.configuration.ConfigurationCardData;
+import com.lw.modularmachine.machine.configuration.ConfigurationSnapshot;
 import com.lw.modularmachine.machine.factory.FactoryDropState;
 
 import net.minecraft.core.BlockPos;
@@ -19,8 +19,8 @@ public final class MachineDataComponents {
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<FactoryDropState>> FACTORY_DROP = component(
             "factory_drop_v1", FactoryDropState.CODEC, FactoryDropState.STREAM_CODEC);
-    public static final DeferredHolder<DataComponentType<?>, DataComponentType<ConfigurationCardData>> CONFIGURATION_CARD = component(
-            "configuration_card", ConfigurationCardData.CODEC, ConfigurationCardData.STREAM_CODEC);
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<ConfigurationSnapshot>> CONFIGURATION_CARD = component(
+            "configuration_card", ConfigurationTypes.CARD.codec(), ConfigurationTypes.CARD.streamCodec());
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<MachineBlueprint>> BLUEPRINT = component(
             "blueprint_orientation", MachineBlueprint.CODEC, MachineBlueprint.STREAM_CODEC);
 

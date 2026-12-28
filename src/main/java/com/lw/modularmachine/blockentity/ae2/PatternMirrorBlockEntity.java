@@ -3,6 +3,10 @@ package com.lw.modularmachine.blockentity.ae2;
 import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
+import com.lw.modularmachine.machine.configuration.ConfigurationData;
+import com.lw.modularmachine.machine.configuration.ConfigurationSnapshot;
+import com.lw.modularmachine.machine.configuration.ConfigurationTarget;
+import com.lw.modularmachine.machine.network.pattern.PatternProviderConfigurationData;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
 import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
@@ -16,6 +20,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -26,7 +31,7 @@ import java.util.UUID;
  * Internal reference-only machine component. It owns no AE node or physical
  * cache.
  */
-public final class PatternMirrorBlockEntity extends MMBaseBlockEntity implements MachineColorable {
+public final class PatternMirrorBlockEntity extends MMBaseBlockEntity implements MachineColorable, ConfigurationTarget {
 
     private final MachineColorState colorState = addComponent(new MachineColorState(this));
 
@@ -197,5 +202,19 @@ public final class PatternMirrorBlockEntity extends MMBaseBlockEntity implements
         if (live) {
             notifyProviders(previous);
         }
+    }
+
+    @Override
+    public Preparation prepareConfiguration(ServerPlayer player, ConfigurationSnapshot saved) {
+        var providerData = saved.find(PatternProviderConfigurationData.TYPE).orElse(null);
+        if (providerData == null) {
+            return Skip.INSTANCE;
+        }
+        var reference = providerData.reference();
+        if (!reference.dimension().equals(player.serverLevel().dimension().location())) {
+            return new Rejected(ConfigurationData.feedback("cross_dimension"));
+        }
+        long expected = bindingRevision();
+        return new Exclusive(() -> bind(player, expected, reference) ? ConfigurationData.applied(providerData) : ConfigurationData.incompatible());
     }
 }

@@ -315,7 +315,8 @@ public final class MachineNetwork {
     }
 
     public static boolean hasTransport(ServerPlayer player) {
-        return player.connection != null && player.connection.hasChannel(TRANSPORT_TYPE);
+        // Fake players have a listener but no channel for NeoForge's negotiated payload attributes.
+        return player.connection != null && player.connection.getConnection().channel() != null && player.connection.hasChannel(TRANSPORT_TYPE);
     }
 
     public static <P> void reply(IPayloadContext context, Message<P> message, P payload) {

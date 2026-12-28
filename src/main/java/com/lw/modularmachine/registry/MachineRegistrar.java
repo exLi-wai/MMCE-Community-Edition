@@ -105,6 +105,7 @@ public final class MachineRegistrar {
     private final MachineBlockCatalog catalog = new MachineBlockCatalog();
     private final MachineLanguageCatalog languages = new MachineLanguageCatalog();
     private final Map<String, String> menuScreens = new LinkedHashMap<>();
+    private final Map<String, DeferredHolder<MenuType<?>, ? extends MenuType<?>>> menuTypes = new LinkedHashMap<>();
     private final Map<String, String> entityRenderers = new LinkedHashMap<>();
     private final Map<ResourceLocation, RegistryBuilder<?>> additionalRegistries = new LinkedHashMap<>();
     private boolean registriesRegistered;
@@ -203,6 +204,10 @@ public final class MachineRegistrar {
 
     public Map<String, String> menuScreens() {
         return Collections.unmodifiableMap(new LinkedHashMap<>(menuScreens));
+    }
+
+    public Map<String, DeferredHolder<MenuType<?>, ? extends MenuType<?>>> menuTypes() {
+        return Collections.unmodifiableMap(new LinkedHashMap<>(menuTypes));
     }
 
     public Map<String, String> entityRenderers() {
@@ -1449,6 +1454,7 @@ public final class MachineRegistrar {
 
         private void register(MachineRegistrar registrate) {
             holder = registrate.menus.register(name, factory);
+            registrate.menuTypes.put(name, holder);
             registrate.menuScreens.put(name, screenKey);
         }
     }

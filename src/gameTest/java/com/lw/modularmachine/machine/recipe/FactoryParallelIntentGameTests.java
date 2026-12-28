@@ -9,6 +9,7 @@ import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlo
 import com.lw.modularmachine.machine.configuration.ConfigurationCardService;
 import com.lw.modularmachine.machine.factory.FactoryPortableData;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration.Change;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfigurationData;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.registry.MachineDataComponents;
@@ -152,7 +153,7 @@ public final class FactoryParallelIntentGameTests {
                 var card = ItemStack.parse(registries, player.getMainHandItem().save(registries)).orElseThrow();
                 var data = card.get(MachineDataComponents.CONFIGURATION_CARD.get());
                 helper.assertTrue(
-                        data != null && data.factoryPreset().threads().getFirst().parallelLimit() == 7,
+                        data.find(FactoryThreadConfigurationData.TYPE).orElseThrow().preset().threads().getFirst().parallelLimit() == 7,
                         "Saved card did not contain the player's parallel intent");
                 player.setItemInHand(InteractionHand.MAIN_HAND, card);
                 for (var target : List.of(managed, bare, former)) {

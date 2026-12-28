@@ -2,6 +2,8 @@ package com.lw.modularmachine.machine.component;
 
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
+import com.lw.modularmachine.machine.configuration.ConfigurationData;
+import com.lw.modularmachine.machine.configuration.ConfigurationSnapshot;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
@@ -12,6 +14,9 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -30,6 +35,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class HatchDefinitionAndChannelTest {
 
@@ -371,6 +377,32 @@ class HatchDefinitionAndChannelTest {
             assertSame(DUAL.channel(channel.id()).orElseThrow().spec(), channel.spec());
             assertSame(channel.spec().kind(), channel.kind());
         }
+    }
+
+    @Test
+    void networkChannelsOnlyAcceptCompatibleInputGroups() {
+        var access = new ResourceHatchComponent.NetworkAccess(() -> true, () -> {}, i -> FluidStack.EMPTY, i -> ChemicalStackData.EMPTY);
+        var player = mock(ServerPlayer.class);
+        var input = new SingleHost(HatchSpec.network(HatchKind.FLUID_INPUT), access);
+        var level = mock(ServerLevel.class);
+        var server = mock(MinecraftServer.class);
+        when(level.getServer()).thenReturn(server);
+        when(server.isSameThread()).thenReturn(true);
+        when(level.hasChunkAt(BlockPos.ZERO)).thenReturn(true);
+        when(level.getBlockEntity(BlockPos.ZERO)).thenReturn(input);
+        when(level.getBlockState(BlockPos.ZERO)).thenReturn(Blocks.CHEST.defaultBlockState());
+        input.setLevel(level);
+        var group = new InputGroupConfigurationData(InputGroupConfigurationData.Family.FLUID_GROUP, 4);
+        var card = ConfigurationSnapshot.of(group, new AutoIoConfigurationData(63));
+        input.pasteConfiguration(player, card);
+        assertEquals(ConfigurationSnapshot.of(group), input.copyConfiguration(player).left().orElseThrow());
+        assertEquals(0, input.resources().configuration().autoIoMask());
+        var other = ConfigurationSnapshot.of(new InputGroupConfigurationData(InputGroupConfigurationData.Family.ITEM_GROUP, -1));
+        assertEquals(ConfigurationData.incompatible(), input.pasteConfiguration(player, other));
+        assertEquals(4, input.resources().configuration().inputGroup());
+        var output = new SingleHost(HatchSpec.network(HatchKind.FLUID_OUTPUT), access);
+        assertTrue(output.copyConfiguration(player).right().isPresent());
+        assertEquals(ConfigurationData.incompatible(), output.pasteConfiguration(player, card));
     }
 
     private static final class SingleHost extends MMBaseBlockEntity implements ResourceHatchHost {

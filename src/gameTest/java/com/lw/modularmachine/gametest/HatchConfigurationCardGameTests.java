@@ -1,8 +1,15 @@
 package com.lw.modularmachine.gametest;
 
+import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
 import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.component.ResourceHatchHost;
+import com.lw.modularmachine.machine.configuration.ConfigurationSnapshot;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfigurationData;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
+import com.lw.modularmachine.machine.network.pattern.PatternProviderConfigurationData;
+import com.lw.modularmachine.machine.parallel.ParallelConfigurationData;
 import com.lw.modularmachine.registry.MachineDataComponents;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
@@ -12,6 +19,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
@@ -26,6 +34,7 @@ import com.mojang.authlib.GameProfile;
 import io.netty.buffer.Unpooled;
 
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 @GameTestHolder("mmcece_port_auto_io")
 @PrefixGameTestTemplate(false)
@@ -138,10 +147,102 @@ public final class HatchConfigurationCardGameTests {
         target.resources().configuration().setAutoIoEnabled(Direction.DOWN, false);
         int oldMask = target.resources().configuration().autoIoMask();
         click(player, network, true);
+        helper.assertValueEqual(player.getMainHandItem().get(MachineDataComponents.CONFIGURATION_CARD.get()).entries().size(), 1, "Network copy left previous settings on card");
         click(player, target, false);
         helper.assertTrue(
                 target.resources().configuration().inputGroup() == 5 && target.resources().configuration().autoIoMask() == oldMask,
                 "Group-only card should preserve the target's faces");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty16")
+    public static void combinedInventoryAndCursorSizeRejectsEvenASmallCopy(GameTestHelper helper) {
+        var source = hatch(helper, 2, HatchKind.ITEM_INPUT);
+        var player = player(helper, 4);
+        var type = MachineDataComponents.CONFIGURATION_CARD.get();
+        var original = ConfigurationSnapshot.of(new ParallelConfigurationData(12));
+        player.getMainHandItem().set(type, original);
+        var recipe = ResourceLocation.parse("mmcece:" + "a".repeat(32760));
+        var rows = IntStream.range(0, 33)
+                .mapToObj(i -> new FactoryThreadPreset.Thread("row" + i, recipe, true, 0, 1)).toList();
+        var large = new ItemStack(MachineRegistries.CONFIGURATION_CARD.get());
+        large.set(type, ConfigurationSnapshot.of(new FactoryThreadConfigurationData(ResourceLocation.parse("mmcece:test"), new FactoryThreadPreset(rows))));
+        player.getInventory().setItem(9, large);
+        player.inventoryMenu.setCarried(large.copy());
+        click(player, source, true);
+        helper.assertValueEqual(player.getMainHandItem().get(type), original, "Oversized inventory replaced held configuration");
+        var settings = source.resources().configuration();
+        long revision = settings.groupRevision();
+        click(player, source, false);
+        helper.assertTrue(settings.groupRevision() == revision && settings.inputGroup() == -1 && settings.autoIoMask() == 63,
+                "Incompatible paste changed hatch settings");
+        player.inventoryMenu.setCarried(ItemStack.EMPTY);
+        click(player, source, true);
+        helper.assertValueEqual(player.getMainHandItem().get(type), source.copyConfiguration(player).left().orElseThrow(),
+                "One large inventory card should fit with a small held card");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty16")
+    public static void providerReferenceBindsTwiceAndSurvivesCardClear(GameTestHelper helper) {
+        if (!Mods.AE2.isLoaded()) {
+            helper.succeed();
+            return;
+        }
+        var level = helper.getLevel();
+        var provider = helper.absolutePos(new BlockPos(2, 4, 4));
+        var first = provider.east(2);
+        var second = provider.east(4);
+        level.setBlockAndUpdate(provider, MachineRegistries.ME_PATTERN_PROVIDER.get().defaultBlockState());
+        level.setBlockAndUpdate(first, MachineRegistries.ME_PATTERN_MIRROR.get().defaultBlockState());
+        level.setBlockAndUpdate(second, MachineRegistries.ME_PATTERN_MIRROR.get().defaultBlockState());
+        var left = (PatternMirrorBlockEntity) level.getBlockEntity(first);
+        var right = (PatternMirrorBlockEntity) level.getBlockEntity(second);
+        var player = player(helper, 5);
+        var type = MachineDataComponents.CONFIGURATION_CARD.get();
+        click(player, provider, true);
+        var stack = player.getMainHandItem();
+        var saved = stack.get(type);
+        var providerData = saved.find(PatternProviderConfigurationData.TYPE).orElseThrow();
+        click(player, first, false);
+        click(player, second, false);
+        helper.assertValueEqual(left.binding().orElseThrow(), providerData.reference(), "First mirror binding");
+        helper.assertValueEqual(right.binding().orElseThrow(), providerData.reference(), "Second mirror binding");
+        long revision = right.bindingRevision();
+        click(player, second, true);
+        helper.assertValueEqual(stack.get(type), saved, "Target-only mirror replaced the card");
+        player.setShiftKeyDown(true);
+        stack.use(level, player, InteractionHand.MAIN_HAND);
+        helper.assertTrue(!stack.has(type) && left.resolveProvider().isPresent() && right.resolveProvider().isPresent(),
+                "Clearing a card should leave both bindings live");
+        stack.set(type, saved);
+        level.removeBlock(provider, false);
+        level.setBlockAndUpdate(provider, MachineRegistries.ME_PATTERN_PROVIDER.get().defaultBlockState());
+        click(player, second, false);
+        helper.assertTrue(right.resolveProvider().isEmpty() && right.bindingRevision() == revision && right.binding().orElseThrow().equals(providerData.reference()), "Stale provider id rebound a mirror");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty16")
+    public static void parallelPasteRespectsTierAndFixedController(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var high = helper.absolutePos(new BlockPos(2, 4, 4));
+        var low = high.east(2);
+        var fixed = high.east(4);
+        level.setBlockAndUpdate(high, MachineRegistries.PARALLEL_CONTROLLERS.get("parallel_controller_reinforced").get().defaultBlockState());
+        level.setBlockAndUpdate(low, MachineRegistries.PARALLEL_CONTROLLERS.get("parallel_controller_normal").get().defaultBlockState());
+        level.setBlockAndUpdate(fixed, MachineRegistries.PARALLEL_CONTROLLERS.get("parallel_controller_pig").get().defaultBlockState());
+        var normal = (ParallelControllerBlockEntity) level.getBlockEntity(low);
+        var pig = (ParallelControllerBlockEntity) level.getBlockEntity(fixed);
+        var player = player(helper, 6);
+        long revision = normal.revision();
+        click(player, high, true);
+        click(player, low, false);
+        helper.assertTrue(normal.revision() == revision && normal.parallelism() == normal.maximum(), "Over-tier paste changed target");
+        player.getMainHandItem().set(MachineDataComponents.CONFIGURATION_CARD.get(), ConfigurationSnapshot.of(new ParallelConfigurationData(0)));
+        click(player, low, false);
+        click(player, fixed, false);
+        helper.assertTrue(normal.parallelism() == 0 && pig.parallelism() == 1, "Zero or fixed parallelism changed");
         helper.succeed();
     }
 
@@ -161,7 +262,10 @@ public final class HatchConfigurationCardGameTests {
     }
 
     private static void click(FakePlayer player, ResourceHatchHost hatch, boolean copy) {
-        var pos = hatch.getBlockPos();
+        click(player, hatch.getBlockPos(), copy);
+    }
+
+    private static void click(FakePlayer player, BlockPos pos, boolean copy) {
         player.setPos(pos.getX() + 0.5, pos.getY() - 1, pos.getZ() - 2);
         player.setShiftKeyDown(copy);
         var hit = new BlockHitResult(Vec3.atCenterOf(pos).add(0, 0, -0.5), Direction.NORTH, pos, false);

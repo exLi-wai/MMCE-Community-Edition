@@ -5,10 +5,11 @@ import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.machine.configuration.ConfigurationCardData;
 import com.lw.modularmachine.machine.configuration.ConfigurationCardService;
+import com.lw.modularmachine.machine.configuration.ConfigurationSnapshot;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration.Change;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration.ConfigurationResult;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfigurationData;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState.Reason;
@@ -151,7 +152,7 @@ public final class FactoryRecipeLockGameTests {
             try {
                 for (var bad : List.of(B, C, FOREIGN, MISSING)) {
                     var card = new ItemStack(MachineRegistries.CONFIGURATION_CARD.get());
-                    var data = ConfigurationCardData.factory(MACHINE, preset("main", bad));
+                    var data = ConfigurationSnapshot.of(new FactoryThreadConfigurationData(MACHINE, preset("main", bad)));
                     card.set(MachineDataComponents.CONFIGURATION_CARD.get(), data);
                     player.setItemInHand(InteractionHand.MAIN_HAND, card);
                     target.click(player, false);
@@ -564,7 +565,7 @@ public final class FactoryRecipeLockGameTests {
             var registries = level.registryAccess();
             var stack = ItemStack.parse(registries, player.getMainHandItem().save(registries)).orElseThrow();
             var copied = stack.get(MachineDataComponents.CONFIGURATION_CARD.get());
-            helper.assertTrue(copied != null && copied.factoryPreset().equals(expected), "Card lost saved intent");
+            helper.assertTrue(copied.find(FactoryThreadConfigurationData.TYPE).orElseThrow().preset().equals(expected), "Card lost saved intent");
             player.setItemInHand(InteractionHand.MAIN_HAND, stack);
             target.click(player, false);
             target.assertPreset(expected);

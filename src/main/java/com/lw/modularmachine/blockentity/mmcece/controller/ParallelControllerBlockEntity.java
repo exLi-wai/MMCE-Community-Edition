@@ -4,6 +4,11 @@ import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
+import com.lw.modularmachine.machine.configuration.ConfigurationData;
+import com.lw.modularmachine.machine.configuration.ConfigurationSnapshot;
+import com.lw.modularmachine.machine.configuration.ConfigurationSource;
+import com.lw.modularmachine.machine.configuration.ConfigurationTarget;
+import com.lw.modularmachine.machine.parallel.ParallelConfigurationData;
 import com.lw.modularmachine.machine.parallel.ParallelControllerTier;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.structure.StructureChangeRouter;
@@ -17,12 +22,16 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.level.block.state.BlockState;
 
+import com.mojang.datafixers.util.Either;
+
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -30,7 +39,7 @@ import java.util.UUID;
  * Parallel contribution; editable tiers use server configuration, fixed tiers
  * retain their declared value.
  */
-public final class ParallelControllerBlockEntity extends MMBaseBlockEntity implements MenuProvider, MachineColorable {
+public final class ParallelControllerBlockEntity extends MMBaseBlockEntity implements MenuProvider, MachineColorable, ConfigurationSource, ConfigurationTarget {
 
     private final MachineColorState colorState = addComponent(new MachineColorState(this));
 
@@ -160,5 +169,26 @@ public final class ParallelControllerBlockEntity extends MMBaseBlockEntity imple
     @Override
     public AbstractContainerMenu createMenu(int id, Inventory inventory, Player player) {
         return !player.isSpectator() && tier.configurable() && schemaSupported() ? new ParallelControllerMenu(id, inventory, this) : null;
+    }
+
+    @Override
+    public Either<List<ConfigurationData>, Component> captureConfiguration(ServerPlayer player) {
+        if (!schemaSupported()) {
+            return Either.right(ConfigurationData.feedback("unsupported"));
+        }
+        return Either.left(List.of(new ParallelConfigurationData(parallelism())));
+    }
+
+    @Override
+    public Preparation prepareConfiguration(ServerPlayer player, ConfigurationSnapshot saved) {
+        var parallel = saved.find(ParallelConfigurationData.TYPE).orElse(null);
+        if (parallel == null) {
+            return Skip.INSTANCE;
+        }
+        if (parallel.value() > maximum()) {
+            return new Rejected(ConfigurationData.feedback("out_of_range"));
+        }
+        long expected = revision();
+        return new Exclusive(() -> update(player, expected, parallel.value()) ? ConfigurationData.applied(parallel) : ConfigurationData.incompatible());
     }
 }

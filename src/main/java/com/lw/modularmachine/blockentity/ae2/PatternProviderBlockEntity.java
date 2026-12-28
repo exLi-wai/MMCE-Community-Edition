@@ -3,8 +3,12 @@ package com.lw.modularmachine.blockentity.ae2;
 import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
+import com.lw.modularmachine.machine.configuration.ConfigurationData;
+import com.lw.modularmachine.machine.configuration.ConfigurationSource;
 import com.lw.modularmachine.machine.network.pattern.PatternDefinition;
 import com.lw.modularmachine.machine.network.pattern.PatternNetworkPlatform;
+import com.lw.modularmachine.machine.network.pattern.PatternProviderConfigurationData;
+import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderState;
 import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
@@ -35,13 +39,16 @@ import net.neoforged.neoforge.fluids.FluidUtil;
 import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
 import net.neoforged.neoforge.items.IItemHandlerModifiable;
 
+import com.mojang.datafixers.util.Either;
+
+import java.util.List;
 import java.util.UUID;
 
 /**
  * Internal physical pattern generations, independent storage and optional AE
  * endpoint.
  */
-public final class PatternProviderBlockEntity extends MMBaseBlockEntity implements MenuProvider, MachineColorable {
+public final class PatternProviderBlockEntity extends MMBaseBlockEntity implements MenuProvider, MachineColorable, ConfigurationSource {
 
     private final MachineColorState colorState = addComponent(new MachineColorState(this));
 
@@ -447,5 +454,14 @@ public final class PatternProviderBlockEntity extends MMBaseBlockEntity implemen
             }
             return stack;
         }
+    }
+
+    @Override
+    public Either<List<ConfigurationData>, Component> captureConfiguration(ServerPlayer player) {
+        if (!canMutate()) {
+            return Either.right(ConfigurationData.feedback("unsupported"));
+        }
+        var reference = new PatternProviderReference(player.serverLevel().dimension().location(), getBlockPos(), providerId());
+        return Either.left(List.of(new PatternProviderConfigurationData(reference)));
     }
 }

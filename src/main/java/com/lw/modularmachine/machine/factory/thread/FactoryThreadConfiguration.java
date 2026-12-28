@@ -1,16 +1,26 @@
 package com.lw.modularmachine.machine.factory.thread;
 
+import com.lw.modularmachine.api.component.BlockEntityComponent;
 import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
+import com.lw.modularmachine.machine.configuration.ConfigurationData;
+import com.lw.modularmachine.machine.configuration.ConfigurationSnapshot;
+import com.lw.modularmachine.machine.configuration.ConfigurationSource;
+import com.lw.modularmachine.machine.configuration.ConfigurationTarget;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset.LockStatus;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+
+import com.mojang.datafixers.util.Either;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
@@ -19,7 +29,7 @@ import java.util.function.Predicate;
  * Owns one factory's thread configuration and scheduler; platform effects stay
  * on its host.
  */
-public final class FactoryThreadConfiguration {
+public final class FactoryThreadConfiguration implements BlockEntityComponent, ConfigurationSource, ConfigurationTarget {
 
     private final Host host;
     private FactoryScheduler scheduler = new FactoryScheduler(List.of());
@@ -639,5 +649,33 @@ public final class FactoryThreadConfiguration {
         host.threadChanged(threadId);
         host.markChanged();
         return ConfigurationResult.SUCCESS;
+    }
+
+    @Override
+    public Either<List<ConfigurationData>, Component> captureConfiguration(ServerPlayer player) {
+        var preset = copyPreset();
+        if (preset.isEmpty() || !FactoryThreadConfigurationData.validMachine(host.machineId())) {
+            return Either.right(ConfigurationData.feedback("unavailable"));
+        }
+        return Either.left(List.of(new FactoryThreadConfigurationData(host.machineId(), preset.get())));
+    }
+
+    @Override
+    public Preparation prepareConfiguration(ServerPlayer player, ConfigurationSnapshot saved) {
+        var factory = saved.find(FactoryThreadConfigurationData.TYPE).orElse(null);
+        if (factory == null) {
+            return Skip.INSTANCE;
+        }
+        long expected = revision();
+        return new Exclusive(() -> {
+            var result = pastePreset(factory.machine(), expected, factory.preset());
+            if (result == ConfigurationResult.BUSY) {
+                return ConfigurationData.feedback("busy");
+            }
+            if (!result.accepted()) {
+                return Component.translatable("commands.mmcece.factory.result." + result.name().toLowerCase(Locale.ROOT));
+            }
+            return ConfigurationData.applied(factory);
+        });
     }
 }

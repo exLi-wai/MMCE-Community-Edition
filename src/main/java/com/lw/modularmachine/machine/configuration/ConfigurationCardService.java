@@ -1,18 +1,11 @@
 package com.lw.modularmachine.machine.configuration;
 
-import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
-import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
+import com.lw.modularmachine.ModularMachine;
+import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.item.ConfigurationCardItem;
-import com.lw.modularmachine.machine.component.ResourceHatchHost;
-import com.lw.modularmachine.machine.configuration.ConfigurationCardData.Kind;
-import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration;
-import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
-import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
+import com.lw.modularmachine.registry.ConfigurationTypes;
 import com.lw.modularmachine.registry.MachineDataComponents;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 
@@ -21,14 +14,12 @@ import net.minecraft.network.CompressionDecoder;
 import net.minecraft.network.HandlerNames;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.VarInt;
-import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.common.NeoForgeConfig;
@@ -38,14 +29,14 @@ import net.neoforged.neoforge.network.filters.GenericPacketSplitter;
 import io.netty.buffer.Unpooled;
 import io.netty.buffer.UnpooledByteBufAllocator;
 
-import java.util.List;
-import java.util.Locale;
-
 /**
  * Internal normal-interaction configuration transfer; never copies a block
  * entity's saved state.
  */
 public final class ConfigurationCardService {
+
+    // Keep the inventory probe small even if a new large type omits its sample.
+    private static final int MAX_SAMPLE_BYTES = 1 << 16;
 
     private ConfigurationCardService() {}
 
@@ -82,57 +73,41 @@ public final class ConfigurationCardService {
             return;
         }
         var target = level.getBlockEntity(position);
-        if (target == null || target.isRemoved() || target.getLevel() != level) {
+        if (!(target instanceof MMBaseBlockEntity host) || target.isRemoved() || target.getLevel() != level) {
             message(player, "unsupported");
             return;
         }
         var saved = player.getMainHandItem().get(MachineDataComponents.CONFIGURATION_CARD.get());
         if (player.isShiftKeyDown()) {
-            copy(player, target);
+            host.copyConfiguration(player).ifLeft(data -> save(player, data))
+                    .ifRight(reason -> player.displayClientMessage(reason, true));
         } else if (saved == null) {
             message(player, "empty");
         } else {
-            paste(player, target, saved);
+            player.displayClientMessage(host.pasteConfiguration(player, saved), true);
         }
     }
 
-    private static void copy(ServerPlayer player, BlockEntity target) {
-        ConfigurationCardData copied;
-        if (target instanceof FactoryControllerBlockEntity factory) {
-            var preset = factory.threadConfiguration().copyPreset();
-            if (preset.isEmpty() || factory.machineId().toString().length() > ConfigurationCardData.MAX_MACHINE_ID) {
-                message(player, "unavailable");
-                return;
-            }
-            copied = ConfigurationCardData.factory(factory.machineId(), preset.get());
-            if (!canSyncFactoryCard(player, copied)) {
-                message(player, "factory_too_large");
-                return;
-            }
-        } else if (target instanceof PatternProviderBlockEntity provider && provider.canMutate()) {
-            copied = ConfigurationCardData.pattern(
-                    new PatternProviderReference(
-                            player.serverLevel().dimension().location(),
-                            provider.getBlockPos(),
-                            provider.providerId()));
-        } else if (target instanceof ParallelControllerBlockEntity parallel && parallel.schemaSupported()) {
-            copied = ConfigurationCardData.number(Kind.PARALLEL, parallel.parallelism());
-        } else if (target instanceof ResourceHatchHost hatch && hatch.hatchChannels().size() == 1 && hatch.resources().schemaSupported() && (hatch.resources().configuration().canConfigureAutoIo() || hatch.resources().configuration().canGroupInput())) {
-            var settings = hatch.resources().configuration();
-            Kind kind = settings.canGroupInput() ? groupKind(hatch) : Kind.HATCH_FACES;
-            int group = settings.canGroupInput() ? settings.inputGroup() : 0;
-            copied = settings.canConfigureAutoIo() ? ConfigurationCardData
-                    .hatch(kind, group, settings.autoIoMask()) : ConfigurationCardData.number(kind, group);
-        } else {
-            message(player, "unsupported");
+    private static void save(ServerPlayer player, ConfigurationSnapshot copied) {
+        if (!canSync(player, copied)) {
+            player.displayClientMessage(copied.syncFailure(), true);
             return;
         }
         player.getMainHandItem().set(MachineDataComponents.CONFIGURATION_CARD.get(), copied);
         syncCard(player);
-        message(player, "saved", typeName(copied.kind()));
+        message(player, "saved", copied.typeName());
     }
 
-    private static boolean canSyncFactoryCard(ServerPlayer player, ConfigurationCardData copied) {
+    private static boolean canSync(ServerPlayer player, ConfigurationSnapshot copied) {
+        try {
+            return checkInventory(player, copied);
+        } catch (RuntimeException invalid) {
+            ModularMachine.LOGGER.warn("Could not preflight configuration card inventory sync", invalid);
+            return false;
+        }
+    }
+
+    private static boolean checkInventory(ServerPlayer player, ConfigurationSnapshot copied) {
         var channel = player.connection.getConnection().channel();
         // Fake players have no channel. Only assume direct delivery in that case.
         var pipeline = channel == null ? null : channel.pipeline();
@@ -145,25 +120,27 @@ public final class ConfigurationCardService {
         items.add(menu.getCarried());
         int hand = InventoryMenu.USE_ROW_SLOT_START + player.getInventory().selected;
         var type = MachineDataComponents.CONFIGURATION_CARD.get();
-        var empty = ConfigurationCardData
-                .factory(copied.compatibilityMachine().orElseThrow(), new FactoryThreadPreset(List.of()));
-        long emptyBytes = empty.factoryWireBytes();
         long handDelta = 0;
         long extraBytes = 0;
-        // Encode the real component patches, substituting a small value for each
-        // factory preset. Its stream has no enclosing component length prefix.
+        // Only encode small samples. Preserve all other component patches and the carried stack.
         for (int index = 0; index < items.size(); index++) {
             var stack = items.get(index);
             var data = index == hand ? copied : stack.get(type);
-            if (data != null && data.kind() == Kind.FACTORY) {
-                var sample = stack.copy();
-                sample.set(type, empty);
-                items.set(index, sample);
-                long delta = data.factoryWireBytes() - emptyBytes;
-                extraBytes += delta;
-                if (index == hand) {
-                    handDelta = delta;
-                }
+            if (data == null) {
+                continue;
+            }
+            var sample = data.syncSample();
+            long sampleBytes = ConfigurationTypes.CARD.wireBytes(sample);
+            long delta = ConfigurationTypes.CARD.wireBytes(data) - sampleBytes;
+            if (sampleBytes > MAX_SAMPLE_BYTES || delta < 0 || delta > Integer.MAX_VALUE - extraBytes) {
+                return false;
+            }
+            var replacement = stack.copy();
+            replacement.set(type, sample);
+            items.set(index, replacement);
+            extraBytes += delta;
+            if (index == hand) {
+                handDelta = delta;
             }
         }
         var carried = items.removeLast();
@@ -184,6 +161,9 @@ public final class ConfigurationCardService {
     }
 
     static boolean fitsInventory(long inventoryBytes, long stackBytes, boolean compressed, int splitLimitMb) {
+        if (inventoryBytes < 0 || inventoryBytes > Integer.MAX_VALUE || stackBytes < 0 || stackBytes > inventoryBytes) {
+            return false;
+        }
         // The sample has a one-byte state ID and excludes the protocol's packet ID.
         int maxStateBytes = VarInt.getByteSize(Short.MAX_VALUE);
         int maxIdBytes = VarInt.getByteSize(Integer.MAX_VALUE);
@@ -214,65 +194,6 @@ public final class ConfigurationCardService {
         return Math.min(partsBytes, capacity) <= reassemblyLimit;
     }
 
-    private static void paste(ServerPlayer player, BlockEntity target, ConfigurationCardData saved) {
-        boolean applied;
-        if (saved.kind() == Kind.FACTORY && target instanceof FactoryControllerBlockEntity factory) {
-            var result = factory.threadConfiguration().pastePreset(
-                    saved.compatibilityMachine().orElseThrow(),
-                    factory.threadConfiguration().revision(),
-                    saved.factoryPreset());
-            if (result == FactoryThreadConfiguration.ConfigurationResult.BUSY) {
-                message(player, "busy");
-                return;
-            }
-            if (!result.accepted()) {
-                player.displayClientMessage(
-                        Component
-                                .translatable("commands.mmcece.factory.result." + result.name().toLowerCase(Locale.ROOT)),
-                        true);
-                return;
-            }
-            applied = true;
-        } else if (saved.kind() == Kind.PATTERN_PROVIDER && target instanceof PatternMirrorBlockEntity mirror) {
-            var reference = saved.patternTarget().orElseThrow();
-            if (!reference.dimension().equals(player.serverLevel().dimension().location())) {
-                message(player, "cross_dimension");
-                return;
-            }
-            applied = mirror.bind(player, mirror.bindingRevision(), reference);
-        } else if (saved.kind() == Kind.PARALLEL && target instanceof ParallelControllerBlockEntity parallel) {
-            if (saved.number() > parallel.maximum()) {
-                message(player, "out_of_range");
-                return;
-            }
-            applied = parallel.update(player, parallel.revision(), saved.number());
-        } else if (target instanceof ResourceHatchHost hatch && hatch.hatchChannels().size() == 1) {
-            pasteHatch(player, hatch, saved);
-            return;
-        } else {
-            message(player, "incompatible");
-            return;
-        }
-        message(player, applied ? "applied" : "incompatible", typeName(saved.kind()));
-    }
-
-    private static Kind groupKind(ResourceHatchHost hatch) {
-        return hatch.resources().kind().resource() == ResourceType.ITEM ? Kind.ITEM_GROUP : Kind.FLUID_GROUP;
-    }
-
-    private static void pasteHatch(ServerPlayer player, ResourceHatchHost hatch, ConfigurationCardData saved) {
-        var settings = hatch.resources().configuration();
-        Integer faces = settings.canConfigureAutoIo() && saved.autoIoFaces() >= 0 ? saved.autoIoFaces() : null;
-        Integer group = settings.canGroupInput() && saved.kind() == groupKind(hatch) ? saved.number() : null;
-        if (!settings.configure(faces, group, settings.groupRevision())) {
-            message(player, "incompatible");
-        } else if (faces == null) {
-            message(player, "applied", typeName(saved.kind()));
-        } else {
-            message(player, group == null ? "applied_faces" : "applied_group_faces");
-        }
-    }
-
     public static void clear(ServerPlayer player, InteractionHand hand) {
         ServerThreadGuard.require(player.serverLevel(), "Configuration card clear");
         if (hand != InteractionHand.MAIN_HAND || !editable(player) || !(player.getMainHandItem().getItem() instanceof ConfigurationCardItem)) {
@@ -283,16 +204,12 @@ public final class ConfigurationCardService {
         message(player, "cleared");
     }
 
-    public static Component typeName(Kind kind) {
-        return Component.translatable("tooltip.mmcece.configuration_card.type." + kind.getSerializedName());
-    }
-
     private static void syncCard(ServerPlayer player) {
         player.getInventory().setChanged();
         player.inventoryMenu.broadcastChanges();
     }
 
     private static void message(ServerPlayer player, String key, Object... arguments) {
-        player.displayClientMessage(Component.translatable("message.mmcece.configuration_card." + key, arguments), true);
+        player.displayClientMessage(ConfigurationData.feedback(key, arguments), true);
     }
 }

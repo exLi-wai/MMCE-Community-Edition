@@ -1,6 +1,8 @@
 package com.lw.modularmachine.machine.configuration;
 
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfigurationData;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
+import com.lw.modularmachine.registry.ConfigurationTypes;
 
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -17,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class ConfigurationCardDataTest {
+class ConfigurationSnapshotTest {
 
     private static final ResourceLocation MACHINE = ResourceLocation.parse("mmcece:factory");
 
@@ -33,12 +35,12 @@ class ConfigurationCardDataTest {
                                 i == 0 ? Integer.MAX_VALUE : i + 1))
                 .toList();
         for (var preset : List.of(new FactoryThreadPreset(List.of()), new FactoryThreadPreset(rows))) {
-            var card = ConfigurationCardData.factory(MACHINE, preset);
+            var card = ConfigurationSnapshot.of(new FactoryThreadConfigurationData(MACHINE, preset));
             var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
             try {
-                ConfigurationCardData.STREAM_CODEC.encode(buffer, card);
-                assertEquals(buffer.readableBytes(), card.factoryWireBytes());
-                assertEquals(card, ConfigurationCardData.STREAM_CODEC.decode(buffer));
+                ConfigurationTypes.CARD.streamCodec().encode(buffer, card);
+                assertEquals(buffer.readableBytes(), ConfigurationTypes.CARD.wireBytes(card));
+                assertEquals(card, ConfigurationTypes.CARD.streamCodec().decode(buffer));
                 assertEquals(0, buffer.readableBytes());
             } finally {
                 buffer.release();
@@ -51,11 +53,11 @@ class ConfigurationCardDataTest {
         var recipe = longRecipe();
         var rows = IntStream.range(0, 65536).mapToObj(i -> new FactoryThreadPreset.Thread("t" + i, recipe, true, 0, 1))
                 .toList();
-        var large = ConfigurationCardData.factory(MACHINE, new FactoryThreadPreset(rows.subList(0, 4096)));
-        assertTrue(large.factoryWireBytes() > (128L << 20));
-        var overflowing = ConfigurationCardData.factory(MACHINE, new FactoryThreadPreset(rows));
-        assertTrue(overflowing.factoryWireBytes() > Integer.MAX_VALUE);
-        assertFalse(fitsInventory(overflowing.factoryWireBytes() + 64, overflowing.factoryWireBytes() + 5, true, 2048));
+        var large = ConfigurationSnapshot.of(new FactoryThreadConfigurationData(MACHINE, new FactoryThreadPreset(rows.subList(0, 4096))));
+        assertTrue(ConfigurationTypes.CARD.wireBytes(large) > (128L << 20));
+        var overflowing = ConfigurationSnapshot.of(new FactoryThreadConfigurationData(MACHINE, new FactoryThreadPreset(rows)));
+        assertTrue(ConfigurationTypes.CARD.wireBytes(overflowing) > Integer.MAX_VALUE);
+        assertFalse(fitsInventory(ConfigurationTypes.CARD.wireBytes(overflowing) + 64, ConfigurationTypes.CARD.wireBytes(overflowing) + 5, true, 2048));
     }
 
     @Test
@@ -73,6 +75,9 @@ class ConfigurationCardDataTest {
 
     @Test
     void fullInventoryAndPacketFramingMustFitTheReassemblyLimit() {
+        assertFalse(fitsInventory(Long.MAX_VALUE, 1, true, 2048));
+        assertFalse(fitsInventory(1024, Long.MAX_VALUE, true, 2048));
+        assertFalse(fitsInventory(-1, 0, false, 0));
         long component = 134_217_727;
         assertFalse(fitsInventory(component + 54, component + 5, true, 128));
         assertFalse(fitsInventory(component, 1024, true, 128));

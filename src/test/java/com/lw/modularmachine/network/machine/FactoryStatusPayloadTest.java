@@ -1,10 +1,12 @@
 package com.lw.modularmachine.network.machine;
 
 import com.lw.modularmachine.api.upgrade.UpgradeRatio.Display;
-import com.lw.modularmachine.machine.configuration.ConfigurationCardData;
+import com.lw.modularmachine.machine.configuration.ConfigurationSnapshot;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfigurationData;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
 import com.lw.modularmachine.machine.parallel.ParallelCapacity;
 import com.lw.modularmachine.network.SnapshotPages;
+import com.lw.modularmachine.registry.ConfigurationTypes;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
@@ -73,11 +75,11 @@ class FactoryStatusPayloadTest {
     void copiedFactoryAndMultiPageMenuKeepTheLastThread() {
         var channels = IntStream.range(0, 513)
                 .mapToObj(i -> new FactoryThreadPreset.Thread("channel_" + i, null, true, 0, 7)).toList();
-        var card = ConfigurationCardData.factory(MACHINE, new FactoryThreadPreset(channels));
+        var card = ConfigurationSnapshot.of(new FactoryThreadConfigurationData(MACHINE, new FactoryThreadPreset(channels)));
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
         try {
-            ConfigurationCardData.STREAM_CODEC.encode(buffer, card);
-            assertEquals(card, ConfigurationCardData.STREAM_CODEC.decode(buffer));
+            ConfigurationTypes.CARD.streamCodec().encode(buffer, card);
+            assertEquals(card, ConfigurationTypes.CARD.streamCodec().decode(buffer));
             var rows = IntStream.range(0, 18000).mapToObj(i -> thread("t_" + i, new UUID(0, 0), "", 0, 0)).toList();
             var status = new MachinePayloads.FactoryStatusPayload(
                     MachinePayloads.FACTORY_STATUS_VERSION,
