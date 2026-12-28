@@ -1,8 +1,6 @@
 package com.lw.modularmachine.blockentity.ae2;
 
-import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
-import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.configuration.ConfigurationData;
 import com.lw.modularmachine.machine.configuration.ConfigurationSource;
 import com.lw.modularmachine.machine.network.pattern.PatternDefinition;
@@ -48,9 +46,7 @@ import java.util.UUID;
  * Internal physical pattern generations, independent storage and optional AE
  * endpoint.
  */
-public final class PatternProviderBlockEntity extends MMBaseBlockEntity implements MenuProvider, MachineColorable, ConfigurationSource {
-
-    private final MachineColorState colorState = addComponent(new MachineColorState(this));
+public final class PatternProviderBlockEntity extends MMBaseBlockEntity implements MenuProvider, ConfigurationSource {
 
     public static final String DATA_TAG = "pattern_provider";
     public static final String CONNECTION_TAG = "pattern_connection";
@@ -87,11 +83,6 @@ public final class PatternProviderBlockEntity extends MMBaseBlockEntity implemen
 
     public PatternProviderBlockEntity(BlockPos position, BlockState blockState) {
         super(MachineRegistries.PATTERN_PROVIDER_ENTITY.get(), position, blockState, ClientSync.VISUAL);
-    }
-
-    @Override
-    public final MachineColorable.Tint machineTint() {
-        return colorState.tint();
     }
 
     public PatternProviderState state() {

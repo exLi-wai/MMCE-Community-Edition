@@ -1,11 +1,9 @@
 package com.lw.modularmachine.blockentity.ae2;
 
 import com.lw.modularmachine.api.component.ChemicalStackData;
-import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.block.HatchBlock;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
-import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
 import com.lw.modularmachine.machine.component.ResourceHatchComponent;
 import com.lw.modularmachine.machine.network.MachineNetworkPlatform;
@@ -48,19 +46,18 @@ import java.util.Optional;
  * Owned physical buffers with a narrow network adapter. A network transfer and
  * its local quantity change resolve in the same main-thread visit.
  */
-public final class NetworkHatchBlockEntity extends MMBaseBlockEntity implements HatchMenuHost, MachineColorable {
+public final class NetworkHatchBlockEntity extends MMBaseBlockEntity implements HatchMenuHost {
 
     private final ResourceHatchComponent resources;
-    private final MachineColorState colorState;
+
+    @Override
+    protected void onColorChanged() {
+        resources.notifyResourceChange();
+    }
 
     @Override
     public ResourceHatchComponent resources() {
         return resources;
-    }
-
-    @Override
-    public MachineColorable.Tint machineTint() {
-        return colorState.tint();
     }
 
     @Override
@@ -196,7 +193,6 @@ public final class NetworkHatchBlockEntity extends MMBaseBlockEntity implements 
                         this::checkNetworkWrite,
                         this::extraFluid,
                         this::extraChemical));
-        colorState = addComponent(new MachineColorState(this, resources::notifyResourceChange));
         addComponent(resources);
         addComponent(resources.storage());
         bufferAdapter();

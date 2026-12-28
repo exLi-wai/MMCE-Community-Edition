@@ -1,9 +1,7 @@
 package com.lw.modularmachine.blockentity.mmcece.controller;
 
-import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
-import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.configuration.ConfigurationData;
 import com.lw.modularmachine.machine.configuration.ConfigurationSnapshot;
 import com.lw.modularmachine.machine.configuration.ConfigurationSource;
@@ -39,9 +37,7 @@ import java.util.UUID;
  * Parallel contribution; editable tiers use server configuration, fixed tiers
  * retain their declared value.
  */
-public final class ParallelControllerBlockEntity extends MMBaseBlockEntity implements MenuProvider, MachineColorable, ConfigurationSource, ConfigurationTarget {
-
-    private final MachineColorState colorState = addComponent(new MachineColorState(this));
+public final class ParallelControllerBlockEntity extends MMBaseBlockEntity implements MenuProvider, ConfigurationSource, ConfigurationTarget {
 
     private final ParallelControllerTier tier;
     private UUID instance = UUID.randomUUID();
@@ -52,11 +48,6 @@ public final class ParallelControllerBlockEntity extends MMBaseBlockEntity imple
     public ParallelControllerBlockEntity(BlockPos position, BlockState state) {
         super(MachineRegistries.PARALLEL_CONTROLLER_ENTITY.get(), position, state, ClientSync.FULL);
         tier = ((ParallelControllerBlock) state.getBlock()).tier();
-    }
-
-    @Override
-    public final MachineColorable.Tint machineTint() {
-        return colorState.tint();
     }
 
     public ParallelControllerTier tier() {

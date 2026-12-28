@@ -41,7 +41,7 @@ public record InputGroupConfigurationData(Family family, int number) implements 
     private static final Codec<Family> FAMILY = StringRepresentable.fromEnum(Family::values);
     private static final Codec<InputGroupConfigurationData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             FAMILY.fieldOf("family").forGetter(InputGroupConfigurationData::family),
-            ConfigurationCodecs.INTEGER.validate(value -> value == InputGroup.SHARED || value > 0 ? DataResult.success(value) : DataResult.error(() -> "Invalid group"))
+            ConfigurationCodecs.INTEGER.validate(value -> InputGroup.valid(value) ? DataResult.success(value) : DataResult.error(() -> "Invalid group"))
                     .fieldOf("number").forGetter(InputGroupConfigurationData::number))
             .apply(instance, InputGroupConfigurationData::new));
 

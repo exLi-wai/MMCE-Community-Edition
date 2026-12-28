@@ -16,6 +16,7 @@ import com.lw.modularmachine.client.upgrade.UpgradeItemTooltips;
 import com.lw.modularmachine.config.MachineClientConfig;
 import com.lw.modularmachine.integration.kubejs.client.KubeJSControllerClientBridge;
 import com.lw.modularmachine.integration.kubejs.gui.KubeJSGuiInstaller;
+import com.lw.modularmachine.machine.appearance.ControllerAppearance;
 import com.lw.modularmachine.machine.blueprint.BlueprintPreviewActions;
 import com.lw.modularmachine.machine.selection.RangedConstructToolActions;
 import com.lw.modularmachine.util.Mods;
@@ -54,6 +55,7 @@ public final class ClientBootstrap {
         modEventBus.addListener(ClientRenderRegistration::wrapComponentModels);
         modEventBus.addListener(MachineColorHandlers::registerBlocks);
         modEventBus.addListener(MachineColorHandlers::registerItems);
+        modEventBus.addListener(ClientMachineItems::filterCreativeTab);
         modEventBus.addListener(ClientScreenRegistration::register);
     }
 
@@ -80,6 +82,7 @@ public final class ClientBootstrap {
     }
 
     private static void registerClientBridges() {
+        ControllerAppearance.setClientColorLookup(ClientMachineCatalog::color);
         RangedConstructToolActions.setClientUse(RangedSelectionClient::use);
         BlueprintPreviewActions.setClientOpener(machine -> Minecraft.getInstance().setScreen(new MachineDetailsScreen(machine)));
         KubeJSControllerClientBridge.setInstaller(ControllerClientPublisher::install);

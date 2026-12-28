@@ -1,13 +1,11 @@
 package com.lw.modularmachine.api.hatch;
 
-import com.lw.modularmachine.api.component.ResourceType;
-
 import net.minecraft.resources.ResourceLocation;
 
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 
@@ -17,10 +15,10 @@ public record ExternalHatchSpec(
                                 List<HatchChannelDeclaration> channels,
                                 @Nullable ResourceLocation uiTemplate) {
 
-    public static final int MAX_CHANNEL_ID_LENGTH = 64;
-    public static final int MAX_MODULES = 64;
-    public static final int MAX_SLOT_SEGMENTS = 128;
-    public static final int MAX_CONTAINER_SLOTS = Short.MAX_VALUE;
+    public static final int MAX_CHANNEL_ID_LENGTH = HatchFeatures.MAX_CHANNEL_ID_LENGTH;
+    public static final int MAX_MODULES = HatchFeatures.MAX_MODULES;
+    public static final int MAX_SLOT_SEGMENTS = HatchFeatures.MAX_SLOT_SEGMENTS;
+    public static final int MAX_CONTAINER_SLOTS = HatchFeatures.MAX_CONTAINER_SLOTS;
 
     /** Starts an immutable hatch declaration for the add-on's registered block ID. */
     public static Builder builder(ResourceLocation id) {
@@ -44,58 +42,13 @@ public record ExternalHatchSpec(
             throw new IllegalArgumentException("External port " + id + " requires at least one channel");
         }
 
-        var ids = new HashSet<String>();
-        int modules = 0;
-        int itemChannels = 0;
-        long itemSlots = 0;
+        var byId = new LinkedHashMap<String, HatchChannelDeclaration>();
         for (var channel : channels) {
-            if (!ids.add(channel.id())) {
+            if (byId.putIfAbsent(channel.id(), channel) != null) {
                 throw new IllegalArgumentException("External port " + id + " has duplicate channel ID '" + channel.id() + "'");
             }
-            if (!channel.id().matches("[a-z][a-z0-9_]*")) {
-                throw new IllegalArgumentException("Invalid channel ID '" + channel.id() + "' in external port " + id);
-            }
-            if (channel.id().length() > MAX_CHANNEL_ID_LENGTH) {
-                throw new IllegalArgumentException(
-                        "Channel ID '" + channel.id() + "' exceeds the 64-character HatchItemSlots limit in " + id);
-            }
-            if (channel.resource() != ResourceType.ITEM) {
-                requireModuleName(id, "gauge_", channel.id());
-                modules++;
-            }
-            if (channel.resource() != ResourceType.ENERGY) {
-                requireModuleName(id, "io_", channel.id());
-                modules++;
-                if (channel.direction() == HatchDirection.INPUT) {
-                    requireModuleName(id, "group_", channel.id());
-                    modules++;
-                }
-            }
-            if (channel.resource() == ResourceType.ITEM) {
-                itemChannels++;
-                itemSlots += channel.capacity();
-            }
         }
-
-        int slotSegments = itemChannels + 2;
-        if (slotSegments > MAX_SLOT_SEGMENTS) {
-            throw new IllegalArgumentException(
-                    "External port " + id + " derives " + slotSegments + " SlotPlan segments, maximum is 128");
-        }
-        if (modules > MAX_MODULES) {
-            throw new IllegalArgumentException("External port " + id + " derives " + modules + " modules, maximum is 64");
-        }
-        if (itemSlots + 36 > MAX_CONTAINER_SLOTS) {
-            throw new IllegalArgumentException(
-                    "External port " + id + " has " + itemSlots + " item slots plus 36 player slots, exceeding " + Short.MAX_VALUE);
-        }
-    }
-
-    private static void requireModuleName(ResourceLocation hatchId, String prefix, String channelId) {
-        if (prefix.length() + channelId.length() > 64) {
-            throw new IllegalArgumentException(
-                    "Channel ID '" + channelId + "' makes module instance '" + prefix + channelId + "' exceed the 64-character limit in " + hatchId);
-        }
+        HatchFeatures.validateLayout("External port " + id, byId);
     }
 
     /** Fluent declaration helper. {@link #build()} takes an immutable snapshot. */

@@ -2,15 +2,18 @@ package com.lw.modularmachine.gametest;
 
 import com.lw.modularmachine.api.component.BlockEntityVisualState;
 import com.lw.modularmachine.api.component.MachineColorable;
+import com.lw.modularmachine.api.hatch.HatchTier;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
+import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
-import com.lw.modularmachine.machine.component.HatchTier;
 import com.lw.modularmachine.machine.parallel.ParallelControllerTier;
 import com.lw.modularmachine.machine.structure.StructureService;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParser;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
 
@@ -24,9 +27,89 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import com.google.gson.JsonParser;
+
+import java.util.HashMap;
+
 @GameTestHolder("mmcece")
 @PrefixGameTestTemplate(false)
 public final class MachineColorGameTests {
+
+    @GameTest(template = "empty16", batch = "controller_color_reload", timeoutTicks = 120)
+    public static void controllers_keep_live_definition_tints_inside_another_structure(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var origin = helper.absolutePos(new BlockPos(7, 5, 7));
+        var machine = ResourceLocation.parse("mmcece:test_recipe_lifecycle");
+        var outerId = ResourceLocation.parse("mmcece:test_outer_color");
+        var original = StructureService.definitionsSnapshot();
+        var definitions = new HashMap<>(original);
+        definitions.put(outerId, MachineDefinitionParser.parse(outerId, JsonParser.parseString("""
+                {"color":"#C12345","parts":[
+                    {"offset":[-1,0,1],"block":"mmcece:machine_controller"},
+                    {"offset":[1,0,1],"block":"mmcece:factory_controller"},
+                    {"offset":[0,0,1],"block":"item_input"}
+                ]}
+                """).getAsJsonObject()));
+        try {
+            StructureService.replaceDefinitions(definitions);
+            var state = MachineControllerBlock.withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY);
+            level.setBlockAndUpdate(origin, state);
+            var outer = (MachineControllerBlockEntity) level.getBlockEntity(origin);
+            var pos = origin.offset(-1, 0, 1);
+            level.setBlockAndUpdate(pos, state);
+            level.setBlockAndUpdate(pos.east(2), MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState());
+            level.setBlockAndUpdate(pos.east(), MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
+            var ordinary = (MachineControllerBlockEntity) level.getBlockEntity(pos);
+            var factory = (FactoryControllerBlockEntity) level.getBlockEntity(pos.east(2));
+            var hatch = (MachineHatchBlockEntity) level.getBlockEntity(pos.east());
+            var ordinaryTint = ordinary.machineTint();
+            var factoryTint = factory.machineTint();
+            ordinary.bindMachine(machine);
+            factory.bindMachine(machine);
+            outer.bindMachine(outerId);
+            for (int round = 0; round < 2; round++) {
+                hatch.setMachineColor(0xFFFFFF);
+                StructureService.requestAudit(outer);
+                for (int work = 0; work < 1000 && (!outer.canCommitProduction() || StructureService.pendingWorkCount(outer) != 0); work++) {
+                    StructureService.advance(level, 1, 1, 50_000_000L);
+                }
+                helper.assertTrue(
+                        outer.canCommitProduction() && hatch.machineColor() == 0xC12345 && StructureService.pendingWorkCount(outer) == 0,
+                        "Read-only parts blocked color publication or left work queued");
+                assertReadOnlyController(helper, ordinary);
+                assertReadOnlyController(helper, factory);
+            }
+            definitions.put(machine, MachineDefinitionParser.parse(machine, JsonParser.parseString("""
+                    {"color":"#AB1234","parts":[{"offset":[1,0,0],"block":"minecraft:stone"}]}
+                    """).getAsJsonObject()));
+            StructureService.replaceDefinitions(definitions);
+            helper.assertTrue(
+                    ordinaryTint.color() == 0xAB1234 && factoryTint.color() == 0xAB1234,
+                    "Live controller tints missed a definition replacement");
+            definitions.remove(machine);
+            StructureService.replaceDefinitions(definitions);
+            helper.assertTrue(
+                    ordinaryTint.color() == 0x38A6D2 && factoryTint.color() == 0x38A6D2,
+                    "Missing definition did not fall back to the startup color");
+        } finally {
+            StructureService.replaceDefinitions(original);
+        }
+        helper.succeed();
+    }
+
+    private static void assertReadOnlyController(GameTestHelper helper, MMBaseBlockEntity controller) {
+        var registries = helper.getLevel().registryAccess();
+        helper.assertFalse(controller.acceptsStructureColor(), "Controller accepts a structure tint");
+        helper.assertTrue(controller.machineColor() == 0x38A6D2, "Other structure overwrote a controller tint");
+        controller.setMachineColor(0x234567);
+        controller.machineTint().assign(0x123456);
+        helper.assertTrue(
+                controller.machineTint().color() == 0x38A6D2 && !controller.machineColorAssigned(),
+                "A controller acquired an explicit tint through a direct edit");
+        helper.assertFalse(
+                controller.saveWithFullMetadata(registries).contains(MachineColorable.COLOR_TAG) || controller.getUpdateTag(registries).contains(MachineColorable.COLOR_TAG),
+                "Controller saved or synchronized a mutable casing tint");
+    }
 
     @GameTest(template = "empty16", batch = "machine_color", timeoutTicks = 80)
     public static void hatch_persists_first_explicit_default_color_and_ignores_reassignment(GameTestHelper helper) {
@@ -39,6 +122,7 @@ public final class MachineColorGameTests {
         var neighbor = (MachineHatchBlockEntity) level.getBlockEntity(pos.east());
         var registries = level.registryAccess();
         int defaultColor = hatch.machineColor();
+        helper.assertTrue(hatch.acceptsStructureColor(), "Ordinary hatch rejected structure colors");
         helper
                 .assertFalse(hatch.machineTint() instanceof BlockEntityVisualState, "Public tint exposes snapshot restoration");
         helper.assertFalse(hatch.machineColorAssigned(), "New port color already explicit");
@@ -47,8 +131,10 @@ public final class MachineColorGameTests {
                 "New port saved a color");
         var chunk = level.getChunkAt(pos);
         try {
+            long revision = StructureService.worldRevision(level);
             chunk.setUnsaved(false);
             hatch.setMachineColor(defaultColor | 0xFF000000);
+            helper.assertTrue(StructureService.worldRevision(level) == revision + 1, "First explicit tint must notify the port once");
             helper.assertTrue(
                     chunk.isUnsaved() && hatch.machineColorAssigned(),
                     "First default-color assignment did not mark the port changed");
@@ -61,9 +147,11 @@ public final class MachineColorGameTests {
                     restored != null && restored.machineColorAssigned() && restored.machineColor() == defaultColor,
                     "Reload lost the explicit default color");
             level.setBlockEntity(restored);
+            revision = StructureService.worldRevision(level);
             chunk.setUnsaved(false);
             restored.setMachineColor(defaultColor);
             helper.assertFalse(chunk.isUnsaved(), "Same normalized color marked the rebuilt port changed");
+            helper.assertTrue(StructureService.worldRevision(level) == revision, "Unchanged tint published a resource change");
             int changedColor = defaultColor ^ 0x00FFFF;
             restored.setMachineColor(changedColor);
             helper.assertTrue(chunk.isUnsaved() && restored.machineColor() == changedColor, "A changed RGB was ignored");
@@ -95,6 +183,7 @@ public final class MachineColorGameTests {
                     .defaultBlockState();
             level.setBlockAndUpdate(position, state);
             var parallel = (ParallelControllerBlockEntity) level.getBlockEntity(position);
+            helper.assertTrue(parallel.acceptsStructureColor(), "Parallel controller rejected structure colors");
             parallel.setMachineColor(0x38A6D2);
             helper.assertTrue(
                     restoredColor(parallel, position, state, level),

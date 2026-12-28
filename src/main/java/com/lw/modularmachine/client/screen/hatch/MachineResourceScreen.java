@@ -64,7 +64,7 @@ public final class MachineResourceScreen extends HatchAutoIoScreen<MachineResour
         panel.add(new CustomDrawElement(UiLayer.BEHIND_SLOTS, area, context -> {
             drawGaugeFill(context.graphics());
             BAR.draw(context.graphics(), 0, 0, 176, 0, GAUGE.width(), GAUGE.height());
-        }, (event, source, actions) -> event.kind() == UiEvent.Kind.PRESS && event.code() == 0 && menu.hatch().resources().kind().resource() != ResourceType.ENERGY && interact()));
+        }, (event, source, actions) -> event.kind() == UiEvent.Kind.PRESS && event.code() == 0 && menu.hatch().resources().spec().supportsContainer() && interact()));
         panel.add(new CustomDrawElement(UiLayer.OVERLAY, area, context -> {
             if (!isAutoIoPanelOpen() && context.hovered() && menu.status() != null) {
                 context.tooltip(gaugeTooltip(menu.status()));

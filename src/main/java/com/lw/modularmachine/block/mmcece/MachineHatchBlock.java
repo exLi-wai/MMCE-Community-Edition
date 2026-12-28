@@ -4,9 +4,9 @@ import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.block.HatchBlock;
 import com.lw.modularmachine.block.MMBaseBlock;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
-import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
 import com.lw.modularmachine.machine.component.HatchDefinition;
 import com.lw.modularmachine.machine.component.HatchKind;
+import com.lw.modularmachine.machine.component.HatchResourceAccess;
 import com.lw.modularmachine.machine.component.HatchSpec;
 import com.lw.modularmachine.menu.hatch.HatchMenuHost;
 import com.lw.modularmachine.util.minecraft.energy.EnergyDisplay;
@@ -23,7 +23,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
-import net.neoforged.neoforge.fluids.FluidUtil;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -43,6 +42,8 @@ public final class MachineHatchBlock extends MMBaseBlock<MachineHatchBlockEntity
             MachineHatchBlock::appendChemicalTooltip);
     private final HatchDefinition definition;
     private final boolean legacyAliases;
+    private final boolean analogOutput;
+    private final HatchResourceAccess.Containers containers;
 
     public MachineHatchBlock(Properties properties, HatchDefinition definition) {
         this(properties, definition, true);
@@ -54,6 +55,8 @@ public final class MachineHatchBlock extends MMBaseBlock<MachineHatchBlockEntity
             throw new IllegalArgumentException("Network channels require a network block");
         }
         this.definition = definition;
+        analogOutput = definition.channels().stream().anyMatch(channel -> channel.spec().supportsComparator());
+        containers = new HatchResourceAccess.Containers(definition);
         this.legacyAliases = legacyAliases;
     }
 
@@ -75,13 +78,9 @@ public final class MachineHatchBlock extends MMBaseBlock<MachineHatchBlockEntity
         return legacyAliases ? HatchBlock.super.selectionId(blockId) : blockId.toString();
     }
 
-    private boolean hasResource(ResourceType type) {
-        return definition.channels().stream().anyMatch(channel -> channel.spec().kind().resource() == type);
-    }
-
     @Override
     protected boolean hasAnalogOutputSignal(BlockState state) {
-        return definition.channels().stream().anyMatch(channel -> channel.spec().kind().resource() != ResourceType.CHEMICAL);
+        return analogOutput;
     }
 
     @Override
@@ -103,6 +102,7 @@ public final class MachineHatchBlock extends MMBaseBlock<MachineHatchBlockEntity
         for (var channel : definition.channels()) {
             var spec = channel.spec();
             TOOLTIPS.get(spec.kind().resource()).accept(spec, tooltip);
+            appendInputGroupTooltip(spec, tooltip);
         }
         return List.copyOf(tooltip);
     }
@@ -110,12 +110,10 @@ public final class MachineHatchBlock extends MMBaseBlock<MachineHatchBlockEntity
     private static void appendItemTooltip(HatchSpec spec, List<Component> tooltip) {
         int slots = spec.itemSlots();
         tooltip.add(Component.translatable(slots == 1 ? "tooltip.mmcece.item_bus.slot" : "tooltip.mmcece.item_bus.slots", slots).withStyle(ChatFormatting.GRAY));
-        appendInputGroupTooltip(spec, tooltip);
     }
 
     private static void appendFluidTooltip(HatchSpec spec, List<Component> tooltip) {
         tooltip.add(Component.translatable("tooltip.mmcece.fluid_hatch.capacity", spec.fluidCapacity()).withStyle(ChatFormatting.GRAY));
-        appendInputGroupTooltip(spec, tooltip);
     }
 
     private static void appendEnergyTooltip(HatchSpec spec, List<Component> tooltip) {
@@ -136,11 +134,10 @@ public final class MachineHatchBlock extends MMBaseBlock<MachineHatchBlockEntity
 
     private static void appendChemicalTooltip(HatchSpec spec, List<Component> tooltip) {
         tooltip.add(Component.translatable("tooltip.mmcece.chemical_hatch.capacity", spec.chemicalCapacity()).withStyle(ChatFormatting.GRAY));
-        appendInputGroupTooltip(spec, tooltip);
     }
 
     private static void appendInputGroupTooltip(HatchSpec spec, List<Component> tooltip) {
-        if (spec.kind().isInput()) {
+        if (spec.supportsInputGroup()) {
             tooltip.add(Component.translatable("tooltip.mmcece.input_group").withStyle(ChatFormatting.GRAY));
         }
     }
@@ -152,49 +149,23 @@ public final class MachineHatchBlock extends MMBaseBlock<MachineHatchBlockEntity
 
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
-        if (!player.isSecondaryUseActive() && hasResource(ResourceType.CHEMICAL) && ChemicalPlatform.hasContainer(stack)) {
-            if (level.isClientSide) {
-                return ItemInteractionResult.SUCCESS;
-            }
-            var hatch = getBlockEntity(level, pos);
-            if (hatch != null) {
-                for (var target : hatch.supported(ResourceType.CHEMICAL)) {
-                    if (ChemicalPlatform.interact(player, hand, target)) {
-                        return ItemInteractionResult.CONSUME;
-                    }
-                }
-            }
+        if (player.isSecondaryUseActive()) {
+            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         }
-        if (!player.isSecondaryUseActive() && hasResource(ResourceType.FLUID) && FluidUtil.getFluidHandler(stack).isPresent()) {
-            if (level.isClientSide) {
-                return ItemInteractionResult.SUCCESS;
-            }
-            var hatch = getBlockEntity(level, pos);
-            if (hatch != null) {
-                for (var target : hatch.supported(ResourceType.FLUID)) {
-                    if (target.fluids().interact(player, hand)) {
-                        return ItemInteractionResult.CONSUME;
-                    }
-                }
-            }
+        if (level.isClientSide) {
+            return containers.accepts(stack) ? ItemInteractionResult.SUCCESS : ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         }
-        return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        var hatch = getBlockEntity(level, pos);
+        return hatch != null && containers.interact(hatch, player, hand) ? ItemInteractionResult.CONSUME : ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
     }
 
     @Override
     public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
-        if (!state.is(newState.getBlock()) && !isMoving && !level.isClientSide && hasResource(ResourceType.ITEM)) {
+        if (!state.is(newState.getBlock()) && !isMoving && !level.isClientSide) {
             var hatch = getBlockEntity(level, pos);
-            if (hatch != null) {
-                for (var target : hatch.supported(ResourceType.ITEM)) {
-                    for (int slot = 0; slot < target.inventory().getSlots(); slot++) {
-                        ItemStack stack = target.inventory().getStackInSlot(slot);
-                        if (!stack.isEmpty()) {
-                            target.inventory().setStackInSlot(slot, ItemStack.EMPTY);
-                            popResource(level, pos, stack);
-                        }
-                    }
-                }
+            if (hatch != null && hatch.getBlockState().is(this)) {
+                var origin = pos.immutable();
+                hatch.dropContents(stack -> popResource(level, origin, stack));
             }
         }
         super.onRemove(state, level, pos, newState, isMoving);

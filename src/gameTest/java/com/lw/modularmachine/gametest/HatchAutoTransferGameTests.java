@@ -1,11 +1,15 @@
 package com.lw.modularmachine.gametest;
 
+import com.lw.modularmachine.api.component.BlockEntityVisualState;
 import com.lw.modularmachine.api.component.ChemicalStackData;
+import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.component.ResourceHatchHost;
 import com.lw.modularmachine.menu.hatch.HatchAutoIoMenu;
+import com.lw.modularmachine.menu.hatch.MachineResourceMenu;
+import com.lw.modularmachine.network.machine.MachinePayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
 
@@ -17,6 +21,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -26,6 +32,9 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -64,6 +73,72 @@ public final class HatchAutoTransferGameTests {
             var battery = BATTERIES.get(barrel);
             return battery != null && battery.side() == side ? battery.energy() : null;
         });
+    }
+
+    @GameTest(template = "empty16")
+    public static void worldAndMenuUseTheSameOffhandContainerAndDetachedStatus(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var pos = helper.absolutePos(new BlockPos(4, 4, 4));
+        var hatch = hatch(helper, pos, HatchKind.FLUID_INPUT);
+        var player = FakePlayerFactory.get(level, new GameProfile(new UUID(0, 0xAC714), "port_bucket"));
+        var hand = InteractionHand.OFF_HAND;
+        player.setGameMode(GameType.SURVIVAL);
+        player.setPos(pos.getX() + 0.5, pos.getY() - 1, pos.getZ() - 2);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
+        player.setItemInHand(hand, new ItemStack(Items.WATER_BUCKET));
+        var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.NORTH, pos, false);
+        try {
+            player.setShiftKeyDown(true);
+            hatch.getBlockState().useItemOn(player.getItemInHand(hand), level, player, hand, hit);
+            helper.assertTrue(hatch.resources().fluidTank().isEmpty(), "Sneaking emptied the container");
+            player.setShiftKeyDown(false);
+            player.gameMode.useItemOn(player, level, player.getItemInHand(hand), hand, hit);
+            var snapshot = MachinePayloads.resourceStatus(hatch);
+            helper.assertTrue(snapshot.amount() == 1000 && player.getItemInHand(hand).is(Items.BUCKET), "World action did not empty one bucket");
+            snapshot.fluid().setAmount(7);
+            var menu = (MachineResourceMenu) hatch.createMenu(3, player.getInventory(), player);
+            player.containerMenu = menu;
+            helper.assertTrue(menu.interact(player, hand) && player.getItemInHand(hand).is(Items.WATER_BUCKET), "Menu did not refill offhand");
+            helper.assertTrue(hatch.resources().fluidTank().isEmpty() && snapshot.fluid().getAmount() == 1000, "Snapshot aliases live storage");
+            helper.assertFalse(menu.interact(player, InteractionHand.MAIN_HAND), "Stick transferred fluid");
+            helper.assertTrue(player.getMainHandItem().is(Items.STICK) && hatch.resources().fluidTank().isEmpty(), "Rejected transfer changed resources");
+        } finally {
+            player.setShiftKeyDown(false);
+            player.containerMenu = player.inventoryMenu;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty16")
+    public static void movingInventoryDoesNotScatterDrops(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var pos = helper.absolutePos(new BlockPos(4, 4, 4));
+        var hatch = hatch(helper, pos, HatchKind.ITEM_OUTPUT);
+        hatch.resources().inventory().setStackInSlot(0, new ItemStack(Items.EMERALD, 4));
+        hatch.getBlockState().onRemove(level, pos, Blocks.AIR.defaultBlockState(), true);
+        helper.assertValueEqual(hatch.resources().inventory().getStackInSlot(0).getCount(), 4, "Movement drained the old inventory");
+        helper.assertTrue(level.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(1)).isEmpty(), "Moving block scattered items");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty16")
+    public static void replacementDropsCommittedInventoryOnceAndRetainsTintInSave(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var pos = helper.absolutePos(new BlockPos(4, 4, 4));
+        var hatch = hatch(helper, pos, HatchKind.ITEM_INPUT);
+        hatch.setMachineColor(0xAB112233);
+        var data = hatch.saveWithoutMetadata(level.registryAccess());
+        helper.assertTrue(data.getInt(MachineColorable.COLOR_TAG) == 0x112233 && !(hatch.machineTint() instanceof BlockEntityVisualState), "Wrong tint or exposed restore");
+        hatch.resources().inventory().setStackInSlot(0, new ItemStack(Items.EMERALD, 7));
+        var state = hatch.getBlockState();
+        state.onRemove(level, pos, state, false);
+        helper.assertValueEqual(hatch.resources().inventory().getStackInSlot(0).getCount(), 7, "Same block inventory");
+        level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        hatch.dropContents(stack -> helper.fail("Detached hatch dropped twice"));
+        int dropped = level.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(1)).stream()
+                .map(ItemEntity::getItem).filter(stack -> stack.is(Items.EMERALD)).mapToInt(ItemStack::getCount).sum();
+        helper.assertValueEqual(dropped, 7, "Actual removal drops");
+        helper.succeed();
     }
 
     @GameTest(template = "empty16", timeoutTicks = 220)

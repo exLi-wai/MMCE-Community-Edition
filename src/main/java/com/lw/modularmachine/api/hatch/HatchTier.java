@@ -1,4 +1,4 @@
-package com.lw.modularmachine.machine.component;
+package com.lw.modularmachine.api.hatch;
 
 import com.lw.modularmachine.api.component.ResourceType;
 
@@ -46,26 +46,34 @@ public record HatchTier(String name, long capacity, long transferLimit) {
             new HatchTier("ludicrous", 524_288, 131_072),
             new HatchTier("ultimate", 2_097_152, 131_072));
 
-    public static final List<HatchTier> CHEMICALS = List.of(
-            new HatchTier("tiny", 100, 0),
-            new HatchTier("small", 400, 0),
-            new HatchTier("normal", 1_000, 0),
-            new HatchTier("reinforced", 2_000, 0),
-            new HatchTier("big", 4_500, 0),
-            new HatchTier("huge", 8_000, 0),
-            new HatchTier("ludicrous", 16_000, 0),
-            new HatchTier("vacuum", 32_000, 0));
+    // The built-in defaults coincide. Runtime configuration remains independent.
+    public static final List<HatchTier> CHEMICALS = FLUIDS;
+    public static final int MAX_ITEM_SLOTS = 1024;
+
+    private static final Map<ResourceType, List<HatchTier>> PRESETS = Map.of(
+            ResourceType.ITEM, ITEMS, ResourceType.FLUID, FLUIDS,
+            ResourceType.ENERGY, ENERGY, ResourceType.CHEMICAL, CHEMICALS);
+
+    public static void validateLimits(ResourceType resource, long capacity, long transferLimit) {
+        if (capacity <= 0 || transferLimit < 0) {
+            throw new IllegalArgumentException("Port channel capacity must be positive and transfer limit non-negative");
+        }
+        if (resource == ResourceType.ITEM && (capacity > MAX_ITEM_SLOTS || transferLimit != 0)) {
+            throw new IllegalArgumentException("Item channel slots must be between 1 and " + MAX_ITEM_SLOTS);
+        }
+        if (resource == ResourceType.FLUID && (capacity > Integer.MAX_VALUE || transferLimit != 0)) {
+            throw new IllegalArgumentException("Fluid channel capacity must fit a positive integer");
+        }
+        if (resource == ResourceType.CHEMICAL && transferLimit != 0) {
+            throw new IllegalArgumentException("Chemical channel transfer limit must be zero");
+        }
+        if (!PRESETS.containsKey(resource)) {
+            throw new IllegalArgumentException("Unsupported external port resource: " + resource.id());
+        }
+    }
 
     public static List<HatchTier> forResource(ResourceType resource) {
-        var tiers = Map.of(
-                ResourceType.ITEM,
-                ITEMS,
-                ResourceType.FLUID,
-                FLUIDS,
-                ResourceType.ENERGY,
-                ENERGY,
-                ResourceType.CHEMICAL,
-                CHEMICALS).get(resource);
+        var tiers = PRESETS.get(resource);
         if (tiers == null) {
             throw new IllegalArgumentException("No native hatch tiers for resource: " + resource.id());
         }

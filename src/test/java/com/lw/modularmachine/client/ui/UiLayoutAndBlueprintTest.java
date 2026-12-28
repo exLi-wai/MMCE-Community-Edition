@@ -1,9 +1,9 @@
 package com.lw.modularmachine.client.ui;
 
 import com.lw.modularmachine.api.component.ResourceType;
+import com.lw.modularmachine.api.hatch.HatchTier;
 import com.lw.modularmachine.machine.component.HatchBuilder;
 import com.lw.modularmachine.machine.component.HatchDefinition;
-import com.lw.modularmachine.machine.component.HatchTier;
 import com.lw.modularmachine.menu.PlayerInventorySlots.Position;
 import com.lw.modularmachine.menu.hatch.HatchItemSlots;
 import com.lw.modularmachine.menu.hatch.HatchMenuModules;

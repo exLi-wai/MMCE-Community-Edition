@@ -8,6 +8,7 @@ import com.lw.modularmachine.storage.TransactionalChemicalTank;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.fluids.FluidStack;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -20,7 +21,7 @@ import java.util.function.Predicate;
  * Physical chemical tanks. Optional platform handlers translate only the stack
  * representation.
  */
-public final class ChemicalStorageComponent extends TankStorageComponent<ChemicalStackData> {
+public final class ChemicalStorageComponent extends TankStorageComponent<ChemicalStackData> implements StorageGauge {
 
     private TransactionalChemicalTank[] tanks;
     private final TankView[] views;
@@ -41,6 +42,21 @@ public final class ChemicalStorageComponent extends TankStorageComponent<Chemica
         Arrays.setAll(tanks, index -> new TransactionalChemicalTank(capacity, this::checkThread, this::beforeWrite, this::changed));
         views = new TankView[count];
         Arrays.setAll(views, TankView::new);
+    }
+
+    @Override
+    public long amount() {
+        return tanks[0].getAmount();
+    }
+
+    @Override
+    public long capacity(int tank) {
+        return tanks[tank].getCapacity();
+    }
+
+    @Override
+    public Snapshot snapshot() {
+        return new Snapshot(amount(), capacity(0), 0, FluidStack.EMPTY, tanks[0].getStack());
     }
 
     public TankView tank(int index) {

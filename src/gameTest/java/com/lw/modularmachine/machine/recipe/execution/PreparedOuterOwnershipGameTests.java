@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.recipe.RecipeRunStatus;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
@@ -11,7 +10,6 @@ import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.factory.run.FactoryRunSet;
 import com.lw.modularmachine.machine.factory.run.FactoryRunSetCodec;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
@@ -264,9 +262,8 @@ public final class PreparedOuterOwnershipGameTests {
                            MachineHatchBlockEntity items,
                            MachineHatchBlockEntity energy) {}
 
-    private static final class RecordingKeyedHatch extends MMBaseBlockEntity implements MachineColorable, KeyedResourceHatch {
+    private static final class RecordingKeyedHatch extends MMBaseBlockEntity implements KeyedResourceHatch {
 
-        private final MachineColorState colorState = addComponent(new MachineColorState(this));
         private final KeyedStock stock = new KeyedStock(64);
         private final List<ReplenishmentProof> proofs = new ArrayList<>();
         private final List<ReplenishmentProof> detached = new ArrayList<>();
@@ -286,11 +283,6 @@ public final class PreparedOuterOwnershipGameTests {
 
         private RecordingKeyedHatch(BlockPos position, BlockState state) {
             super(MachineRegistries.PIPE_ESSENTIA_ENTITY.get(), position, state, ClientSync.FULL);
-        }
-
-        @Override
-        public MachineColorable.Tint machineTint() {
-            return colorState.tint();
         }
 
         private void arm(Fault fault, boolean factory, StructureService.StructureSubject owner, FrozenRecipeRun run, HolderLookup.Provider registries) {

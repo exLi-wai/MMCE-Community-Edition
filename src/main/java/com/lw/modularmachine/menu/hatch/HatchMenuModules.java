@@ -1,10 +1,10 @@
 package com.lw.modularmachine.menu.hatch;
 
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.api.component.ResourceType;
+import com.lw.modularmachine.api.hatch.HatchFeatures.Module;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
+import com.lw.modularmachine.machine.component.HatchConfigurationState;
 import com.lw.modularmachine.machine.component.HatchDefinition;
-import com.lw.modularmachine.machine.component.HatchResourceAccess;
 import com.lw.modularmachine.menu.module.MenuModule;
 import com.lw.modularmachine.menu.module.MenuModuleSession;
 import com.lw.modularmachine.menu.module.MenuModuleView;
@@ -13,13 +13,13 @@ import com.lw.modularmachine.menu.module.ModuleDescriptor;
 import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.menu.module.UiBindingSource;
 import com.lw.modularmachine.menu.module.UiBindingValue;
-import com.lw.modularmachine.network.machine.MachinePayloads;
 
 import net.minecraft.core.Direction;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -86,16 +86,13 @@ public final class HatchMenuModules {
     public static List<ModuleDescriptor> descriptors(HatchDefinition definition) {
         var modules = new ArrayList<ModuleDescriptor>();
         for (var channel : definition.channels()) {
-            var kind = channel.spec().kind();
-            String id = channel.id();
-            if (kind.resource() != ResourceType.ITEM) {
-                modules.add(GAUGE.descriptor("gauge_" + id, modules.size()));
-            }
-            if (kind.resource() != ResourceType.ENERGY) {
-                modules.add(AUTO_IO.descriptor("io_" + id, modules.size()));
-                if (kind.isInput()) {
-                    modules.add(GROUP.descriptor("group_" + id, modules.size()));
-                }
+            for (var module : channel.spec().modules()) {
+                String name = module.instanceId(channel.id());
+                modules.add(switch (module) {
+                    case GAUGE -> GAUGE.descriptor(name, modules.size());
+                    case AUTO_IO -> AUTO_IO.descriptor(name, modules.size());
+                    case GROUP -> GROUP.descriptor(name, modules.size());
+                });
             }
         }
         return List.copyOf(modules);
@@ -113,20 +110,19 @@ public final class HatchMenuModules {
             String id = name.substring(name.indexOf('_') + 1);
             var target = host.resources(id);
             var settings = target.configuration();
-            if (name.startsWith("io_")) {
+            if (Module.AUTO_IO.matches(name)) {
                 modules.add(faces(host, viewer, id, name, index));
-            } else if (name.startsWith("group_")) {
+            } else if (Module.GROUP.matches(name)) {
                 modules.add(GROUP.bind(name, index,
                         () -> new MenuModule.Snapshot<>(settings.groupRevision(), new Group(settings.inputGroup())),
                         () -> settings.canGroupInput() && host.menuValid(viewer, id) && !viewer.isSpectator(),
                         (revision, click) -> settings.groupRevision() == revision && GroupInputMenu.open(viewer, host, id, GroupInputMenu.OPEN_BUTTON)));
             } else {
-                var access = HatchResourceAccess.require(target.kind().resource());
                 modules.add(GAUGE.bind(name, index, () -> {
-                    var reading = target.schemaSupported() ? new Reading(access.amount().read(target, 0), access.capacity().read(target, 0), id) : new Reading(0, 0, id);
+                    var reading = target.schemaSupported() && !target.resourceTransactionInProgress() ? new Reading(target.displayAmount(), target.tankCapacity(0), id) : new Reading(0, 0, id);
                     return new MenuModule.Snapshot<>(target.resourceRevision(), reading);
                 }, () -> host.menuValid(viewer, id) && !viewer.isSpectator(),
-                        (revision, click) -> revision == target.resourceRevision() && MachinePayloads.interact(viewer, target)));
+                        (revision, click) -> revision == target.resourceRevision() && target.interact(viewer, viewer.getMainHandItem().isEmpty() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND)));
             }
         }
         return new MenuModuleSession(container, 1, modules, plan);
@@ -139,7 +135,7 @@ public final class HatchMenuModules {
     public record Faces(int mask, boolean editable) implements UiBindingSource {
 
         public Faces {
-            if ((mask & ~63) != 0) {
+            if (!HatchConfigurationState.validFaces(mask)) {
                 throw new IllegalArgumentException("Invalid face mask");
             }
         }
@@ -169,6 +165,6 @@ public final class HatchMenuModules {
                 () -> new MenuModule.Snapshot<>(settings.autoIoRevision(), new Faces(settings.autoIoMask(),
                         settings.canConfigureAutoIo() && host.mayConfigure(viewer, id))),
                 () -> settings.canConfigureAutoIo() && host.mayConfigure(viewer, id),
-                (revision, action) -> settings.autoIoRevision() == revision && settings.setAutoIoEnabled(action.face(), action.enabled()));
+                (revision, action) -> settings.setAutoIoEnabled(action.face(), action.enabled(), revision));
     }
 }

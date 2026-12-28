@@ -34,7 +34,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * Shared controller block appearance, geometry, orientation and ownership
  * hooks.
  */
-abstract class ControllerBlock<T extends BlockEntity> extends MMBaseBlock<T> {
+public abstract class ControllerBlock<T extends BlockEntity> extends MMBaseBlock<T> {
 
     public static final DirectionProperty FACING = BlockStateProperties.FACING;
     public static final BooleanProperty FORMED = ControllerAppearance.FORMED;

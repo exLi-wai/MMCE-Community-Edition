@@ -9,6 +9,7 @@ import com.lw.modularmachine.block.HatchBlock;
 import com.lw.modularmachine.block.mmcece.MachineHatchBlock;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.machine.component.HatchKind;
+import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
 
@@ -164,6 +165,11 @@ public final class ExternalHatchGameTestAddon {
         helper.assertTrue(
                 MachineRegistries.BLOCK_CATALOG.hasMachineTint(block),
                 "External port tint metadata missing");
+        long revision = StructureService.worldRevision(helper.getLevel());
+        hatch.setMachineColor(0x38A6D2);
+        helper.assertTrue(
+                StructureService.worldRevision(helper.getLevel()) == revision + channels.size(),
+                "Color change must notify each external port channel once");
         helper.assertTrue(
                 MachineRegistries.BLOCK_CATALOG.visibilityModels().contains(holder.getId()),
                 "External port visibility metadata missing");

@@ -1,6 +1,6 @@
 package com.lw.modularmachine.client.ui;
 
-import com.lw.modularmachine.api.component.ResourceType;
+import com.lw.modularmachine.api.hatch.HatchFeatures.Module;
 import com.lw.modularmachine.client.ui.template.UiControls.Action;
 import com.lw.modularmachine.machine.component.HatchDefinition;
 import com.lw.modularmachine.menu.hatch.HatchMenuModules;
@@ -25,31 +25,29 @@ public record HatchUiActions(Map<String, Action> buttons, UiRoot.Actions send) {
     }
 
     public boolean hasFaces(String channel) {
-        return buttons.containsKey("io_" + channel + "." + Direction.UP.getName());
+        return buttons.containsKey(Module.AUTO_IO.instanceId(channel) + "." + Direction.UP.getName());
     }
 
     public static HatchUiActions single(HatchDefinition definition, Action group, Action gauge, Action settings, BooleanSupplier editable, Consumer<Direction> toggle) {
         var buttons = new HashMap<String, Action>();
         var channel = definition.singleChannel();
-        var kind = channel.spec().kind();
+        var spec = channel.spec();
         String id = channel.id();
-        if (kind.resource() != ResourceType.ITEM) {
-            var activate = kind.resource() == ResourceType.ENERGY ? Action.DISABLED : gauge;
-            buttons.put("gauge_" + id + ".activate", activate);
+        if (spec.hasGauge()) {
+            var activate = !spec.supportsContainer() || gauge == null ? Action.DISABLED : gauge;
+            buttons.put(Module.GAUGE.instanceId(id) + ".activate", activate);
             buttons.put("gauge.activate", activate);
         }
-        if (kind.resource() != ResourceType.ENERGY) {
-            if (kind.isInput() && group != null) {
-                buttons.put("group_" + id + ".open", group);
-                buttons.put("group.open", group);
-            }
-            if (settings != null) {
-                buttons.put("auto_io.open", settings);
-                for (var face : Direction.values()) {
-                    var action = new Action(editable, () -> toggle.accept(face));
-                    buttons.put("auto_io." + face.getName(), action);
-                    buttons.put("io_" + id + "." + face.getName(), action);
-                }
+        if (spec.supportsInputGroup() && group != null) {
+            buttons.put(Module.GROUP.instanceId(id) + ".open", group);
+            buttons.put("group.open", group);
+        }
+        if (spec.supportsAutoIoSettings() && settings != null) {
+            buttons.put("auto_io.open", settings);
+            for (var face : Direction.values()) {
+                var action = new Action(editable, () -> toggle.accept(face));
+                buttons.put("auto_io." + face.getName(), action);
+                buttons.put(Module.AUTO_IO.instanceId(id) + "." + face.getName(), action);
             }
         }
         return new HatchUiActions(buttons, (index, action, bytes) -> {});
@@ -63,7 +61,7 @@ public record HatchUiActions(Map<String, Action> buttons, UiRoot.Actions send) {
         for (var descriptor : modules) {
             String name = descriptor.instanceId();
             int index = descriptor.moduleIndex();
-            if (name.startsWith("io_")) {
+            if (Module.AUTO_IO.matches(name)) {
                 var editable = UiBindingPredicate.flag(name + ".editable");
                 for (var face : Direction.values()) {
                     buttons.put(name + "." + face.getName(), new Action(() -> allowed.getAsBoolean() && editable.test(source), () -> {
@@ -72,13 +70,13 @@ public record HatchUiActions(Map<String, Action> buttons, UiRoot.Actions send) {
                         send.send(index, HatchMenuModules.SET_FACE, HatchMenuModules.AUTO_IO.encodeAction(HatchMenuModules.SET_FACE, change));
                     }));
                 }
-            } else if (name.startsWith("group_")) {
+            } else if (Module.GROUP.matches(name)) {
                 var ready = UiBindingPredicate.exists(name + ".value");
                 buttons.put(name + ".open", new Action(() -> allowed.getAsBoolean() && ready.test(source), () -> send.send(index, HatchMenuModules.ACTIVATE, new byte[0])));
             } else {
-                var channel = definition.channel(name.substring("gauge_".length())).orElseThrow();
+                var channel = definition.channel(name.substring(name.indexOf('_') + 1)).orElseThrow();
                 var supported = UiBindingPredicate.compare(name + ".capacity", UiBindingPredicate.Comparison.GT, new UiBindingValue.LongValue(0));
-                var activate = channel.spec().kind().resource() == ResourceType.ENERGY ? Action.DISABLED : new Action(
+                var activate = !channel.spec().supportsContainer() ? Action.DISABLED : new Action(
                         () -> allowed.getAsBoolean() && holding.getAsBoolean() && supported.test(source),
                         () -> send.send(index, HatchMenuModules.ACTIVATE, new byte[0]));
                 buttons.put(name + ".activate", activate);

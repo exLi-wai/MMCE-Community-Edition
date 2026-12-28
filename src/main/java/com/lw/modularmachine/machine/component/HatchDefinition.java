@@ -1,10 +1,14 @@
 package com.lw.modularmachine.machine.component;
 
+import com.lw.modularmachine.api.hatch.HatchFeatures;
+import com.lw.modularmachine.api.hatch.HatchTier;
+
 import net.minecraft.resources.ResourceLocation;
 
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,10 +27,10 @@ public record HatchDefinition(String id, List<HatchChannelSpec> channels, @Nulla
         if (channels.isEmpty()) {
             throw new IllegalArgumentException("Port definition requires a channel");
         }
-        var ids = new HashSet<String>();
+        var byId = new LinkedHashMap<String, HatchSpec>();
         var storageKeys = new HashSet<String>();
         for (var channel : channels) {
-            if (!ids.add(channel.id())) {
+            if (byId.putIfAbsent(channel.id(), channel.spec()) != null) {
                 throw new IllegalArgumentException("Duplicate port channel id: " + channel.id());
             }
             if (!storageKeys.add(channel.storageKey())) {
@@ -36,6 +40,7 @@ public record HatchDefinition(String id, List<HatchChannelSpec> channels, @Nulla
                 throw new IllegalArgumentException("Network ports require a single channel");
             }
         }
+        HatchFeatures.validateLayout(id, byId);
     }
 
     public static HatchDefinition single(String id, HatchSpec spec) {

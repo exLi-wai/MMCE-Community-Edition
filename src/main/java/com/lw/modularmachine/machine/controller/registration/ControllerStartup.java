@@ -65,14 +65,16 @@ public final class ControllerStartup {
         return overrides.getOrDefault(new Role(generated.machine(), generated.factory()), generated);
     }
 
-    static synchronized void validate(Set<ResourceLocation> machines, List<Entry> entries) {
+    static synchronized void validate(Set<ResourceLocation> machines, List<Entry> entries, Set<ResourceLocation> skipped) {
         for (var machine : roles.keySet()) {
-            if (!machines.contains(machine)) {
+            if (!machines.contains(machine) && !skipped.contains(machine)) {
                 throw new IllegalArgumentException("Controller roles reference unknown machine " + machine);
             }
         }
-        if (!entries.containsAll(overrides.values())) {
-            throw new IllegalArgumentException("Controller override requires an existing machine and enabled role");
+        for (var entry : overrides.values()) {
+            if (!skipped.contains(entry.machine()) && !entries.contains(entry)) {
+                throw new IllegalArgumentException("Controller override requires an existing machine and enabled role");
+            }
         }
         overrides.clear();
     }

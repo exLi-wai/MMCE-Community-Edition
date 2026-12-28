@@ -168,9 +168,6 @@ public final class MachineControllerBlockEntity extends ControllerBlockEntity {
 
     public MachineControllerBlockEntity(BlockPos pos, BlockState state) {
         super(MachineRegistries.CONTROLLER_ENTITY.get(), pos, state);
-        if (state.getBlock() instanceof MachineControllerBlock block && block.dedicated() != null) {
-            machineId = block.dedicated().machine();
-        }
     }
 
     @Override

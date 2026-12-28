@@ -1,10 +1,8 @@
 package com.lw.modularmachine.blockentity.naturesaura;
 
-import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.recipe.resource.buffered.RecipeBufferComponent;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -16,15 +14,9 @@ import net.minecraft.world.level.block.state.BlockState;
 import de.ellpeck.naturesaura.api.aura.chunk.IAuraChunk;
 import de.ellpeck.naturesaura.api.aura.type.IAuraType;
 
-public final class AuraInputHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, RecipeBufferComponent.Host, ServerTicking {
+public final class AuraInputHatchBlockEntity extends MMBaseBlockEntity implements RecipeBufferComponent.Host, ServerTicking {
 
     private final RecipeBufferComponent buffer;
-    private final MachineColorState colorState = addComponent(new MachineColorState(this));
-
-    @Override
-    public MachineColorable.Tint machineTint() {
-        return colorState.tint();
-    }
 
     @Override
     public RecipeBufferComponent recipeBuffer() {

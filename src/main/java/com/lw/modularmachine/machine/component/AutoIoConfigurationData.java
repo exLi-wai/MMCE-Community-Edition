@@ -19,14 +19,14 @@ import java.util.List;
 public record AutoIoConfigurationData(int mask) implements ConfigurationData {
 
     public AutoIoConfigurationData {
-        if (mask < 0 || mask > 63) {
+        if (!HatchConfigurationState.validFaces(mask)) {
             throw new IllegalArgumentException("Invalid auto IO mask");
         }
     }
 
     public static final ConfigurationType<AutoIoConfigurationData> TYPE = new ConfigurationType<>(
             ResourceLocation.parse("mmcece:auto_io"), AutoIoConfigurationData.class,
-            ConfigurationCodecs.intRange(0, 63).xmap(AutoIoConfigurationData::new, AutoIoConfigurationData::mask),
+            ConfigurationCodecs.intRange(0, HatchConfigurationState.ALL_AUTO_IO_FACES).xmap(AutoIoConfigurationData::new, AutoIoConfigurationData::mask),
             StreamCodec.of((buffer, data) -> buffer.writeByte(data.mask), buffer -> new AutoIoConfigurationData(buffer.readUnsignedByte())));
 
     @Override

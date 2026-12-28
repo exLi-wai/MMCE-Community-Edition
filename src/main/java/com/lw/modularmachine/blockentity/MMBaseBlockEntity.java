@@ -2,7 +2,9 @@ package com.lw.modularmachine.blockentity;
 
 import com.lw.modularmachine.api.component.BlockEntityComponent;
 import com.lw.modularmachine.api.component.BlockEntityVisualState;
+import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.api.component.StorageHost;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.component.StorageComponent;
 import com.lw.modularmachine.machine.configuration.ConfigurationData;
 import com.lw.modularmachine.machine.configuration.ConfigurationSnapshot;
@@ -28,13 +30,14 @@ import com.mojang.datafixers.util.Either;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Stream;
 
 /**
  * Internal host for per-instance components. Subclasses call super after their
  * load guards. Only entities with an existing full client tag should opt into
  * FULL. Visual updates never run the storage load path.
  */
-public abstract class MMBaseBlockEntity extends BlockEntity implements StorageHost {
+public abstract class MMBaseBlockEntity extends BlockEntity implements StorageHost, MachineColorable {
 
     protected enum ClientSync {
         VISUAL,
@@ -42,6 +45,7 @@ public abstract class MMBaseBlockEntity extends BlockEntity implements StorageHo
     }
 
     private final ClientSync clientSync;
+    private final Tint casingTint;
     private final List<BlockEntityComponent> components = new ArrayList<>(2);
     private final List<BlockEntityVisualState> visualStates = new ArrayList<>(1);
     private final List<ConfigurationSource> sources = new ArrayList<>(1);
@@ -51,10 +55,23 @@ public abstract class MMBaseBlockEntity extends BlockEntity implements StorageHo
     private boolean installing;
 
     protected MMBaseBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state, ClientSync clientSync) {
+        this(type, pos, state, clientSync, true);
+    }
+
+    /** A host supplying its own tint can omit the persistent casing component. */
+    protected MMBaseBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state, ClientSync clientSync, boolean installCasingColor) {
         super(type, pos, state);
         this.clientSync = Objects.requireNonNull(clientSync);
         indexConfiguration(this);
+        casingTint = installCasingColor ? addComponent(new MachineColorState(this, this::onColorChanged)).tint() : null;
     }
+
+    @Override
+    public Tint machineTint() {
+        return Objects.requireNonNull(casingTint, "A host without casing state must supply its own tint");
+    }
+
+    protected void onColorChanged() {}
 
     /**
      * Register once during construction and keep the typed component on the host.
@@ -79,6 +96,11 @@ public abstract class MMBaseBlockEntity extends BlockEntity implements StorageHo
         }
 
         return component;
+    }
+
+    /** Discover optional component capabilities in assembly order. */
+    protected final <T> Stream<T> components(Class<T> capability) {
+        return components.stream().filter(capability::isInstance).map(capability::cast);
     }
 
     private void indexConfiguration(Object owner) {

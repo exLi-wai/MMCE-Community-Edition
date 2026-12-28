@@ -132,17 +132,29 @@ final class StructureVisualState {
 
     int advanceColors(ServerLevel level, int budget) {
         int used = 0;
-        while (used < budget && colorCursor < pattern.definition.parts().size()) {
-            int index = colorCursor++;
+        // Read-only hosts cost no color writes. Still bound the work of scanning a long run of them.
+        int skipped = 0;
+        while (used < budget && skipped < 64 && colorCursor < pattern.definition.parts().size()) {
+            int index = colorCursor;
             var position = pattern.position(index);
+            if (!level.hasChunkAt(position)) {
+                break;
+            }
+            colorCursor++;
             if (level.getBlockState(position).getBlock() instanceof StatedMachineComponentBlock) {
                 if (!statedParts.get(index)) {
                     statedParts.set(index);
                     workingCursor = Math.min(workingCursor, index);
                 }
             }
-            if (level.getBlockEntity(position) instanceof MachineColorable colorable && (!colorable.machineColorAssigned() || colorable.machineColor() != pattern.definition.color())) {
-                colorable.setMachineColor(pattern.definition.color());
+            if (level.getBlockEntity(position) instanceof MachineColorable colorable) {
+                if (!colorable.acceptsStructureColor()) {
+                    skipped++;
+                    continue;
+                }
+                if (!colorable.machineColorAssigned() || colorable.machineColor() != pattern.definition.color()) {
+                    colorable.setMachineColor(pattern.definition.color());
+                }
             }
             used++;
         }

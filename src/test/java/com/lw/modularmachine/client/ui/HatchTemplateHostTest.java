@@ -1,6 +1,7 @@
 package com.lw.modularmachine.client.ui;
 
 import com.lw.modularmachine.api.client.gui.MachineGuiExtensions;
+import com.lw.modularmachine.api.hatch.HatchTier;
 import com.lw.modularmachine.client.ui.HatchUiAutoAssembler.Host;
 import com.lw.modularmachine.client.ui.HatchUiAutoAssembler.Screen;
 import com.lw.modularmachine.client.ui.template.UiControls.Action;
@@ -9,7 +10,6 @@ import com.lw.modularmachine.integration.kubejs.gui.KubeJSGuiClientBridge;
 import com.lw.modularmachine.integration.kubejs.gui.KubeJSGuiInstaller;
 import com.lw.modularmachine.machine.component.HatchBuilder;
 import com.lw.modularmachine.machine.component.HatchDefinition;
-import com.lw.modularmachine.machine.component.HatchTier;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.menu.PlayerInventorySlots.Position;
 import com.lw.modularmachine.menu.hatch.HatchItemSlots;

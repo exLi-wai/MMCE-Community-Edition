@@ -6,9 +6,11 @@ import com.lw.modularmachine.machine.orientation.PropertySpace;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
 import com.lw.modularmachine.machine.structure.StructureService;
 
+import net.minecraft.SharedConstants;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.Bootstrap;
 import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.PathPackResources;
@@ -17,6 +19,7 @@ import net.minecraft.server.packs.resources.MultiPackResourceManager;
 import net.minecraft.server.packs.resources.PreparableReloadListener;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.profiling.InactiveProfiler;
+import net.neoforged.fml.loading.LoadingModList;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -39,16 +42,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Registry-free format and reload tests; real BlockStates are covered by
- * GameTests.
- */
+/** Machine definition format and reload tests. */
 class MachineDefinitionSchemaTest {
 
     @TempDir
@@ -96,25 +95,32 @@ class MachineDefinitionSchemaTest {
     }
 
     @Test
-    void invalidTranslationCannotReplaceAnInstalledGeneration() throws Exception {
+    void invalidTranslationDropsOnlyTheBrokenMachineAndRepairRestoresIt() throws Exception {
         var config = Files.createDirectory(temporaryDirectory.resolve("configuration"));
         var pack = Files.createDirectory(temporaryDirectory.resolve("pack"));
         var previous = StructureService.definitionsSnapshot();
         try {
             Files.writeString(config.resolve("valid.json"), HATCHES);
+            Files.writeString(config.resolve("broken.json"), HATCHES);
             reloadFixturePack(config, pack).join();
             StructureService.commitStagedDefinitions(null, null);
             var accepted = StructureService.definitionsSnapshot();
-            assertTrue(accepted.containsKey(id("valid")));
+            assertEquals(Set.of(id("valid"), id("broken")), accepted.keySet());
             long epoch = StructureService.definitionEpoch();
             var invalid = json(HATCHES);
             invalid.addProperty("translation_key", "a".repeat(513));
-            Files.writeString(config.resolve("invalid.json"), invalid.toString());
-            var failure = assertThrows(CompletionException.class, () -> reloadFixturePack(config, pack).join());
-            assertTrue(failure.getCause().getMessage().contains("$.translation_key"));
+            Files.writeString(config.resolve("broken.json"), invalid.toString());
+            reloadFixturePack(config, pack).join();
             assertSame(accepted, StructureService.definitionsSnapshot());
-            assertSame(accepted, StructureService.definitionsSnapshot(null));
-            assertEquals(epoch, StructureService.definitionEpoch());
+            assertEquals(Set.of(id("valid")), StructureService.definitionsSnapshot(null).keySet());
+            StructureService.commitStagedDefinitions(null, null);
+            assertEquals(epoch + 1, StructureService.definitionEpoch());
+            assertNull(StructureService.definition(id("broken")));
+
+            Files.writeString(config.resolve("broken.json"), HATCHES);
+            reloadFixturePack(config, pack).join();
+            StructureService.commitStagedDefinitions(null, null);
+            assertEquals(accepted.keySet(), StructureService.definitionsSnapshot().keySet());
         } finally {
             StructureService.discardStagedDefinitions(null);
             StructureService.replaceDefinitions(previous);
@@ -354,12 +360,19 @@ class MachineDefinitionSchemaTest {
 
         var invalid = MachineDefinitionVariables.from(Map.of("inputs", List.of("item_input", "bad@id")))
                 .expandParts(root, "machine.json");
+        var filtered = MachineDefinitionParser.collectReferences(Map.of(ID, invalid));
+        expected.removeIf("mmcece:laser_input_hatch"::equals);
+        assertEquals(expected, filtered.references().stream().map(reference -> reference.id().toString()).toList());
+        assertEquals(expected.size(), filtered.cost().alternatives());
+
         var coordinate = assertThrows(
                 JsonParseException.class,
-                () -> MachineDefinitionParser.blockReferences(Map.of(ID, invalid)));
+                () -> MachineDefinitionParser.blockReferencesForWrite(Map.of(ID, invalid)));
         assertTrue(coordinate.getMessage().contains("$.modifiers[0].elements[1]"), coordinate.getMessage());
         invalid.remove("modifiers");
-        var dynamic = assertThrows(JsonParseException.class, () -> parse(invalid));
+        var dynamic = assertThrows(
+                JsonParseException.class,
+                () -> MachineDefinitionParser.blockReferencesForWrite(Map.of(ID, invalid)));
         assertTrue(dynamic.getMessage().contains("$.dynamic-patterns[0].parts-start[0].block[1]"), dynamic.getMessage());
     }
 
@@ -678,16 +691,14 @@ class MachineDefinitionSchemaTest {
         Files.writeString(valid, HATCHES);
 
         assertEquals(List.of(oversized, valid), MachineDefinitionFiles.startupMachineFiles(temporaryDirectory));
-        var failure = assertThrows(
+        assertThrows(
                 JsonParseException.class,
                 () -> MachineDefinitionFiles.readMachine(oversized, MachineDefinitionFiles.MAX_TOTAL_BYTES));
         assertArrayEquals(
                 HATCHES.getBytes(StandardCharsets.UTF_8),
                 MachineDefinitionFiles.readMachine(valid, MachineDefinitionFiles.MAX_TOTAL_BYTES));
-        var reload = assertThrows(
-                JsonParseException.class,
-                () -> MachineDefinitionFiles.readDefinitions(temporaryDirectory, null));
-        assertEquals(failure.getMessage(), reload.getMessage());
+        var loaded = MachineDefinitionFiles.readDefinitions(temporaryDirectory, null);
+        assertEquals(Set.of(id("b_valid")), loaded.roots().keySet());
     }
 
     @Test
@@ -733,8 +744,81 @@ class MachineDefinitionSchemaTest {
     }
 
     @Test
-    void malformedJsonCannotFallBackToAnUnownedSnapshot() throws Exception {
-        assertFailedReloadKeepsSnapshot(Map.of("valid", HATCHES, "bad_json", "{\"parts\":"), "bad_json.json");
+    void reloadDropsMalformedBlockIdsAndKeepsTheOtherCandidatesAndPositions() throws Exception {
+        if (LoadingModList.get() == null) {
+            LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
+        }
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        var config = Files.createDirectory(temporaryDirectory.resolve("configuration"));
+        var pack = Files.createDirectory(temporaryDirectory.resolve("pack"));
+        Files.writeString(config.resolve("blocks.var.json"), """
+                {"shell":["minecraft:stone","bad@id","minecraft:iron_block","minecraft:stone"]}
+                """);
+        Files.writeString(config.resolve("mixed.json"), """
+                {"parts":[
+                  {"offset":[1,0,0],"block":"bad@id"},
+                  {"offset":[2,0,0],"block":"shell"},
+                  {"offset":[3,0,0],"block":["bad@id","also!bad"]},
+                  {"offset":[4,0,0],"block":"energy_input"}
+                ]}
+                """);
+        var previous = StructureService.definitionsSnapshot();
+        try {
+            reloadFixturePack(config, pack).join();
+            StructureService.commitStagedDefinitions(null, null);
+            var definition = StructureService.definition(id("mixed"));
+            assertNotNull(definition);
+            var parts = definition.parts();
+            assertEquals(List.of("offset:2,0,0", "offset:4,0,0"), parts.stream().map(MachineDefinition.Part::id).toList());
+            assertEquals(
+                    List.of("minecraft:stone", "minecraft:iron_block"),
+                    parts.getFirst().rule().alternatives().stream().map(alt -> alt.snapshot().id().toString()).toList());
+            assertEquals("ENERGY_INPUT", parts.getLast().rule().hatch().name());
+        } finally {
+            StructureService.discardStagedDefinitions(null);
+            StructureService.replaceDefinitions(previous);
+        }
+    }
+
+    @Test
+    void malformedBlockIdsDoNotRelaxCandidateTypesOrEnableTags() {
+        var root = json(HATCHES);
+        var part = root.getAsJsonArray("parts").get(0).getAsJsonObject();
+        for (String block : List.of("[]", "false", "[\"bad@id\",42]", "\"#minecraft:logs\"")) {
+            part.add("block", JsonParser.parseString(block));
+            assertPath(root, "$.parts[0].block");
+        }
+    }
+
+    @Test
+    void malformedJsonAndInvalidDeclarationsDoNotBlockFirstLoad() throws Exception {
+        assertPublishedMachines(
+                Map.of(
+                        "a_bad_json", "{\"parts\":",
+                        "b_bad_root", "[]",
+                        "c_bad_reference", "{\"parts\":[{\"offset\":[1,0,0],\"blocks\":[]}]}",
+                        "d_valid", HATCHES,
+                        "e_bad_layout", "{\"parts\":[{\"offset\":[0,0,0],\"block\":\"energy_input\"}]}",
+                        "f_valid", HATCHES),
+                Set.of(id("d_valid"), id("f_valid")));
+    }
+
+    @Test
+    void anEntirelyInvalidDirectoryStillPublishesAnEmptyGeneration() throws Exception {
+        assertPublishedMachines(Map.of("schema_unit", "{"), Set.of());
+    }
+
+    @Test
+    void invalidVariableFileIsSkippedAsAUnitWithoutOverridingValidAliases() throws Exception {
+        assertPublishedMachines(
+                Map.of(
+                        "a.var", "{\"input_alias\":\"item_input\"}",
+                        "b.var", "{\"input_alias\":\"bad@id\",\"broken\":false}",
+                        "c.var", "{",
+                        "using_variable", "{\"parts\":[{\"offset\":[1,0,0],\"block\":\"input_alias\"}]}",
+                        "independent", HATCHES),
+                Set.of(id("using_variable"), id("independent")));
     }
 
     @Test
@@ -770,18 +854,16 @@ class MachineDefinitionSchemaTest {
             assertEquals(epoch + 1, StructureService.definitionEpoch());
 
             Files.writeString(fixtures.resolve("test_local.json"), HATCHES);
-            var duplicate = assertThrows(CompletionException.class, () -> reloadFixturePack(config, pack).join());
-            assertTrue(duplicate.getCause().getMessage().contains("Duplicate machine definition"));
-            assertSame(accepted, StructureService.definitionsSnapshot());
-            assertSame(accepted, StructureService.definitionsSnapshot(null));
-            assertEquals(epoch + 1, StructureService.definitionEpoch());
+            reloadFixturePack(config, pack).join();
+            assertEquals(accepted.keySet(), StructureService.definitionsSnapshot(null).keySet());
+            StructureService.commitStagedDefinitions(null, null);
 
             Files.delete(fixtures.resolve("test_local.json"));
             Files.writeString(config.resolve("test_local.json"), "{");
-            assertThrows(CompletionException.class, () -> reloadFixturePack(config, pack).join());
-            assertSame(accepted, StructureService.definitionsSnapshot());
-            assertSame(accepted, StructureService.definitionsSnapshot(null));
-            assertEquals(epoch + 1, StructureService.definitionEpoch());
+            reloadFixturePack(config, pack).join();
+            StructureService.commitStagedDefinitions(null, null);
+            assertEquals(Set.of(id("test_valid")), StructureService.definitionsSnapshot().keySet());
+            assertEquals(epoch + 3, StructureService.definitionEpoch());
         } finally {
             StructureService.discardStagedDefinitions(null);
             if (namespaces == null) {
@@ -813,14 +895,7 @@ class MachineDefinitionSchemaTest {
         }
     }
 
-    @Test
-    void oneInvalidDefinitionCannotPublishTheOtherValidDefinition() throws Exception {
-        assertFailedReloadKeepsSnapshot(
-                Map.of("a_valid", HATCHES, "z_invalid", "{\"parts\":[{\"offset\":[0,0,0],\"block\":\"energy_input\"}]}"),
-                "mmcece:z_invalid: $.parts[0].offset");
-    }
-
-    private void assertFailedReloadKeepsSnapshot(Map<String, String> files, String message) throws Exception {
+    private void assertPublishedMachines(Map<String, String> files, Set<ResourceLocation> expected) throws Exception {
         for (var entry : files.entrySet()) {
             Files.writeString(temporaryDirectory.resolve(entry.getKey() + ".json"), entry.getValue());
         }
@@ -844,12 +919,15 @@ class MachineDefinitionSchemaTest {
             assertFalse(task.isDone());
             barrier.release.complete(null);
             drain(background, game);
-            var failure = assertThrows(CompletionException.class, task::join);
-            assertInstanceOf(JsonParseException.class, failure.getCause());
-            assertTrue(failure.getCause().getMessage().contains(message), failure.getCause().getMessage());
+            task.join();
             assertSame(previous, StructureService.definitionsSnapshot());
             assertEquals(epoch, StructureService.definitionEpoch());
+            assertEquals(expected, StructureService.definitionsSnapshot(null).keySet());
+            StructureService.commitStagedDefinitions(null, null);
+            assertEquals(expected, StructureService.definitionsSnapshot().keySet());
+            assertEquals(epoch + 1, StructureService.definitionEpoch());
         } finally {
+            StructureService.discardStagedDefinitions(null);
             StructureService.replaceDefinitions(original);
         }
     }

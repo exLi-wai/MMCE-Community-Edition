@@ -1,9 +1,11 @@
 package com.lw.modularmachine.client.preview.model;
 
 import com.lw.modularmachine.client.preview.render.PreviewSceneCache;
+import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.network.catalog.MachineJeiPayloads;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
@@ -65,7 +67,7 @@ public final class ClientMachineCatalog {
         }
     }
 
-    private static Map<ResourceLocation, Machine> active = Map.of();
+    private static volatile Map<ResourceLocation, Machine> active = Map.of();
     private static final Map<ResourceLocation, Pending> pending = new LinkedHashMap<>();
     private static boolean receiving, published;
     private static long epoch = -1;
@@ -74,6 +76,16 @@ public final class ClientMachineCatalog {
     private static long positions;
 
     private ClientMachineCatalog() {}
+
+    /** Render workers only see complete immutable display generations. */
+    public static int color(ResourceLocation id) {
+        return color(active, id);
+    }
+
+    private static int color(Map<ResourceLocation, Machine> catalog, ResourceLocation id) {
+        var machine = catalog.get(id);
+        return machine == null ? DedicatedControllerCatalog.color(id) : machine.color();
+    }
 
     public static String translation(ResourceLocation machine) {
         var value = active.get(machine);
@@ -127,11 +139,18 @@ public final class ClientMachineCatalog {
             }
             var complete = new LinkedHashMap<ResourceLocation, Machine>();
             pending.forEach((id, value) -> complete.put(id, value.finish()));
+            var previousCatalog = active;
             active = Map.copyOf(complete);
             published = true;
             receiving = false;
             pending.clear();
             generationChanged();
+            // A controller may keep the same block state when its baked tint changes.
+            var client = Minecraft.getInstance();
+            if (client != null && client.level != null && (complete.values().stream()
+                    .anyMatch(machine -> color(previousCatalog, machine.id()) != machine.color()) || previousCatalog.values().stream().anyMatch(machine -> !complete.containsKey(machine.id()) && machine.color() != DedicatedControllerCatalog.color(machine.id())))) {
+                client.levelRenderer.allChanged();
+            }
             return;
         }
         if (packet.parts().isEmpty()) {

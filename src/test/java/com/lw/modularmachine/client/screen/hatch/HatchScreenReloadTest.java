@@ -2,12 +2,12 @@ package com.lw.modularmachine.client.screen.hatch;
 
 import com.lw.modularmachine.api.client.gui.GuiRect;
 import com.lw.modularmachine.api.client.gui.MachineGuiExtensions;
+import com.lw.modularmachine.api.hatch.HatchTier;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.client.ui.template.UiTemplateLoader;
 import com.lw.modularmachine.integration.kubejs.gui.KubeJSGuiClientBridge;
 import com.lw.modularmachine.integration.kubejs.gui.KubeJSGuiInstaller;
 import com.lw.modularmachine.machine.component.HatchBuilder;
-import com.lw.modularmachine.machine.component.HatchTier;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.menu.hatch.HatchItemSlots;
 import com.lw.modularmachine.menu.hatch.HatchMenuModules;

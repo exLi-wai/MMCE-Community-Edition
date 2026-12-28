@@ -20,6 +20,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.latvian.mods.rhino.util.HideFromJS;
 
@@ -351,7 +352,7 @@ public final class KubeJSMachineBuilder {
         private final Map<ResourceLocation, KubeJSMachineBuilder> builders = new LinkedHashMap<>();
         private final Map<ResourceLocation, MachineDefinitionScripts.Declaration> declarations = new LinkedHashMap<>();
         private final Map<String, StructureScriptChecks.Condition> conditions = new LinkedHashMap<>();
-        private Map<ResourceLocation, JsonObject> configurations;
+        private Map<ResourceLocation, JsonElement> configurations;
         private boolean closed;
 
         private Session() {}
@@ -371,36 +372,17 @@ public final class KubeJSMachineBuilder {
                 if (source == null) {
                     throw new IllegalArgumentException("Missing configuration machine " + key);
                 }
-                return new KubeJSMachineBuilder(this, key, source);
+                return new KubeJSMachineBuilder(this, key, source.getAsJsonObject());
             });
         }
 
-        private Map<ResourceLocation, JsonObject> configurations() {
+        private Map<ResourceLocation, JsonElement> configurations() {
             if (configurations != null) {
                 return configurations;
             }
             var root = MachineDefinitionConfig.directory();
             try {
-                var files = MachineDefinitionFiles.jsonFiles(root);
-                var variables = MachineDefinitionFiles.readVariables(root, files);
-                var values = new LinkedHashMap<ResourceLocation, JsonObject>();
-                long totalBytes = 0;
-                for (var file : files) {
-                    if (MachineDefinitionFiles.variable(file)) {
-                        continue;
-                    }
-                    var id = MachineDefinitionConfig.id(root.relativize(file));
-                    var bytes = MachineDefinitionFiles.read(file);
-                    totalBytes = Math.addExact(totalBytes, bytes.length);
-                    if (totalBytes > MachineDefinitionFiles.MAX_TOTAL_BYTES) {
-                        throw new IllegalArgumentException("Machine declarations exceed the directory size budget");
-                    }
-                    var json = MachineDefinitionFiles.parse(bytes, file.toString());
-                    if (values.put(id, variables.expand(json, file.toString())) != null) {
-                        throw new IllegalArgumentException("Duplicate configuration machine " + id);
-                    }
-                }
-                configurations = Map.copyOf(values);
+                configurations = MachineDefinitionFiles.readDefinitions(root, null).roots();
                 return configurations;
             } catch (IOException invalid) {
                 throw new IllegalStateException("Cannot read machine declarations", invalid);

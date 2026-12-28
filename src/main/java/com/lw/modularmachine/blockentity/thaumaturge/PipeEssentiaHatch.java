@@ -1,11 +1,9 @@
 package com.lw.modularmachine.blockentity.thaumaturge;
 
-import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource.ReplenishmentProof;
 import com.lw.modularmachine.registry.MachineRegistries;
 
@@ -24,16 +22,10 @@ import com.leclowndu93150.thaumaturge.api.essentia.EssentiaCapabilities;
 import com.leclowndu93150.thaumaturge.api.essentia.EssentiaPull;
 import com.leclowndu93150.thaumaturge.api.essentia.IEssentiaConduit;
 
-public final class PipeEssentiaHatch extends MMBaseBlockEntity implements MachineColorable, ServerTicking, EssentiaComponent.Host, IEssentiaConduit, IAspectSource {
+public final class PipeEssentiaHatch extends MMBaseBlockEntity implements ServerTicking, EssentiaComponent.Host, IEssentiaConduit, IAspectSource {
 
     private final EssentiaComponent essentia;
     private final EssentiaComponent.Transfers transfers;
-    private final MachineColorState colorState = addComponent(new MachineColorState(this));
-
-    @Override
-    public MachineColorable.Tint machineTint() {
-        return colorState.tint();
-    }
 
     @Override
     public EssentiaComponent essentia() {

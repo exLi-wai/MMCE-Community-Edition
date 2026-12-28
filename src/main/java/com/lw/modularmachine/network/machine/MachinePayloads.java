@@ -8,7 +8,6 @@ import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.upgrade.UpgradeRatio.Display;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.machine.component.HatchKind;
-import com.lw.modularmachine.machine.component.ResourceHatchComponent;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration.ConfigurationResult;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.parallel.ParallelCapacity;
@@ -20,7 +19,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.neoforged.neoforge.fluids.FluidStack;
 
@@ -84,11 +82,6 @@ public final class MachinePayloads {
                             SnapshotPages.read(buffer, FactoryStatusSync.PAGE_BYTES)));
 
     private MachinePayloads() {}
-
-    public static boolean interact(ServerPlayer player, ResourceHatchComponent target) {
-        var hand = player.getMainHandItem().isEmpty() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
-        return !player.getItemInHand(hand).isEmpty() && MachinePayloadActions.interact(player, hand, target);
-    }
 
     public static ResourceHatchStatusPayload resourceStatus(MachineHatchBlockEntity hatch) {
         return MachineStatusSnapshots.resourceStatus(hatch);

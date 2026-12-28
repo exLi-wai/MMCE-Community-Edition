@@ -138,7 +138,7 @@ public final class RecipeHatchSnapshot {
         energy = kind.resource() == ResourceType.ENERGY ? resources.energy().stored() : 0;
         energyExtractable = kind == HatchKind.ENERGY_INPUT ? resources.energy().extractableNow() : 0;
         energyReceivable = kind == HatchKind.ENERGY_OUTPUT ? resources.energy().receivableNow() : 0;
-        capacity = HatchResourceAccess.require(kind.resource()).capacity().read(channel, tankIndex);
+        capacity = resources.tankCapacity(tankIndex);
         transferLimit = kind.resource() == ResourceType.ENERGY ? resources.energy().transferLimit() : 0;
     }
 

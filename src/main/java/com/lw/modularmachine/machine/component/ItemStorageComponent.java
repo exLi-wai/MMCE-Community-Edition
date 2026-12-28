@@ -4,6 +4,7 @@ import com.lw.modularmachine.api.component.StorageHost;
 import com.lw.modularmachine.storage.TransactionalItemStackHandler;
 
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.IItemHandler;
@@ -11,10 +12,12 @@ import net.neoforged.neoforge.items.IItemHandlerModifiable;
 
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
+
 /**
  * Owns fixed, bulk or resizable item slots and the restricted external view.
  */
-public final class ItemStorageComponent extends StorageComponent {
+public final class ItemStorageComponent extends StorageComponent implements RemovalDrops, StorageComponent.ComparatorSource {
 
     private final TransactionalItemStackHandler inventory;
     private final IItemHandler capability;
@@ -146,7 +149,7 @@ public final class ItemStorageComponent extends StorageComponent {
         private MenuInventory() {}
 
         public boolean currentLayout() {
-            return this == menuInventory;
+            return !removing && this == menuInventory;
         }
 
         @Override
@@ -195,8 +198,57 @@ public final class ItemStorageComponent extends StorageComponent {
         }
     }
 
-    double committedFillRatio() {
-        return inventory.committedFillRatio();
+    private boolean removing;
+
+    @Override
+    boolean enabled() {
+        return !removing && super.enabled();
+    }
+
+    /** Seal this ordinary inventory before any world callback can reenter. ME buffers travel with the block. */
+    @Override
+    public boolean claimRemoval() {
+        if (!attachedToOwner() || inventory.bulk()) {
+            return false;
+        }
+        removing = true;
+        return true;
+    }
+
+    @Override
+    public boolean deferRemoval(Runnable wakeup) {
+        return inventory.deferUntilResolved(wakeup);
+    }
+
+    /** A terminal drain of the old instance. All physical slots, including retained ones, participate. */
+    @Override
+    public void collectRemovalDrops(List<ItemStack> drops) {
+        checkThread();
+        if (!removing || inTransaction()) {
+            throw new IllegalStateException("Inventory removal is not ready");
+        }
+        int slots = inventory.getSlots();
+        int start = drops.size();
+        for (int slot = 0; slot < slots; slot++) {
+            var stack = inventory.getStackInSlot(slot);
+            if (!stack.isEmpty()) {
+                drops.add(stack.copy());
+            }
+        }
+        if (drops.size() != start) {
+            // A removed store has no current world identity. The physical lease still excludes
+            // provisional contents. Block removal publishes the neighbour update.
+            try (var lease = inventory.acquire()) {
+                lease.replacePrepared(NonNullList.withSize(slots, ItemStack.EMPTY));
+                lease.resolve(true);
+            }
+        }
+    }
+
+    @Override
+    public int comparatorSignal() {
+        double fill = inventory.committedFillRatio();
+        return fill > 0 ? 1 + (int) (14 * fill) : 0;
     }
 
     @Override

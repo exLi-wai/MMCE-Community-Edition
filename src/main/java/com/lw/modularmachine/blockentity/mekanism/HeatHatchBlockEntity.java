@@ -1,10 +1,8 @@
 package com.lw.modularmachine.blockentity.mekanism;
 
-import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.recipe.resource.buffered.RecipeBufferComponent;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -17,15 +15,9 @@ import mekanism.api.heat.HeatAPI;
 import mekanism.api.heat.IHeatHandler;
 import mekanism.common.capabilities.Capabilities;
 
-public final class HeatHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, RecipeBufferComponent.Host, IHeatHandler, ServerTicking {
+public final class HeatHatchBlockEntity extends MMBaseBlockEntity implements RecipeBufferComponent.Host, IHeatHandler, ServerTicking {
 
     private final RecipeBufferComponent buffer;
-    private final MachineColorState colorState = addComponent(new MachineColorState(this));
-
-    @Override
-    public MachineColorable.Tint machineTint() {
-        return colorState.tint();
-    }
 
     @Override
     public RecipeBufferComponent recipeBuffer() {

@@ -6,6 +6,7 @@ import com.lw.modularmachine.api.hatch.HatchChannelDeclaration;
 import com.lw.modularmachine.api.hatch.HatchDirection;
 import com.lw.modularmachine.block.mmcece.MachineHatchBlock;
 import com.lw.modularmachine.machine.component.HatchKind;
+import com.lw.modularmachine.menu.hatch.HatchMenuModules;
 
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.registries.DeferredBlock;
@@ -46,6 +47,22 @@ class ExternalHatchRegistrationTest {
         when(holder.getId()).thenReturn(id);
 
         return holder;
+    }
+
+    @Test
+    void externalModuleLimitMatchesActualMenuAtTheBoundary() {
+        var channels = new ArrayList<HatchChannelDeclaration>();
+        for (int i = 0; i < 21; i++) {
+            channels.add(channel("coolant_" + i, ResourceType.FLUID, HatchDirection.INPUT, "normal"));
+        }
+        channels.add(channel("power", ResourceType.ENERGY, HatchDirection.INPUT, "ultimate"));
+        var spec = new ExternalHatchSpec(id("exact_limit"), channels);
+        var definition = ExternalHatchRegistrationRegistry.translate(spec);
+        assertEquals(ExternalHatchSpec.MAX_MODULES, HatchMenuModules.descriptors(definition).size());
+        assertEquals(2_097_152, channels.getLast().capacity());
+        assertEquals(131_072, channels.getLast().transferLimit());
+        channels.add(channel("extra", ResourceType.ITEM, HatchDirection.OUTPUT, "tiny"));
+        assertThrows(IllegalArgumentException.class, () -> new ExternalHatchSpec(id("over_limit"), channels));
     }
 
     @Test

@@ -1,18 +1,25 @@
 package com.lw.modularmachine.machine.component;
 
 import com.lw.modularmachine.api.component.ResourceType;
+import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.fluids.FluidUtil;
 
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
-import java.util.function.ToIntFunction;
+import java.util.function.Predicate;
 
 /**
  * Internal capture adapters. Callers establish server affinity and live hatch
@@ -21,21 +28,48 @@ import java.util.function.ToIntFunction;
 public final class HatchResourceAccess {
 
     @FunctionalInterface
-    public interface Quantity {
+    public interface Transfer {
 
-        long read(HatchChannel hatch, int tank);
+        boolean interact(Player player, InteractionHand hand, ResourceHatchComponent target);
     }
 
-    public record Adapter(
-                          ToIntFunction<HatchChannel> tanks,
-                          Quantity amount,
-                          Quantity capacity,
-                          Function<HatchChannel, Component> status) {
+    public record Container(Predicate<ItemStack> accepts, Transfer transfer) {}
+
+    /** Compile once per block. A menu already has an exact channel and skips this search. */
+    public static final class Containers {
+
+        private final List<HatchChannelSpec> ordered;
+
+        public Containers(HatchDefinition definition) {
+            ordered = definition.channels().stream().filter(channel -> channel.spec().supportsContainer())
+                    .sorted(Comparator.comparingInt((HatchChannelSpec channel) -> channel.spec().containerPriority()).reversed()).toList();
+        }
+
+        public boolean accepts(ItemStack stack) {
+            for (var channel : ordered) {
+                var container = require(channel.spec().resource()).container();
+                if (container != null && container.accepts().test(stack)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public boolean interact(ResourceHatchHost host, Player player, InteractionHand hand) {
+            for (var channel : ordered) {
+                var target = host.hatchChannel(channel.id()).orElse(null);
+                if (target != null && target.host() == host && target.id().equals(channel.id()) && target.spec().equals(channel.spec()) && target.resources().interact(player, hand)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    /** Only interaction and localized status need a per-resource runtime binding. */
+    public record Adapter(@Nullable Container container, Function<ResourceHatchComponent, Component> status) {
 
         public Adapter {
-            Objects.requireNonNull(tanks, "tanks");
-            Objects.requireNonNull(amount, "amount");
-            Objects.requireNonNull(capacity, "capacity");
             Objects.requireNonNull(status, "status");
         }
     }
@@ -44,44 +78,20 @@ public final class HatchResourceAccess {
     private static Map<ResourceType, Adapter> frozen;
 
     static {
-        register(
-                ResourceType.ITEM,
-                new Adapter(
-                        hatch -> 1,
-                        (hatch, tank) -> 0,
-                        (hatch, tank) -> 0,
-                        hatch -> Component.translatable("message.mmcece.item_port", hatch.resources().inventory().getSlots())));
-        register(
-                ResourceType.FLUID,
-                new Adapter(
-                        hatch -> hatch.resources().fluids().count(),
-                        (hatch, tank) -> hatch.resources().fluidTank(tank).getFluidAmount(),
-                        (hatch, tank) -> hatch.resources().fluidTank(tank).getCapacity(),
-                        hatch -> Component.translatable(
-                                "message.mmcece.fluid_port",
-                                hatch.resources().fluidTank().getFluidAmount(),
-                                hatch.resources().fluidTank().getCapacity())));
-        register(
-                ResourceType.ENERGY,
-                new Adapter(
-                        hatch -> 1,
-                        (hatch, tank) -> hatch.resources().energy().committedAmount(),
-                        (hatch, tank) -> hatch.resources().energy().capacity(),
-                        hatch -> Component.translatable(
-                                "message.mmcece.energy_port",
-                                hatch.resources().energy().committedAmount(),
-                                hatch.resources().energy().capacity(),
-                                hatch.resources().energy().transferLimit())));
-        register(
-                ResourceType.CHEMICAL,
-                new Adapter(
-                        hatch -> hatch.resources().chemicals().count(),
-                        (hatch, tank) -> hatch.resources().chemicalTank(tank).getAmount(),
-                        (hatch, tank) -> hatch.resources().chemicalTank(tank).getCapacity(),
-                        hatch -> Component.translatable(
-                                "message.mmcece.chemical_port",
-                                hatch.resources().chemicalTank().getAmount(),
-                                hatch.resources().chemicalTank().getCapacity())));
+        register(ResourceType.ITEM, new Adapter(null,
+                hatch -> Component.translatable("message.mmcece.item_port", hatch.inventory().getSlots())));
+        register(ResourceType.FLUID, new Adapter(
+                new Container(stack -> FluidUtil.getFluidHandler(stack).isPresent(),
+                        (player, hand, target) -> target.fluids().interact(player, hand)),
+                hatch -> Component.translatable("message.mmcece.fluid_port",
+                        hatch.fluidTank().getFluidAmount(), hatch.fluidTank().getCapacity())));
+        register(ResourceType.ENERGY, new Adapter(null,
+                hatch -> Component.translatable("message.mmcece.energy_port",
+                        hatch.energy().committedAmount(), hatch.energy().capacity(), hatch.energy().transferLimit())));
+        register(ResourceType.CHEMICAL, new Adapter(
+                new Container(ChemicalPlatform::hasContainer, ChemicalPlatform::interact),
+                hatch -> Component.translatable("message.mmcece.chemical_port",
+                        hatch.chemicalTank().getAmount(), hatch.chemicalTank().getCapacity())));
     }
 
     private HatchResourceAccess() {}

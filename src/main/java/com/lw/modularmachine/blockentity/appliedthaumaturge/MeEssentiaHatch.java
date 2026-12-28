@@ -1,11 +1,9 @@
 package com.lw.modularmachine.blockentity.appliedthaumaturge;
 
-import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.blockentity.thaumaturge.EssentiaComponent;
-import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource.ReplenishmentProof;
 import com.lw.modularmachine.registry.MachineRegistries;
 
@@ -39,16 +37,10 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.function.ObjLongConsumer;
 
-public final class MeEssentiaHatch extends MMBaseBlockEntity implements MachineColorable, ServerTicking, EssentiaComponent.Host, IInWorldGridNodeHost, IActionHost {
+public final class MeEssentiaHatch extends MMBaseBlockEntity implements ServerTicking, EssentiaComponent.Host, IInWorldGridNodeHost, IActionHost {
 
     private final EssentiaComponent essentia;
     private final EssentiaComponent.Transfers transfers;
-    private final MachineColorState colorState = addComponent(new MachineColorState(this));
-
-    @Override
-    public MachineColorable.Tint machineTint() {
-        return colorState.tint();
-    }
 
     @Override
     public EssentiaComponent essentia() {

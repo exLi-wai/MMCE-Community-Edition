@@ -1,9 +1,9 @@
 package com.lw.modularmachine.config;
 
+import com.lw.modularmachine.api.hatch.HatchTier;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 import com.lw.modularmachine.machine.component.EmberHatchTier;
 import com.lw.modularmachine.machine.component.HatchKind;
-import com.lw.modularmachine.machine.component.HatchTier;
 import com.lw.modularmachine.machine.component.StarlightInputTier;
 import com.lw.modularmachine.machine.parallel.ParallelControllerTier;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusTier;
@@ -37,7 +37,7 @@ public final class MachineConfig {
     }
 
     // A single ordinary output bus must fit the existing output planner budget.
-    public static final int MAX_ITEM_BUS_SLOTS = 1024;
+    public static final int MAX_ITEM_BUS_SLOTS = HatchTier.MAX_ITEM_SLOTS;
     // Retain inventories saved before the configurable bus limit was reduced.
     public static final int MAX_RETAINED_ITEM_BUS_SLOTS = 8192;
     public static final int MAX_ESSENTIA_OUTPUT_CAPACITY = 65_536;

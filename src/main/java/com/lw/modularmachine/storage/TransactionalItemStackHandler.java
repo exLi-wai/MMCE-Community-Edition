@@ -14,6 +14,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.Objects;
 
 /**
  * Owned inventory: no callbacks while swapping prepared contents; ordinary APIs
@@ -372,7 +373,22 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
         return active;
     }
 
+    /** The sealed owner may need one wakeup even if this lease rolls back. */
+    public boolean deferUntilResolved(Runnable wakeup) {
+        threadCheck.run();
+        if (active == null) {
+            return false;
+        }
+        if (active.wakeup != null) {
+            throw new IllegalStateException("Inventory lease already has a pending wakeup");
+        }
+        active.wakeup = Objects.requireNonNull(wakeup);
+        return true;
+    }
+
     public final class Lease implements AutoCloseable {
+
+        private Runnable wakeup;
 
         private final NonNullList<ItemStack> before;
         private int preparedSlot = -1;
@@ -421,6 +437,10 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
             }
             active = null;
             resolved = true;
+            if (wakeup != null) {
+                wakeup.run();
+                wakeup = null;
+            }
             if (commit && preparedSlot >= 0 && recordSlotCount(preparedSlot)) {
                 onTransferAvailable.run();
             } else if (commit && stacks != before) {

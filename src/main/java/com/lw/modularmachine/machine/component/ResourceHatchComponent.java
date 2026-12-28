@@ -3,6 +3,7 @@ package com.lw.modularmachine.machine.component;
 import com.lw.modularmachine.api.component.BlockEntityComponent;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.component.ResourceType;
+import com.lw.modularmachine.api.hatch.HatchTier;
 import com.lw.modularmachine.block.HatchBlock;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
@@ -21,6 +22,8 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.items.IItemHandler;
@@ -28,7 +31,6 @@ import net.neoforged.neoforge.items.IItemHandler;
 import com.mojang.datafixers.util.Either;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
@@ -54,6 +56,7 @@ public class ResourceHatchComponent implements BlockEntityComponent, HatchChanne
     private final @Nullable NetworkAccess network;
     private final HatchConfigurationState configuration;
     private final StorageComponent storage;
+    private final HatchResourceAccess.Adapter adapter;
     private final @Nullable HatchAutoTransfer autoTransfer;
     private @Nullable Tag unsupportedData;
 
@@ -80,11 +83,12 @@ public class ResourceHatchComponent implements BlockEntityComponent, HatchChanne
         this.channel = Objects.requireNonNull(channel);
         this.network = network;
         var spec = channel.spec();
+        adapter = HatchResourceAccess.require(spec.kind().resource());
         if (spec.network() != (network != null)) {
             throw new IllegalArgumentException("Network access must match the port definition");
         }
         autoTransfer = network == null ? new HatchAutoTransfer(this) : null;
-        configuration = new HatchConfigurationState(this, network != null);
+        configuration = new HatchConfigurationState(this);
         var binding = new HatchStorageHost();
         var access = spec.kind().isInput() ? StorageAccess.INPUT : StorageAccess.OUTPUT;
         String storageKey = channel.storageKey();
@@ -332,28 +336,25 @@ public class ResourceHatchComponent implements BlockEntityComponent, HatchChanne
         return energyStorage();
     }
 
+    /** Shared by world use and addressed menu actions. Revalidate after the item capability probe. */
+    public boolean interact(Player player, InteractionHand hand) {
+        assertMutationThread();
+        var container = spec().supportsContainer() ? adapter.container() : null;
+        if (container == null || player.isSpectator() || player.level() != owner.getLevel() || !storage.canTransfer()) {
+            return false;
+        }
+        var held = player.getItemInHand(hand);
+        long revision = resourceRevision();
+        return !held.isEmpty() && container.accepts().test(held) && held == player.getItemInHand(hand) && revision == resourceRevision() && storage.canTransfer() && host.hatchChannel(id()).orElse(null) == this && container.transfer().interact(player, hand, this);
+    }
+
     public boolean resourceTransactionInProgress() {
         return storage.inTransaction();
     }
 
     /** Comparator reads can reenter during a neighbouring transfer. */
     public int comparatorSignal() {
-        if (!schemaSupported()) {
-            return 0;
-        }
-        return switch (kind()) {
-            case ITEM_INPUT, ITEM_OUTPUT -> {
-                double fill = items().committedFillRatio();
-                yield fill > 0 ? 1 + (int) (14 * fill) : 0;
-            }
-            case FLUID_INPUT, FLUID_OUTPUT -> storageSignal(fluidTank().committedAmount(), fluidTank().getCapacity());
-            case ENERGY_INPUT, ENERGY_OUTPUT -> storageSignal(energy().committedAmount(), energy().capacity());
-            default -> 0;
-        };
-    }
-
-    private static int storageSignal(long amount, long capacity) {
-        return capacity <= 0 ? 0 : (int) Math.round(15 * ((double) Math.clamp(amount, 0L, capacity) / capacity));
+        return spec().supportsComparator() && storage instanceof StorageComponent.ComparatorSource source && storage.attachedToOwner() ? source.comparatorSignal() : 0;
     }
 
     public void notifyResourceChange() {
@@ -382,60 +383,41 @@ public class ResourceHatchComponent implements BlockEntityComponent, HatchChanne
         tag.put(channel.storageKey(), data);
     }
 
+    /** Item slots are captured together as one inventory with per-slot limits. */
+    public int tankCount() {
+        return storage instanceof StorageGauge gauge ? gauge.count() : 1;
+    }
+
+    public long tankCapacity(int index) {
+        return storage instanceof StorageGauge gauge ? gauge.capacity(index) : 0;
+    }
+
+    public StorageGauge.Snapshot displayContents() {
+        if (!(storage instanceof StorageGauge gauge) || !storage.available()) {
+            throw new IllegalStateException("Resource gauge unavailable");
+        }
+        return gauge.snapshot();
+    }
+
+    public long displayAmount() {
+        return storage instanceof StorageGauge gauge && storage.available() ? gauge.amount() : 0;
+    }
+
     public Component statusMessage() {
         if (!schemaSupported()) {
             return Component.translatable("message.mmcece.unsupported_schema");
         }
-        return HatchResourceAccess.require(kind().resource()).status().apply(this);
+        return adapter.status().apply(this);
     }
 
-    private InputGroupConfigurationData.Family groupFamily() {
-        return kind().resource() == ResourceType.ITEM ? InputGroupConfigurationData.Family.ITEM_GROUP : InputGroupConfigurationData.Family.FLUID_GROUP;
-    }
-
+    // Cards have no channel address. Never infer one for a compound host.
     @Override
     public Either<List<ConfigurationData>, Component> captureConfiguration(ServerPlayer player) {
-        if (host.hatchChannels().size() != 1) {
-            return Either.left(List.of());
-        }
-        if (!schemaSupported()) {
-            return Either.right(ConfigurationData.feedback("unavailable"));
-        }
-        var entries = new ArrayList<ConfigurationData>(2);
-        if (configuration.canGroupInput()) {
-            entries.add(new InputGroupConfigurationData(groupFamily(), configuration.inputGroup()));
-        }
-        if (configuration.canConfigureAutoIo()) {
-            entries.add(new AutoIoConfigurationData(configuration.autoIoMask()));
-        }
-        return Either.left(entries);
+        return host.hatchChannels().size() == 1 ? configuration.capture() : Either.left(List.of());
     }
 
     @Override
     public Preparation prepareConfiguration(ServerPlayer player, ConfigurationSnapshot saved) {
-        if (host.hatchChannels().size() != 1) {
-            return Skip.INSTANCE;
-        }
-        var group = saved.find(InputGroupConfigurationData.TYPE)
-                .filter(value -> configuration.canGroupInput() && value.family() == groupFamily()).orElse(null);
-        var faces = saved.find(AutoIoConfigurationData.TYPE).filter(value -> configuration.canConfigureAutoIo()).orElse(null);
-        if (group == null && faces == null) {
-            return Skip.INSTANCE;
-        }
-        if (!schemaSupported()) {
-            return new Rejected(ConfigurationData.incompatible());
-        }
-        long revision = configuration.groupRevision();
-        long faceRevision = configuration.autoIoRevision();
-        return new Exclusive(() -> {
-            if (faces != null && faceRevision != configuration.autoIoRevision() ||
-                    !configuration.configure(faces == null ? null : faces.mask(), group == null ? null : group.number(), revision)) {
-                return ConfigurationData.incompatible();
-            }
-            if (faces == null) {
-                return ConfigurationData.applied(group);
-            }
-            return ConfigurationData.feedback(group == null ? "applied_faces" : "applied_group_faces");
-        });
+        return host.hatchChannels().size() == 1 ? configuration.prepare(saved) : Skip.INSTANCE;
     }
 }

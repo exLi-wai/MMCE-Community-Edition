@@ -2,6 +2,7 @@ package com.lw.modularmachine.machine.component;
 
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.component.ResourceType;
+import com.lw.modularmachine.api.hatch.HatchTier;
 import com.lw.modularmachine.block.HatchBlock;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
 import com.lw.modularmachine.machine.network.MachineNetworkPlatform;

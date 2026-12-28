@@ -53,6 +53,18 @@ public final class MachineDefinitionScripts {
             declarations = Map.copyOf(declarations);
             conditions = Map.copyOf(conditions);
         }
+
+        void applyTo(ResourceLocation id, JsonElement source) {
+            var declaration = declarations.get(id);
+            if (declaration == null) {
+                return;
+            }
+            if (source == null || !source.isJsonObject()) {
+                throw new IllegalArgumentException("Script machine requires a configuration definition: " + id);
+            }
+            requireRegistered(id);
+            declaration.apply(source.getAsJsonObject());
+        }
     }
 
     private static volatile Snapshot current = new Snapshot(0, Map.of(), Map.of());
@@ -74,14 +86,7 @@ public final class MachineDefinitionScripts {
 
     /** Applies the generation's scripts to exclusively owned compilation inputs. */
     public static void applyInPlace(Map<ResourceLocation, JsonElement> sources, Snapshot snapshot) {
-        for (var entry : snapshot.declarations().entrySet()) {
-            requireRegistered(entry.getKey());
-            var source = sources.get(entry.getKey());
-            if (source == null || !source.isJsonObject()) {
-                throw new IllegalArgumentException("Script machine requires a configuration definition: " + entry.getKey());
-            }
-            entry.getValue().apply(source.getAsJsonObject());
-        }
+        snapshot.declarations().keySet().forEach(id -> snapshot.applyTo(id, sources.get(id)));
     }
 
     public static synchronized void clear() {

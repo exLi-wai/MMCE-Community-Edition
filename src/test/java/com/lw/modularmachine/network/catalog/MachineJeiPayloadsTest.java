@@ -105,6 +105,24 @@ class MachineJeiPayloadsTest {
         }
     }
 
+    @Test
+    void onlyCompleteGenerationsReplaceTheControllerTint() {
+        var origin = new Part(BlockPos.ZERO, List.of(Blocks.STONE.defaultBlockState()));
+        try {
+            for (int epoch = 1; epoch <= 2; epoch++) {
+                ClientMachineCatalog.receive(marker(epoch, -1));
+                ClientMachineCatalog.receive(new Snapshot(epoch, 1, ID, "", epoch, 0, 1, 1, List.of(), List.of(origin)));
+                if (epoch == 2) {
+                    assertEquals(1, ClientMachineCatalog.color(ID));
+                }
+                ClientMachineCatalog.receive(marker(epoch, -2));
+                assertEquals(epoch, ClientMachineCatalog.color(ID));
+            }
+        } finally {
+            ClientMachineCatalog.logout(null);
+        }
+    }
+
     private static Snapshot marker(long epoch, int start) {
         return new Snapshot(epoch, 1, ID, "", 0, start, 0, 0, List.of(), List.of());
     }

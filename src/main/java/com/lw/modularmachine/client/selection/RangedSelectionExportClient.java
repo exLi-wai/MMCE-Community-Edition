@@ -2,6 +2,7 @@ package com.lw.modularmachine.client.selection;
 
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Design;
 import com.lw.modularmachine.network.selection.RangedSelectionExportPayloads;
+import com.lw.modularmachine.util.json.JsonIO;
 
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -11,8 +12,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
-
-import com.google.gson.Gson;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -25,7 +24,6 @@ import java.util.concurrent.CompletionException;
  */
 public final class RangedSelectionExportClient {
 
-    private static final Gson JSON = new Gson();
     private static final long TIMEOUT_NANOS = 120_000_000_000L;
     private static Upload current;
 
@@ -107,7 +105,7 @@ public final class RangedSelectionExportClient {
     }
 
     private static byte[] encode(RangedSelectionExportSnapshot snapshot, Design design, String name) {
-        byte[] bytes = JSON.toJson(snapshot.submission(design, name)).getBytes(StandardCharsets.UTF_8);
+        byte[] bytes = JsonIO.compact(snapshot.submission(design, name)).getBytes(StandardCharsets.UTF_8);
         if (bytes.length > RangedSelectionExportPayloads.MAX_BYTES) {
             throw new IllegalArgumentException("The exported preview exceeds the machine definition size limit");
         }

@@ -1,5 +1,7 @@
 package com.lw.modularmachine.machine.component;
 
+import com.lw.modularmachine.api.hatch.HatchTier;
+
 import net.minecraft.resources.ResourceLocation;
 
 import org.jetbrains.annotations.Nullable;

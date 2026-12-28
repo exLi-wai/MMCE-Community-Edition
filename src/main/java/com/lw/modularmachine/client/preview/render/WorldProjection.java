@@ -1,8 +1,8 @@
 package com.lw.modularmachine.client.preview.render;
 
 import com.lw.modularmachine.ModularMachine;
+import com.lw.modularmachine.client.preview.model.ClientMachineCatalog;
 import com.lw.modularmachine.config.MachineClientConfig;
-import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog;
 import com.lw.modularmachine.network.assembly.ProjectionPayloads;
 
 import net.minecraft.client.Minecraft;
@@ -64,7 +64,7 @@ public final class WorldProjection {
         if (pending.size() == packet.total()) {
             ModularMachine.LOGGER.debug("Projection {} received completely", packet.request());
             indexingHeader = header;
-            indexingColor = DedicatedControllerCatalog.color(header.machine());
+            indexingColor = ClientMachineCatalog.color(header.machine());
             indexingEntries = List.copyOf(pending);
             pending.clear();
             advanceIndexing();

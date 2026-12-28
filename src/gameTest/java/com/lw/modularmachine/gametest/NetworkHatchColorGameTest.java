@@ -3,7 +3,6 @@ package com.lw.modularmachine.gametest;
 import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -45,8 +44,11 @@ public final class NetworkHatchColorGameTest {
                 var position = origin.offset(index % 3, 0, index / 3);
                 var state = registered.get().defaultBlockState();
                 level.setBlockAndUpdate(position, state);
-                var hatch = (MachineHatchBlockEntity) level.getBlockEntity(position);
-                hatch.setMachineColor(COLOR);
+                var hatch = level.getBlockEntity(position);
+                helper.assertTrue(hatch instanceof MachineColorable port && port.acceptsStructureColor(), "Missing network port tint: " + id);
+                long revision = StructureService.worldRevision(level);
+                ((MachineColorable) hatch).setMachineColor(COLOR);
+                helper.assertTrue(StructureService.worldRevision(level) == revision + 1, "Network port tint must notify once: " + id);
                 helper.assertTrue(restoredColor(hatch, position, state, level), "Network port lost saved/synced color: " + id);
                 index++;
             }
@@ -81,8 +83,8 @@ public final class NetworkHatchColorGameTest {
                     MachineRegistries.NETWORK_HATCHES.get("me_" + resource + "_output_bus").get().defaultBlockState());
             var controller = (MachineControllerBlockEntity) level.getBlockEntity(origin);
             controller.bindMachine(ResourceLocation.fromNamespaceAndPath("mmcece", "test_network_" + resource + "_color"));
-            var input = (MachineHatchBlockEntity) level.getBlockEntity(inputPos);
-            var output = (MachineHatchBlockEntity) level.getBlockEntity(outputPos);
+            var input = (MachineColorable) level.getBlockEntity(inputPos);
+            var output = (MachineColorable) level.getBlockEntity(outputPos);
             for (int round = 0; round < 2; round++) {
                 input.setMachineColor(0xFFFFFF);
                 output.setMachineColor(0xFFFFFF);

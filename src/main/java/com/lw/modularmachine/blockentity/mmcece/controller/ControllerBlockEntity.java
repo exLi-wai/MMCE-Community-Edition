@@ -1,8 +1,10 @@
 package com.lw.modularmachine.blockentity.mmcece.controller;
 
+import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.controller.MachineEvents;
 import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.lw.modularmachine.api.controller.VerificationState;
+import com.lw.modularmachine.block.mmcece.controller.ControllerBlock;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.machine.appearance.ControllerAppearance;
@@ -69,8 +71,39 @@ abstract class ControllerBlockEntity extends MMBaseBlockEntity implements MenuPr
     private ControllerCommandState commandState = new ControllerCommandState();
     private PatternRunSources patternRunSources = new PatternRunSources();
 
+    private final Tint definitionTint = new Tint() {
+
+        @Override
+        public int color() {
+            var block = getBlockState().getBlock();
+            var id = block instanceof ControllerBlock<?> controller && controller.dedicated() != null ? controller.dedicated().machine() : machineId;
+            return ControllerAppearance.color(id, level);
+        }
+
+        @Override
+        public boolean assigned() {
+            return false;
+        }
+
+        @Override
+        public void assign(int rgb) {}
+    };
+
     ControllerBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
-        super(type, pos, state, ClientSync.VISUAL);
+        super(type, pos, state, ClientSync.VISUAL, false);
+        if (state.getBlock() instanceof ControllerBlock<?> controller && controller.dedicated() != null) {
+            machineId = controller.dedicated().machine();
+        }
+    }
+
+    @Override
+    public final boolean acceptsStructureColor() {
+        return false;
+    }
+
+    @Override
+    public final Tint machineTint() {
+        return definitionTint;
     }
 
     protected abstract MachineComponentManager machineComponents();
@@ -439,6 +472,10 @@ abstract class ControllerBlockEntity extends MMBaseBlockEntity implements MenuPr
             controllerScriptState = ControllerScriptState.load(tag.get(ControllerScriptState.NBT_KEY));
         } catch (RuntimeException invalidScriptData) {
             unsupportedScriptData = tag.get(ControllerScriptState.NBT_KEY).copy();
+            ModularMachine.LOGGER.warn(
+                    "Ignoring invalid controller script data at {} and preserving the original tag ({})",
+                    getBlockPos(),
+                    invalidScriptData.getMessage());
         }
         genericDiscovery.clear();
         blueprintInventory.load(registries, tag.get("controller_blueprint"));

@@ -2,15 +2,10 @@ package com.lw.modularmachine.client.appearance;
 
 import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.block.ColoredStatedMachineComponentBlock;
-import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
-import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
+import com.lw.modularmachine.block.mmcece.controller.ControllerBlock;
+import com.lw.modularmachine.client.preview.model.ClientMachineCatalog;
 import com.lw.modularmachine.client.preview.render.PreviewBlockView;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog;
-import com.lw.modularmachine.machine.orientation.ControllerPlacementData;
-import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.network.appearance.MachineColorPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 
@@ -18,13 +13,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 
@@ -68,35 +62,18 @@ public final class MachineColorHandlers {
             return -1;
         }
         Block block = state.getBlock();
-        int activePreviewColor = PreviewBlockView.activeMachineColor();
-        if (activePreviewColor >= 0 && isMachineColorBlock(block)) {
-            return activePreviewColor;
+        int previewColor = PreviewBlockView.activeMachineColor();
+        boolean preview = previewColor >= 0 || level instanceof PreviewBlockView;
+        if (!preview && level != null && pos != null && (!(level instanceof Level world) || world.hasChunkAt(pos)) && level.getBlockEntity(pos) instanceof MachineColorable colorable) {
+            return colorable.machineColor();
         }
-        if (level instanceof PreviewBlockView preview && isMachineColorBlock(block)) {
-            return preview.machineColor();
+        if (block instanceof ControllerBlock<?> controller && controller.dedicated() != null) {
+            return ClientMachineCatalog.color(controller.dedicated().machine());
         }
-        if (block instanceof MachineControllerBlock controller) {
-            if (controller.dedicated() != null) {
-                return machineColor(controller.dedicated().machine());
-            }
-            BlockEntity entity = pos == null ? null : level.getBlockEntity(pos);
-            if (entity instanceof MachineControllerBlockEntity machine) {
-                var definition = StructureService.definition(machine.machineId());
-                return definition == null ? DedicatedControllerCatalog.color(machine.machineId()) : definition.color();
-            }
+        if (preview && isMachineColorBlock(block)) {
+            return previewColor >= 0 ? previewColor : ((PreviewBlockView) level).machineColor();
         }
-        if (block instanceof FactoryControllerBlock controller) {
-            if (controller.dedicated() != null) {
-                return machineColor(controller.dedicated().machine());
-            }
-            BlockEntity entity = pos == null ? null : level.getBlockEntity(pos);
-            if (entity instanceof FactoryControllerBlockEntity machine) {
-                var definition = StructureService.definition(machine.machineId());
-                return definition == null ? DedicatedControllerCatalog.color(machine.machineId()) : definition.color();
-            }
-        }
-        BlockEntity entity = pos == null ? null : level.getBlockEntity(pos);
-        return entity instanceof MachineColorable colorable ? colorable.machineColor() : MachineConfig.defaultCasingColor();
+        return MachineConfig.defaultCasingColor();
     }
 
     private static boolean isMachineColorBlock(Block block) {
@@ -108,31 +85,15 @@ public final class MachineColorHandlers {
             return -1;
         }
         Block block = Block.byItem(stack.getItem());
-        if (block instanceof MachineControllerBlock controller && controller.dedicated() != null) {
-            return withOpaqueAlpha(machineColor(controller.dedicated().machine()));
-        }
-        if (block instanceof FactoryControllerBlock controller && controller.dedicated() != null) {
-            return withOpaqueAlpha(machineColor(controller.dedicated().machine()));
+        if (block instanceof ControllerBlock<?> controller && controller.dedicated() != null) {
+            return withOpaqueAlpha(ClientMachineCatalog.color(controller.dedicated().machine()));
         }
         var data = stack.getOrDefault(DataComponents.BLOCK_ENTITY_DATA, CustomData.EMPTY).copyTag();
-        if (data.contains("machine")) {
-            var machine = ResourceLocation.tryParse(data.getString("machine"));
-            if (machine != null && !machine.equals(ControllerPlacementData.UNBOUND_MACHINE)) {
-                return withOpaqueAlpha(machineColor(machine));
-            }
-        }
-        int color = data.contains(MachineColorable.COLOR_TAG) ? MachineColorable.load(data) : MachineConfig
-                .defaultCasingColor();
-        return withOpaqueAlpha(color);
+        return withOpaqueAlpha(MachineColorable.load(data));
     }
 
     private static int withOpaqueAlpha(int color) {
         return color | 0xFF000000;
-    }
-
-    private static int machineColor(ResourceLocation machine) {
-        var definition = StructureService.definition(machine);
-        return definition == null ? DedicatedControllerCatalog.color(machine) : definition.color();
     }
 
     public static void receive(MachineColorPayloads.Update update) {
@@ -140,7 +101,7 @@ public final class MachineColorHandlers {
         if (level == null || !level.dimension().location().equals(update.dimension()) || !level.hasChunkAt(update.position())) {
             return;
         }
-        if (level.getBlockEntity(update.position()) instanceof MachineColorable colorable) {
+        if (level.getBlockEntity(update.position()) instanceof MachineColorable colorable && colorable.acceptsStructureColor()) {
             colorable.setMachineColor(update.color());
         }
     }

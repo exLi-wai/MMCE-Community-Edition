@@ -1,13 +1,11 @@
 package com.lw.modularmachine.blockentity.mmcece;
 
-import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData;
 import com.lw.modularmachine.api.upgrade.UpgradeStartCost;
 import com.lw.modularmachine.block.mmcece.UpgradeBusBlock;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusBinding;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusContext;
@@ -63,9 +61,7 @@ import java.util.WeakHashMap;
  * Multiple binding intents and catalog interpretations, but exactly one
  * physical inventory.
  */
-public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements MenuProvider, MachineColorable, ServerTicking {
-
-    private final MachineColorState colorState = addComponent(new MachineColorState(this));
+public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements MenuProvider, ServerTicking {
 
     public static final String DATA_KEY = "mmcece_upgrade_bus";
     public static final int DATA_SCHEMA = 2;
@@ -97,11 +93,6 @@ public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements Me
                 this::beforeInventoryChange,
                 this::onInventoryChanged);
         rebuildContexts();
-    }
-
-    @Override
-    public final MachineColorable.Tint machineTint() {
-        return colorState.tint();
     }
 
     private record OwnerLink(WeakReference<UpgradeBusOwner> reference, boolean published) {

@@ -49,7 +49,7 @@ public final class NetworkHatchBlock extends MMBaseBlock<NetworkHatchBlockEntity
         tooltip.add(
                 Component.translatable("tooltip.mmcece.network_port", spec().rows(), spec().itemSlotLimit())
                         .withStyle(ChatFormatting.GRAY));
-        if (kind().isInput()) {
+        if (spec().supportsInputGroup()) {
             tooltip.add(Component.translatable("tooltip.mmcece.input_group").withStyle(ChatFormatting.GRAY));
         }
         return List.copyOf(tooltip);

@@ -2,6 +2,7 @@ package com.lw.modularmachine.client.ui;
 
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.component.ResourceType;
+import com.lw.modularmachine.api.hatch.HatchFeatures.Module;
 import com.lw.modularmachine.client.ui.template.UiTemplateLoader;
 import com.lw.modularmachine.machine.component.HatchChannelSpec;
 import com.lw.modularmachine.machine.component.HatchDefinition;
@@ -61,7 +62,7 @@ public final class HatchUiAutoAssembler {
             for (var channel : definition.channels()) {
                 ids.add(channel.id());
                 if (!definition.hasSingleChannel() && actions.hasFaces(channel.id())) {
-                    ids.add("io_" + channel.id());
+                    ids.add(Module.AUTO_IO.instanceId(channel.id()));
                 }
             }
             return ids;
@@ -126,7 +127,7 @@ public final class HatchUiAutoAssembler {
                 throw new IllegalArgumentException("Missing absolute bounds for " + id);
             }
             var type = channel.spec().kind().resource();
-            if (type == ResourceType.ITEM) {
+            if (!channel.spec().hasGauge()) {
                 var segment = host.items().get(id);
                 if (segment != null) {
                     if (area == null) {
@@ -148,7 +149,7 @@ public final class HatchUiAutoAssembler {
                 }
                 var direction = area.width() > area.height() ? BoundProgressBarElement.Direction.LEFT_TO_RIGHT : BoundProgressBarElement.Direction.BOTTOM_TO_TOP;
                 int color = type == ResourceType.FLUID ? 0xFF3286BC : type == ResourceType.ENERGY ? 0xFFCF4B36 : 0xFF72A748;
-                var name = "gauge_" + id;
+                var name = Module.GAUGE.instanceId(id);
                 var action = host.actions().buttons().get(name + ".activate");
                 parent.add(new ResourceGaugeElement(area, name, direction, color, action).visibleWhen(rule.visible()));
             }
@@ -282,7 +283,7 @@ public final class HatchUiAutoAssembler {
     }
 
     private static void mountSettings(AbsoluteLayer panel, UiBounds window, TabPaneElement pane, int page, String id, UiBlueprint blueprint, HatchUiActions actions) {
-        var rule = blueprint.rule("io_" + id);
+        var rule = blueprint.rule(Module.AUTO_IO.instanceId(id));
         int perColumn = Math.max(1, (window.height() - 2) / 74);
         int index = pane == null ? page : 0;
         var fallback = new UiBounds(window.width() + index / perColumn * 46, 4 + index % perColumn * 74, 44, 72);
@@ -301,7 +302,7 @@ public final class HatchUiAutoAssembler {
         }));
         var faces = side.add(new GridLayout(2, 13, 2, 19, 13, 1));
         for (var face : Direction.values()) {
-            String prefix = "io_" + id + ".";
+            String prefix = Module.AUTO_IO.instanceId(id) + ".";
             var toggle = actions.buttons().get(prefix + face.getName());
             int bit = 1 << face.get3DDataValue();
             faces.add(new CustomDrawElement(UiLayer.FOREGROUND, new UiBounds(0, 0, 19, 13), c -> {
@@ -313,11 +314,11 @@ public final class HatchUiAutoAssembler {
                 }
             }, (event, source, ignored) -> toggle.press(event)));
         }
-        var group = actions.buttons().get("group_" + id + ".open");
+        var group = actions.buttons().get(Module.GROUP.instanceId(id) + ".open");
         if (group != null) {
             side.add(new CustomDrawElement(UiLayer.FOREGROUND, new UiBounds(2, 56, 39, 14), c -> {
                 c.graphics().fill(0, 0, 39, 14, 0xFF606B76);
-                String value = c.bindings().get("group_" + id + ".value").text();
+                String value = c.bindings().get(Module.GROUP.instanceId(id) + ".value").text();
                 c.graphics().drawCenteredString(c.font(), c.font().plainSubstrByWidth("#" + value, 38), 19, 3, 0xFFFFFFFF);
                 if (c.hovered()) {
                     c.tooltip(List.of(Component.translatable("menu.mmcece.group.title"), Component.literal(value)));

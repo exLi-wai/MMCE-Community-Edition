@@ -73,13 +73,17 @@ public abstract sealed class StorageComponent implements BlockEntityComponent.St
         }
     }
 
-    private boolean enabled() {
+    boolean enabled() {
         return !(host instanceof SharedTag shared) || shared.enabled();
     }
 
-    final boolean available() {
+    final boolean attachedToOwner() {
         checkThread();
-        return !detached && !owner().isRemoved() && enabled() && !restoring && !inTransaction();
+        return !detached && !owner().isRemoved() && enabled();
+    }
+
+    final boolean available() {
+        return attachedToOwner() && !restoring && !inTransaction();
     }
 
     private boolean currentOwner() {
@@ -123,6 +127,16 @@ public abstract sealed class StorageComponent implements BlockEntityComponent.St
             advanceRevision();
             host.storageChanged();
         }
+    }
+
+    /** Signals must reflect committed contents even during a reentrant transfer. */
+    interface ComparatorSource {
+
+        int comparatorSignal();
+    }
+
+    static int storageSignal(long amount, long capacity) {
+        return capacity <= 0 ? 0 : (int) Math.round(15 * ((double) Math.clamp(amount, 0L, capacity) / capacity));
     }
 
     public abstract boolean inTransaction();

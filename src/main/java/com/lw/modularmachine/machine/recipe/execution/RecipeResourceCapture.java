@@ -186,7 +186,7 @@ final class RecipeResourceCapture {
                 if (!contents) {
                     continue;
                 }
-                int tankCount = HatchResourceAccess.require(kind.resource()).tanks().applyAsInt(channel);
+                int tankCount = channel.resources().tankCount();
                 var images = cache != null && kind.resource() == ResourceType.ITEM ? cache.itemImages(registration, channel.resources()) : null;
                 for (int tank = 0; tank < tankCount; tank++) {
                     hatches.add(new RecipeHatchSnapshot(binding.logicalId(), binding.position(), channel, level, binding.selector(), tank, tankCount, images));

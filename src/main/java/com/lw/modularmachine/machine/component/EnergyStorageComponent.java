@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.component;
 
+import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.component.StorageHost;
 import com.lw.modularmachine.storage.energy.EnergyAmount;
 import com.lw.modularmachine.storage.energy.ExternalEnergyStorage;
@@ -9,14 +10,16 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.neoforged.neoforge.energy.IEnergyStorage;
+import net.neoforged.neoforge.fluids.FluidStack;
 
 import java.math.BigInteger;
+import java.util.Objects;
 
 /**
  * One exact FE balance with a shared tick budget for FE and optional
  * long/fractional protocols.
  */
-public final class EnergyStorageComponent extends StorageComponent implements IEnergyStorage, ExternalEnergyStorage {
+public final class EnergyStorageComponent extends StorageComponent implements IEnergyStorage, ExternalEnergyStorage, StorageComponent.ComparatorSource, StorageGauge {
 
     private final LongEnergyBuffer storage;
     private boolean accessActive;
@@ -31,6 +34,32 @@ public final class EnergyStorageComponent extends StorageComponent implements IE
                 () -> owner().getLevel() == null ? 0L : owner().getLevel().getGameTime(),
                 this::beforeWrite,
                 this::changed);
+    }
+
+    @Override
+    public int comparatorSignal() {
+        return storageSignal(committedAmount(), capacity());
+    }
+
+    @Override
+    public int count() {
+        return 1;
+    }
+
+    @Override
+    public long amount() {
+        return committedAmount();
+    }
+
+    @Override
+    public long capacity(int tank) {
+        Objects.checkIndex(tank, 1);
+        return capacity();
+    }
+
+    @Override
+    public Snapshot snapshot() {
+        return new Snapshot(amount(), capacity(0), transferLimit(), FluidStack.EMPTY, ChemicalStackData.EMPTY);
     }
 
     public long transferLimit() {

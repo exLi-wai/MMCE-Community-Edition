@@ -83,7 +83,7 @@ final class MachinePartParser {
                 JsonObject properties = part
                         .has("properties") ? object(part.get("properties"), partPath + ".properties") : new JsonObject();
                 var options = propertyOptions(properties, partPath + ".properties");
-                for (var blockId : blockIds(part, partPath + ".block")) {
+                for (var blockId : blockIds(part, partPath + ".block", InvalidBlockId.WARN)) {
                     if (!snapshot.has(blockId)) {
                         LOGGER.debug("{}: skipping unknown block {}", partPath, blockId);
                         continue;
@@ -134,7 +134,7 @@ final class MachinePartParser {
         }
         if (skippedParts > 0) {
             LOGGER.warn(
-                    "{}: skipped {} part(s) whose blocks are missing from the registry (definition loads without them)",
+                    "{}: skipped {} part(s) with no valid registered block candidates",
                     id,
                     skippedParts);
         }
@@ -177,13 +177,33 @@ final class MachinePartParser {
                 "script_condition");
     }
 
-    /**
-     * Single hatch aliases stay typed. Mixed candidates become ordinary block IDs
-     * before capture.
-     */
-    static List<ResourceLocation> blockIds(JsonObject part, String blockPath) {
+    /** Only compilation logs skipped IDs. The earlier budget and reference passes see the same candidates. */
+    enum InvalidBlockId {
+
+        SKIP,
+        WARN,
+        REJECT;
+
+        void handle(String name, String path) {
+            if (this == REJECT || name.startsWith("#")) {
+                throw error(path, "Invalid block ID: " + name);
+            }
+            if (this == WARN) {
+                LOGGER.warn("{}: skipping invalid block ID '{}'", path, name);
+            }
+        }
+    }
+
+    /** Single hatch aliases stay typed. Mixed candidates become ordinary block IDs before capture. */
+    static List<ResourceLocation> blockIds(JsonObject part, String blockPath, InvalidBlockId invalid) {
         if (part.get("block").isJsonPrimitive()) {
-            return List.of(blockId(string(part.get("block"), blockPath), blockPath));
+            String name = string(part.get("block"), blockPath);
+            var id = ResourceLocation.tryParse(name);
+            if (id == null) {
+                invalid.handle(name, blockPath);
+                return List.of();
+            }
+            return List.of(id);
         }
         JsonArray elements = array(part.get("block"), blockPath);
         if (elements.isEmpty()) {
@@ -194,7 +214,7 @@ final class MachinePartParser {
             String candidatePath = blockPath + "[" + i + "]";
             String name = string(elements.get(i), candidatePath);
             if (!HatchBlockVariants.collectCandidate(name, result)) {
-                throw error(candidatePath, "Invalid block ID: " + name);
+                invalid.handle(name, candidatePath);
             }
         }
         return List.copyOf(result);
@@ -290,7 +310,7 @@ final class MachinePartParser {
                 return;
             }
             var properties = part.has("properties") ? object(part.get("properties"), path + ".properties") : new JsonObject();
-            add(blockIds(part, blockPath).size(), propertyOptions(properties, path + ".properties"), path);
+            add(blockIds(part, blockPath, InvalidBlockId.SKIP).size(), propertyOptions(properties, path + ".properties"), path);
         }
 
         int add(int blocks, Map<?, ? extends List<?>> options, String path) {
@@ -376,13 +396,5 @@ final class MachinePartParser {
 
     static HatchKind candidateHatch(JsonObject part) {
         return blockHatch(part.get("block"));
-    }
-
-    private static ResourceLocation blockId(String name, String path) {
-        ResourceLocation id = ResourceLocation.tryParse(name);
-        if (id == null) {
-            throw error(path, "Invalid block ID: " + name);
-        }
-        return id;
     }
 }

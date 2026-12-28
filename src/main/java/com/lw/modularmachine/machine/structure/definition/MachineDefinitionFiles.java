@@ -1,16 +1,17 @@
 package com.lw.modularmachine.machine.structure.definition;
 
+import com.lw.modularmachine.util.json.JsonIO;
+
 import net.minecraft.resources.ResourceLocation;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
-import com.google.gson.JsonParser;
+import com.mojang.logging.LogUtils;
 import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -26,7 +27,9 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
+import java.util.concurrent.CancellationException;
 
 /**
  * Internal disk discovery, size limits and variable interpretation for startup,
@@ -34,6 +37,7 @@ import java.util.TreeMap;
  */
 public final class MachineDefinitionFiles {
 
+    private static final Logger LOGGER = LogUtils.getLogger();
     public static final long MAX_FILE_BYTES = 67_108_864L;
     public static final long MAX_TOTAL_BYTES = 1_073_741_824L;
 
@@ -88,7 +92,7 @@ public final class MachineDefinitionFiles {
         public void verifySiblings(Path root, Path target) throws IOException {
             var files = jsonFiles(root);
             var siblings = files.stream().filter(file -> !variable(file) && !file.equals(target)).toList();
-            if (siblings.size() != siblingHashes.size() || !siblingHashes.keySet().containsAll(siblings) || !readVariables(root, files).hash().equals(variablesHash)) {
+            if (siblings.size() != siblingHashes.size() || !siblingHashes.keySet().containsAll(siblings) || !readVariables(root, files, ReadMode.VALIDATE_EDIT).hash().equals(variablesHash)) {
                 throw new IOException("Machine definitions or variables changed during validation; retry the export");
             }
             for (var file : siblings) {
@@ -99,35 +103,45 @@ public final class MachineDefinitionFiles {
         }
     }
 
-    /**
-     * Reads the production configuration with its directory-wide budgets and
-     * optional pending edit.
-     */
+    private enum ReadMode {
+        LOAD,
+        VALIDATE_EDIT
+    }
+
+    /** Loading skips broken files. A pending edit still requires a fully verified directory. */
     public static DirectoryDefinitions readDefinitions(Path root, @Nullable Replacement replacement) throws IOException {
         var files = jsonFiles(root);
         var machines = files.stream().filter(file -> !variable(file)).toList();
         validateMachineFiles(machines, replacement);
-        var variables = readVariables(root, files);
+        var mode = replacement == null ? ReadMode.LOAD : ReadMode.VALIDATE_EDIT;
+        var variables = readVariables(root, files, mode);
         var roots = new LinkedHashMap<ResourceLocation, JsonElement>();
         var siblingHashes = new LinkedHashMap<Path, String>();
         long remainingBytes = MAX_TOTAL_BYTES;
         for (var file : machines) {
-            var id = MachineDefinitionConfig.id(root.relativize(file));
-            JsonObject json;
-            if (replacement != null && file.equals(replacement.file())) {
-                remainingBytes = claimDirectoryBytes(file, remainingBytes, replacement.encodedSize());
-                json = replacement.root();
-            } else {
-                var bytes = readMachine(file, remainingBytes);
-                remainingBytes -= bytes.length;
-                json = parse(bytes, file.toString());
-                if (replacement != null) {
-                    siblingHashes.put(file, hash(bytes));
+            try {
+                var id = MachineDefinitionConfig.id(root.relativize(file));
+                JsonObject json;
+                if (replacement != null && file.equals(replacement.file())) {
+                    remainingBytes = claimDirectoryBytes(file, remainingBytes, replacement.encodedSize());
+                    json = replacement.root();
+                } else {
+                    var bytes = readMachine(file, remainingBytes);
+                    remainingBytes -= bytes.length;
+                    json = parse(bytes, file.toString());
+                    if (replacement != null) {
+                        siblingHashes.put(file, hash(bytes));
+                    }
                 }
-            }
-            variables.expandInPlace(json, file.toString());
-            if (roots.putIfAbsent(id, json) != null) {
-                throw new JsonParseException(id + ": Duplicate machine definition from " + file);
+                variables.expandInPlace(json, file.toString());
+                if (roots.putIfAbsent(id, json) != null) {
+                    throw new JsonParseException("Duplicate machine definition " + id);
+                }
+            } catch (IOException | RuntimeException invalid) {
+                if (mode == ReadMode.VALIDATE_EDIT || invalid instanceof DirectorySizeLimitException) {
+                    throw invalid;
+                }
+                warnSkipped(file.toString(), invalid);
             }
         }
         return new DirectoryDefinitions(Map.copyOf(roots), Map.copyOf(siblingHashes), variables.hash());
@@ -243,26 +257,45 @@ public final class MachineDefinitionFiles {
     }
 
     public static Variables readVariables(Path root, List<Path> files) throws IOException {
+        return readVariables(root, files, ReadMode.LOAD);
+    }
+
+    private static Variables readVariables(Path root, List<Path> files, ReadMode mode) throws IOException {
         var digest = digest();
         var values = new LinkedHashMap<String, List<String>>();
-        long total = 0;
+        long remainingBytes = MAX_TOTAL_BYTES;
         for (var file : files) {
             if (!variable(file)) {
                 continue;
             }
-            var bytes = read(file);
-            total = Math.addExact(total, bytes.length);
-            if (total > MAX_TOTAL_BYTES) {
-                throw new JsonParseException("Machine variables exceed the directory size budget");
+            try {
+                var bytes = read(file, remainingBytes, LinkOption.NOFOLLOW_LINKS);
+                remainingBytes -= bytes.length;
+                // Even a malformed file must participate in the editor's change detection.
+                digest.update(root.relativize(file).toString().getBytes(StandardCharsets.UTF_8));
+                digest.update((byte) 0);
+                digest.update(bytes);
+                digest.update((byte) 0);
+                var parsed = MachineDefinitionVariables.parse(parse(bytes, file.toString()), file.toString());
+                values.putAll(parsed.values());
+            } catch (IOException | RuntimeException invalid) {
+                if (mode == ReadMode.VALIDATE_EDIT || invalid instanceof DirectorySizeLimitException) {
+                    throw invalid;
+                }
+                warnSkipped(file.toString(), invalid);
             }
-            digest.update(root.relativize(file).toString().getBytes(StandardCharsets.UTF_8));
-            digest.update((byte) 0);
-            digest.update(bytes);
-            digest.update((byte) 0);
-            var parsed = MachineDefinitionVariables.parse(parse(bytes, file.toString()), file.toString());
-            values.putAll(parsed.values());
         }
         return new Variables(values, HexFormat.of().formatHex(digest.digest()));
+    }
+
+    public static void warnSkipped(String source, Exception invalid) {
+        if (invalid instanceof CancellationException cancelled) {
+            throw cancelled;
+        }
+        Throwable cause = invalid.getCause() == null ? invalid : invalid.getCause();
+        String reason = Objects.toString(cause.getMessage(), cause.getClass().getSimpleName());
+        String prefix = source + ": ";
+        LOGGER.warn("Skipping invalid machine JSON {}: {}", source, reason.startsWith(prefix) ? reason.substring(prefix.length()) : reason);
     }
 
     public static byte[] read(Path path) throws IOException {
@@ -304,8 +337,7 @@ public final class MachineDefinitionFiles {
     public static JsonObject parse(byte[] bytes, String source) {
         JsonElement parsed;
         try {
-            parsed = JsonParser
-                    .parseReader(new InputStreamReader(new ByteArrayInputStream(bytes), StandardCharsets.UTF_8.newDecoder()));
+            parsed = JsonIO.parseUtf8(bytes);
         } catch (JsonParseException invalid) {
             throw new JsonParseException(source + ": Failed reading JSON", invalid);
         }
@@ -313,6 +345,16 @@ public final class MachineDefinitionFiles {
             throw new JsonParseException(source + ": Expected machine/variable JSON object");
         }
         return parsed.getAsJsonObject();
+    }
+
+    /** The final newline counts towards the file budget and the published hash. */
+    public static byte[] encode(JsonObject root) throws IOException {
+        byte[] bytes = (JsonIO.pretty(Objects.requireNonNull(root)) + "\n").getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > MAX_FILE_BYTES) {
+            throw new IOException("The exported machine exceeds the file size budget");
+        }
+
+        return bytes;
     }
 
     public static String hash(byte[] bytes) {

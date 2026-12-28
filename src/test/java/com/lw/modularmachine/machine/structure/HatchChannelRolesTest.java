@@ -1,6 +1,7 @@
 package com.lw.modularmachine.machine.structure;
 
 import com.lw.modularmachine.api.controller.VerificationFailure;
+import com.lw.modularmachine.api.hatch.HatchTier;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.HatchBlock;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
@@ -12,7 +13,6 @@ import com.lw.modularmachine.machine.component.HatchChannel;
 import com.lw.modularmachine.machine.component.HatchDefinition;
 import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.component.HatchSpec;
-import com.lw.modularmachine.machine.component.HatchTier;
 import com.lw.modularmachine.machine.component.ResourceHatchComponent;
 import com.lw.modularmachine.machine.component.ResourceHatchHost;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;

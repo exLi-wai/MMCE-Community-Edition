@@ -1,6 +1,7 @@
 package com.lw.modularmachine.menu.hatch;
 
 import com.lw.modularmachine.api.component.ResourceType;
+import com.lw.modularmachine.api.hatch.HatchFeatures;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.component.HatchDefinition;
@@ -51,7 +52,7 @@ public record HatchItemSlots(Map<String, SlotPlan.Segment> channels, SlotPlan pl
         var channels = new LinkedHashMap<String, SlotPlan.Segment>();
         long total = sizes.values().stream().mapToLong(Size::slots).sum();
         // Vanilla container clicks carry a signed short slot id.
-        if (total + 36 > Short.MAX_VALUE) {
+        if (total + HatchFeatures.PLAYER_SLOTS > HatchFeatures.MAX_CONTAINER_SLOTS) {
             throw new IllegalArgumentException("Too many slots for a container");
         }
         int count = (int) total;
@@ -89,7 +90,7 @@ public record HatchItemSlots(Map<String, SlotPlan.Segment> channels, SlotPlan pl
     public void write(FriendlyByteBuf buffer) {
         buffer.writeVarInt(channels.size());
         channels.forEach((id, segment) -> {
-            buffer.writeUtf(id, 64);
+            buffer.writeUtf(id, HatchFeatures.MAX_CHANNEL_ID_LENGTH);
             buffer.writeVarInt(segment.end() - segment.start());
             buffer.writeVarInt(segment.writableEnd() - segment.start());
         });
@@ -102,7 +103,7 @@ public record HatchItemSlots(Map<String, SlotPlan.Segment> channels, SlotPlan pl
         }
         var sizes = new LinkedHashMap<String, Size>();
         for (int i = 0; i < n; i++) {
-            String id = buffer.readUtf(64);
+            String id = buffer.readUtf(HatchFeatures.MAX_CHANNEL_ID_LENGTH);
             var kind = definition.channel(id).orElseThrow().spec().kind();
             var size = new Size(buffer.readVarInt(), buffer.readVarInt());
             if (!kind.isInput() && size.writable() != 0 || sizes.putIfAbsent(id, size) != null) {

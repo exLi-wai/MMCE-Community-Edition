@@ -2,12 +2,15 @@ package com.lw.modularmachine.machine.appearance;
 
 import com.lw.modularmachine.api.controller.VerificationState;
 import com.lw.modularmachine.api.recipe.RecipeRunStatus;
+import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog;
 import com.lw.modularmachine.machine.factory.run.FactoryRunSet;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
@@ -15,6 +18,7 @@ import net.minecraft.world.level.block.state.properties.EnumProperty;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.ToIntFunction;
 
 /**
  * Internal common controller appearance mapping and server-owned publication.
@@ -26,7 +30,21 @@ public final class ControllerAppearance {
     public static final EnumProperty<ControllerAppearanceState> APPEARANCE = EnumProperty
             .create("appearance", ControllerAppearanceState.class);
 
+    private static volatile ToIntFunction<ResourceLocation> clientColor = DedicatedControllerCatalog::color;
+
     private ControllerAppearance() {}
+
+    public static void setClientColorLookup(ToIntFunction<ResourceLocation> lookup) {
+        clientColor = lookup;
+    }
+
+    public static int color(ResourceLocation id, Level level) {
+        if (level != null && level.isClientSide) {
+            return clientColor.applyAsInt(id);
+        }
+        var definition = StructureService.definition(id);
+        return definition == null ? DedicatedControllerCatalog.color(id) : definition.color();
+    }
 
     public static int comparatorSignal(BlockState state) {
         if (!state.getValue(FORMED)) {

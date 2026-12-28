@@ -1,11 +1,9 @@
 package com.lw.modularmachine.blockentity.neovitae;
 
-import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.integration.neovitae.MeteorLaunchQueue;
-import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.recipe.resource.world.MeteorHatch;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -29,9 +27,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 
-public final class MeteorHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, ServerTicking, MeteorHatch {
+public final class MeteorHatchBlockEntity extends MMBaseBlockEntity implements ServerTicking, MeteorHatch {
 
-    private final MachineColorState colorState = addComponent(new MachineColorState(this));
     private static final String LAUNCH = "meteor_launch";
     private Launch launch;
     private boolean reserved;
@@ -41,11 +38,6 @@ public final class MeteorHatchBlockEntity extends MMBaseBlockEntity implements M
 
     public MeteorHatchBlockEntity(BlockPos position, BlockState state) {
         super(MachineRegistries.METEOR_ENTITY.get(), position, state, ClientSync.VISUAL);
-    }
-
-    @Override
-    public final MachineColorable.Tint machineTint() {
-        return colorState.tint();
     }
 
     @Override

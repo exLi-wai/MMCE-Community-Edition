@@ -1,9 +1,7 @@
 package com.lw.modularmachine.blockentity.neovitae;
 
-import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.blockentity.ServerTicking;
-import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.recipe.resource.buffered.RecipeBufferComponent;
 import com.lw.modularmachine.menu.hatch.LegacyHatchMenu;
@@ -27,15 +25,9 @@ import com.breakinblocks.neovitae.api.soul.IAnima;
 import com.breakinblocks.neovitae.common.item.BloodOrbItem;
 import com.breakinblocks.neovitae.util.helper.AnimaHelper;
 
-public final class LifeEssenceHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, RecipeBufferComponent.Host, ServerTicking {
+public final class LifeEssenceHatchBlockEntity extends MMBaseBlockEntity implements RecipeBufferComponent.Host, ServerTicking {
 
     private final RecipeBufferComponent buffer;
-    private final MachineColorState colorState = addComponent(new MachineColorState(this));
-
-    @Override
-    public MachineColorable.Tint machineTint() {
-        return colorState.tint();
-    }
 
     @Override
     public RecipeBufferComponent recipeBuffer() {

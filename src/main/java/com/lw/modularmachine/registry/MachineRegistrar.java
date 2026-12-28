@@ -2,6 +2,7 @@ package com.lw.modularmachine.registry;
 
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.hatch.ExternalHatchSpec;
+import com.lw.modularmachine.api.hatch.HatchTier;
 import com.lw.modularmachine.block.MMBaseBlock;
 import com.lw.modularmachine.block.ae2.NetworkHatchBlock;
 import com.lw.modularmachine.block.embers.EmberInputHatchBlock;
@@ -29,7 +30,6 @@ import com.lw.modularmachine.machine.component.HatchChannelSpec;
 import com.lw.modularmachine.machine.component.HatchDefinition;
 import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.component.HatchSpec;
-import com.lw.modularmachine.machine.component.HatchTier;
 import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog;
 import com.lw.modularmachine.machine.parallel.ParallelControllerTier;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusTier;

@@ -1,15 +1,11 @@
 package com.lw.modularmachine.registry;
 
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.api.hatch.ExternalHatchSpec;
-import com.lw.modularmachine.api.hatch.HatchChannelDeclaration;
-import com.lw.modularmachine.api.hatch.HatchDirection;
 import com.lw.modularmachine.block.mmcece.MachineHatchBlock;
 import com.lw.modularmachine.machine.component.HatchBuilder;
 import com.lw.modularmachine.machine.component.HatchDefinition;
-import com.lw.modularmachine.machine.component.HatchKind;
-import com.lw.modularmachine.machine.component.HatchTier;
+import com.lw.modularmachine.machine.component.HatchSpec;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
@@ -88,31 +84,12 @@ public final class ExternalHatchRegistrationRegistry {
     static HatchDefinition translate(ExternalHatchSpec spec) {
         var builder = HatchBuilder.create("external_port");
         for (var channel : spec.channels()) {
-            var kind = kind(channel);
-            var tier = new HatchTier(channel.tier(), channel.capacity(), channel.transferLimit());
-            builder = builder.channel(channel.id(), kind, tier);
+            builder = builder.channel(channel.id(), HatchSpec.ordinary(channel));
         }
 
         return builder
                 .uiTemplate(spec.uiTemplate())
                 .build();
-    }
-
-    private static HatchKind kind(HatchChannelDeclaration channel) {
-        boolean input = channel.direction() == HatchDirection.INPUT;
-        if (channel.resource() == ResourceType.ITEM) {
-            return input ? HatchKind.ITEM_INPUT : HatchKind.ITEM_OUTPUT;
-        }
-        if (channel.resource() == ResourceType.FLUID) {
-            return input ? HatchKind.FLUID_INPUT : HatchKind.FLUID_OUTPUT;
-        }
-        if (channel.resource() == ResourceType.ENERGY) {
-            return input ? HatchKind.ENERGY_INPUT : HatchKind.ENERGY_OUTPUT;
-        }
-        if (channel.resource() == ResourceType.CHEMICAL) {
-            return input ? HatchKind.CHEMICAL_INPUT : HatchKind.CHEMICAL_OUTPUT;
-        }
-        throw new IllegalArgumentException("Unsupported external port resource: " + channel.resource().id());
     }
 
     private synchronized List<DeferredBlock<MachineHatchBlock>> snapshot() {

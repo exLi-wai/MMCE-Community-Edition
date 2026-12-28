@@ -1,13 +1,18 @@
 package com.lw.modularmachine.machine.component;
 
+import com.lw.modularmachine.api.hatch.HatchTier;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
+import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
 import com.lw.modularmachine.machine.component.InputGroupConfigurationData.Family;
 import com.lw.modularmachine.machine.configuration.ConfigurationData;
 import com.lw.modularmachine.machine.configuration.ConfigurationSnapshot;
+import com.lw.modularmachine.machine.configuration.ConfigurationTarget;
 import com.lw.modularmachine.machine.parallel.ParallelConfigurationData;
+import com.lw.modularmachine.machine.structure.StructureChangeRouter;
 import com.lw.modularmachine.menu.hatch.HatchItemSlots;
 import com.lw.modularmachine.menu.hatch.HatchMenuModules;
 import com.lw.modularmachine.menu.hatch.MachineHatchMenu;
+import com.lw.modularmachine.network.appearance.MachineColorPayloads;
 import com.lw.modularmachine.network.gui.MenuModulePayloads;
 
 import net.minecraft.SharedConstants;
@@ -19,8 +24,10 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -29,15 +36,20 @@ import net.minecraft.world.level.material.Fluids;
 import net.neoforged.fml.loading.LoadingModList;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.FluidUtil;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
+import net.neoforged.neoforge.fluids.capability.IFluidHandlerItem;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
 import io.netty.buffer.Unpooled;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -72,6 +84,190 @@ class MultiChannelHostAndCapabilitiesTest {
         when(level.getBlockState(BlockPos.ZERO)).thenReturn(Blocks.CHEST.defaultBlockState());
         host.setLevel(level);
         return host;
+    }
+
+    @Test
+    void oneTintChangeNotifiesEachChannelOnceAndOnlyPublishesOnePacket() {
+        var hatch = host(MIXED);
+        var level = (ServerLevel) hatch.getLevel();
+        var items = hatch.resources("items");
+        var fluids = hatch.resources("fluids");
+        try (var routing = mockStatic(StructureChangeRouter.class); var packets = mockStatic(MachineColorPayloads.class)) {
+            hatch.setMachineColor(0xFFAABBCC);
+            hatch.machineTint().assign(0xAABBCC);
+            routing.verify(() -> StructureChangeRouter.resourceChanged(level, items));
+            routing.verify(() -> StructureChangeRouter.resourceChanged(level, fluids));
+            routing.verifyNoMoreInteractions();
+            packets.verify(() -> MachineColorPayloads.publish(level, BlockPos.ZERO, 0xAABBCC));
+            packets.verifyNoMoreInteractions();
+        }
+    }
+
+    @Test
+    void fluidGaugeAndComparatorStayIsolatedFromProvisionalContents() {
+        var hatch = host(HatchBuilder.create("water").fluidInput("in", HatchTier.FLUIDS.getFirst()).build());
+        var target = hatch.resources();
+        int capacity = target.fluidTank().getCapacity();
+        target.fluids().fill(new FluidStack(Fluids.WATER, capacity), IFluidHandler.FluidAction.EXECUTE);
+        var display = target.displayContents();
+        display.fluid().setAmount(1);
+        assertEquals(capacity, display.amount());
+        assertEquals(capacity, display.capacity());
+        assertEquals(capacity, target.displayAmount());
+        try (var lease = target.fluids().acquire(target.resourceRevision(), 0)) {
+            lease.replacePrepared(FluidStack.EMPTY);
+            assertEquals(15, hatch.comparatorSignal());
+            assertThrows(IllegalStateException.class, target::displayContents);
+            lease.resolve(true);
+            lease.publish();
+        }
+        assertEquals(0, hatch.comparatorSignal());
+        assertEquals(capacity, display.fluid().getAmount());
+    }
+
+    @Test
+    void energyAndChemicalGaugesKeepLongValuesAndIndependentSnapshots() {
+        long capacity = 1L << 36;
+        var hatch = host(HatchBuilder.create("large")
+                .channel("power", HatchKind.ENERGY_INPUT, new HatchTier("custom", capacity, capacity))
+                .channel("gas", HatchKind.CHEMICAL_OUTPUT, new HatchTier("custom", capacity, 0)).build());
+        var power = hatch.resources("power");
+        long amount = capacity - 1;
+        assertEquals(amount, power.energy().receiveEnergy(amount, false));
+        var reading = power.displayContents();
+        assertEquals(capacity, reading.capacity());
+        assertEquals(capacity, reading.transferLimit());
+        assertEquals(amount, reading.amount());
+        assertEquals(capacity, hatch.resources("gas").displayContents().capacity());
+        assertEquals(0, hatch.resources("gas").comparatorSignal());
+        assertEquals(15, hatch.comparatorSignal());
+        try (var lease = power.energy().acquire(power.resourceRevision())) {
+            assertTrue(lease.extractExact(amount));
+            assertEquals(15, hatch.comparatorSignal());
+            assertThrows(IllegalStateException.class, power::displayContents);
+            lease.resolve(false);
+        }
+        assertEquals(1, power.energy().receiveEnergy(1L, false));
+        assertEquals(amount, reading.amount());
+        assertEquals(capacity, power.displayContents().amount());
+    }
+
+    @Test
+    void containerSearchPrefersChemicalThenTriesFluidChannelsInOrderAndStops() {
+        var definition = HatchBuilder.create("containers").fluidInput("first", HatchTier.FLUIDS.getFirst())
+                .chemicalInput("gas", HatchTier.forResource(HatchKind.CHEMICAL_INPUT.resource()).getFirst())
+                .fluidOutput("second", HatchTier.FLUIDS.getFirst()).fluidInput("third", HatchTier.FLUIDS.getFirst()).build();
+        var hatch = host(definition);
+        var plan = new HatchResourceAccess.Containers(definition);
+        var player = mock(ServerPlayer.class);
+        var hand = InteractionHand.OFF_HAND;
+        var held = new ItemStack(Items.BUCKET);
+        when(player.level()).thenReturn(hatch.getLevel());
+        when(player.getItemInHand(hand)).thenReturn(held);
+        var attempts = new ArrayList<String>();
+        var handler = mock(IFluidHandlerItem.class);
+        try (var chemical = mockStatic(ChemicalPlatform.class); var fluids = mockStatic(FluidUtil.class)) {
+            chemical.when(() -> ChemicalPlatform.hasContainer(held)).thenReturn(true);
+            chemical.when(() -> ChemicalPlatform.interact(player, hand, hatch.resources("gas"))).thenAnswer(call -> {
+                attempts.add("gas");
+                return false;
+            });
+            fluids.when(() -> FluidUtil.getFluidHandler(held)).thenReturn(Optional.of(handler));
+            fluids.when(() -> FluidUtil.interactWithFluidHandler(eq(player), eq(hand), any(IFluidHandler.class))).thenAnswer(call -> {
+                attempts.add("fluid");
+                return attempts.size() == 3;
+            });
+            assertTrue(plan.accepts(held));
+            assertTrue(attempts.isEmpty());
+            assertTrue(plan.interact(hatch, player, hand));
+            assertEquals(List.of("gas", "fluid", "fluid"), attempts);
+            attempts.clear();
+            assertFalse(hatch.resources("second").interact(player, hand));
+            assertEquals(List.of("fluid"), attempts);
+        }
+    }
+
+    @Test
+    void staleCardAndInvalidSaveCannotInstallOnlyOneField() {
+        var hatch = host(INPUT.build());
+        var target = hatch.resources();
+        var settings = target.configuration();
+        var saved = ConfigurationSnapshot.of(new InputGroupConfigurationData(Family.ITEM_GROUP, 7), new AutoIoConfigurationData(1));
+        var prepared = (ConfigurationTarget.Exclusive) target.prepareConfiguration(mock(ServerPlayer.class), saved);
+        assertTrue(settings.setAutoIoEnabled(Direction.DOWN, false));
+        assertEquals(ConfigurationData.incompatible(), prepared.commit().get());
+        assertEquals(-1, settings.inputGroup());
+        assertEquals(62, settings.autoIoMask());
+        var invalid = hatch.saveWithoutMetadata(registries);
+        invalid.getCompound("mmcece").putInt("auto_io_faces", 64);
+        hatch.loadWithComponents(invalid, registries);
+        assertFalse(target.schemaSupported());
+        assertEquals(invalid, hatch.saveWithoutMetadata(registries));
+        assertFalse(settings.configure(0, 2, settings.groupRevision()));
+    }
+
+    @Test
+    void removalDrainsRetainedTailAndAllChannelsBeforeFirstReentrantDrop() {
+        var hatch = host(DUPLEX);
+        var data = hatch.saveWithoutMetadata(registries);
+        var saved = new ItemStackHandler(3);
+        saved.setStackInSlot(0, new ItemStack(Items.STONE, 2));
+        saved.setStackInSlot(2, new ItemStack(Items.DIAMOND, 3));
+        data.getCompound("mmcece_items").put("items", saved.serializeNBT(registries));
+        hatch.loadWithComponents(data, registries);
+        var output = hatch.resources("out");
+        output.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 5));
+        var counts = new ArrayList<Integer>();
+        hatch.dropContents(stack -> {
+            assertTrue(output.inventory().getStackInSlot(0).isEmpty());
+            assertTrue(hatch.resources("items").inventory().getStackInSlot(2).isEmpty());
+            hatch.dropContents(duplicate -> fail("Reentrant drop"));
+            counts.add(stack.getCount());
+        });
+        assertEquals(List.of(2, 3, 5), counts);
+        hatch.dropContents(duplicate -> fail("Repeated drop"));
+    }
+
+    @Test
+    void removalDuringLeaseDrainsOnlyResolvedInventoryOfTheOldInstance() {
+        for (boolean commit : new boolean[] { false, true }) {
+            var hatch = host(INPUT.build());
+            var target = hatch.resources();
+            target.inventory().setStackInSlot(0, new ItemStack(Items.STONE, 32));
+            var counts = new ArrayList<Integer>();
+            try (var lease = target.items().acquire(target.resourceRevision())) {
+                lease.replaceSlot(0, new ItemStack(Items.STONE, 4));
+                hatch.dropContents(stack -> counts.add(stack.getCount()));
+                assertTrue(counts.isEmpty());
+                hatch.setRemoved();
+                lease.resolve(commit);
+                lease.publish();
+            }
+            var task = ArgumentCaptor.forClass(TickTask.class);
+            verify(hatch.getLevel().getServer()).tell(task.capture());
+            task.getValue().run();
+            assertEquals(List.of(commit ? 4 : 32), counts);
+            assertTrue(target.inventory().getStackInSlot(0).isEmpty());
+        }
+    }
+
+    @Test
+    void comparatorReadsOnlyCommittedSlotsAndUsesTheLargerChannel() {
+        var hatch = host(DUPLEX);
+        var target = hatch.resources("items");
+        assertEquals(0, hatch.comparatorSignal());
+        target.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 32));
+        assertEquals(8, hatch.comparatorSignal());
+        try (var lease = target.items().acquire(target.resourceRevision())) {
+            lease.replacePrepared(net.minecraft.core.NonNullList.withSize(1, ItemStack.EMPTY));
+            assertEquals(8, hatch.comparatorSignal());
+        }
+        hatch.resources("out").inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 64));
+        assertEquals(15, hatch.comparatorSignal());
+        hatch.onChunkUnloaded();
+        assertEquals(0, hatch.comparatorSignal());
+        hatch.dropContents(stack -> fail("Unloaded inventory"));
+        assertEquals(32, target.inventory().getStackInSlot(0).getCount());
     }
 
     @Test

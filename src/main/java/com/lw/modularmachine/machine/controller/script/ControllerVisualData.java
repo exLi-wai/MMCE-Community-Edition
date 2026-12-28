@@ -1,5 +1,7 @@
 package com.lw.modularmachine.machine.controller.script;
 
+import com.lw.modularmachine.ModularMachine;
+
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
@@ -70,6 +72,7 @@ public record ControllerVisualData(ResourceLocation machine, long revision, Stri
                     data.getLong("revision"),
                     customData);
         } catch (RuntimeException | CharacterCodingException invalid) {
+            ModularMachine.LOGGER.warn("Ignoring invalid controller visual data for {} ({})", data.getString("machine"), invalid.getMessage());
             return null;
         }
     }

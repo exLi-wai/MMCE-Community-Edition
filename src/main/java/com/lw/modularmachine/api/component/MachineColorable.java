@@ -9,7 +9,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
-/** Persisted casing tint shared by machine structure components. */
+/** Live machine tint. A readable color need not be writable by a structure. */
 public interface MachineColorable {
 
     String COLOR_TAG = "machine_color";
@@ -43,8 +43,15 @@ public interface MachineColorable {
         return machineTint().assigned();
     }
 
+    /** Independent of the color source and of any previous explicit assignment. */
+    default boolean acceptsStructureColor() {
+        return true;
+    }
+
     default void setMachineColor(int color) {
-        machineTint().assign(color);
+        if (acceptsStructureColor()) {
+            machineTint().assign(color);
+        }
     }
 
     static void save(BlockEntity entity, CompoundTag tag, int color) {
@@ -59,11 +66,14 @@ public interface MachineColorable {
     }
 
     static void update(BlockEntity entity) {
+        if (!(entity instanceof MachineColorable colorable) || !colorable.acceptsStructureColor()) {
+            return;
+        }
         entity.setChanged();
         Level level = entity.getLevel();
         if (level instanceof ServerLevel server) {
             BlockPos pos = entity.getBlockPos();
-            MachineColorPayloads.publish(server, pos, ((MachineColorable) entity).machineColor());
+            MachineColorPayloads.publish(server, pos, colorable.machineColor());
         } else if (level != null) {
             BlockPos pos = entity.getBlockPos();
             level.sendBlockUpdated(pos, level.getBlockState(pos), level.getBlockState(pos), 3);

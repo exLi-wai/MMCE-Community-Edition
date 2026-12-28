@@ -8,6 +8,7 @@ import com.lw.modularmachine.machine.orientation.OrientationCompilation;
 import com.lw.modularmachine.machine.orientation.OrientationPolicy;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition.Part;
+import com.lw.modularmachine.machine.structure.definition.MachinePartParser.InvalidBlockId;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
@@ -133,11 +134,20 @@ public final class MachineDefinitionParser {
         return collectReferences(roots).references();
     }
 
+    /** Reject malformed candidates before an editor writes the definition back to disk. */
+    public static List<StateOrientationAdapters.BlockReference> blockReferencesForWrite(Map<ResourceLocation, ? extends JsonElement> roots) {
+        return collectReferences(roots, InvalidBlockId.REJECT).references();
+    }
+
     record ReferenceCollection(
                                List<StateOrientationAdapters.BlockReference> references,
                                MachinePartParser.DefinitionCost cost) {}
 
     static ReferenceCollection collectReferences(Map<ResourceLocation, ? extends JsonElement> roots) {
+        return collectReferences(roots, InvalidBlockId.SKIP);
+    }
+
+    private static ReferenceCollection collectReferences(Map<ResourceLocation, ? extends JsonElement> roots, InvalidBlockId invalid) {
         var cost = MachinePartParser.checkAlternativeBudget(roots);
         List<StateOrientationAdapters.BlockReference> result = new ArrayList<>();
         MachinePartParser.visitDeclarations(roots, (part, partPath, blockPath) -> {
@@ -158,7 +168,7 @@ public final class MachineDefinitionParser {
                 }
             }
             var literals = List.copyOf(requested);
-            for (var blockId : MachinePartParser.blockIds(part, blockPath)) {
+            for (var blockId : MachinePartParser.blockIds(part, blockPath, invalid)) {
                 result.add(new StateOrientationAdapters.BlockReference(blockId, partPath, literals));
             }
         });

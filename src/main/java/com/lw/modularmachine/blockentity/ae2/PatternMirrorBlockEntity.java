@@ -1,8 +1,6 @@
 package com.lw.modularmachine.blockentity.ae2;
 
-import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
-import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.configuration.ConfigurationData;
 import com.lw.modularmachine.machine.configuration.ConfigurationSnapshot;
 import com.lw.modularmachine.machine.configuration.ConfigurationTarget;
@@ -31,9 +29,7 @@ import java.util.UUID;
  * Internal reference-only machine component. It owns no AE node or physical
  * cache.
  */
-public final class PatternMirrorBlockEntity extends MMBaseBlockEntity implements MachineColorable, ConfigurationTarget {
-
-    private final MachineColorState colorState = addComponent(new MachineColorState(this));
+public final class PatternMirrorBlockEntity extends MMBaseBlockEntity implements ConfigurationTarget {
 
     public static final String DATA_TAG = "pattern_mirror";
     private final UUID instance = UUID.randomUUID();
@@ -43,11 +39,6 @@ public final class PatternMirrorBlockEntity extends MMBaseBlockEntity implements
 
     public PatternMirrorBlockEntity(BlockPos position, BlockState state) {
         super(MachineRegistries.PATTERN_MIRROR_ENTITY.get(), position, state, ClientSync.VISUAL);
-    }
-
-    @Override
-    public final MachineColorable.Tint machineTint() {
-        return colorState.tint();
     }
 
     public UUID instanceId() {

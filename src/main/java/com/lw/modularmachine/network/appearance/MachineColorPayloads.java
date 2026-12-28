@@ -9,6 +9,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
 
 import java.util.Objects;
 
@@ -44,6 +45,6 @@ public final class MachineColorPayloads {
 
     public static void publish(ServerLevel level, BlockPos position, int color) {
         var update = new Update(level.dimension().location(), position, color & 0xFFFFFF);
-        MachineNetwork.sendToTrackingChunk(level, level.getChunkAt(position).getPos(), TYPE, update);
+        MachineNetwork.sendToTrackingChunk(level, new ChunkPos(position), TYPE, update);
     }
 }

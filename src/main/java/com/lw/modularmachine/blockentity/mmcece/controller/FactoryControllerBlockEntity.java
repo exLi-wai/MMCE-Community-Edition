@@ -524,9 +524,6 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
 
     public FactoryControllerBlockEntity(BlockPos pos, BlockState state) {
         super(MachineRegistries.FACTORY_CONTROLLER_ENTITY.get(), pos, state);
-        if (state.getBlock() instanceof FactoryControllerBlock block && block.dedicated() != null) {
-            machineId = block.dedicated().machine();
-        }
     }
 
     @Override

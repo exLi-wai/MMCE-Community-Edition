@@ -1,6 +1,9 @@
 package com.lw.modularmachine.machine.component;
 
+import com.lw.modularmachine.api.component.ResourceType;
+import com.lw.modularmachine.api.hatch.HatchTier;
 import com.lw.modularmachine.machine.network.NetworkHatchSnapshot;
+import com.lw.modularmachine.menu.hatch.HatchMenuModules;
 
 import org.junit.jupiter.api.Test;
 
@@ -10,6 +13,25 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class HatchSpecTest {
+
+    @Test
+    void moduleDeclarationsFollowEachChannelIncludingNetworkAndFixedEnergyFaces() {
+        for (var kind : HatchKind.values()) {
+            boolean energy = kind.resource() == ResourceType.ENERGY;
+            for (boolean network : new boolean[] { false, true }) {
+                if (network && energy) {
+                    continue;
+                }
+                var spec = network ? HatchSpec.network(kind) : new HatchSpec(kind, HatchTier.forResource(kind.resource()).getFirst(), false);
+                assertEquals(!network && kind.resource() != ResourceType.CHEMICAL, spec.supportsComparator());
+                assertEquals(!network && (kind.resource() == ResourceType.FLUID || kind.resource() == ResourceType.CHEMICAL), spec.supportsContainer());
+                var modules = HatchMenuModules.descriptors(HatchDefinition.single(kind.path(), spec));
+                assertEquals(!energy && !network, modules.stream().anyMatch(m -> m.instanceId().startsWith("io_")));
+                assertEquals(!energy && kind.isInput(), modules.stream().anyMatch(m -> m.instanceId().startsWith("group_")));
+                assertEquals(kind.resource() != ResourceType.ITEM, modules.stream().anyMatch(m -> m.instanceId().startsWith("gauge_")));
+            }
+        }
+    }
 
     @Test
     void networkLayoutsMatchTheMenuAndRejectTheOppositeDirection() {

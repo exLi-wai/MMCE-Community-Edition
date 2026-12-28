@@ -1,5 +1,7 @@
 package com.lw.modularmachine.client.ui.template;
 
+import com.lw.modularmachine.util.json.JsonIO;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -8,7 +10,6 @@ import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 
 import java.io.IOException;
-import java.io.StringReader;
 
 /**
  * Charge every value before allocating it. The longest valid path includes eight nested conditions and their arrays.
@@ -20,7 +21,7 @@ final class UiTemplateJson {
     private int nodes;
 
     static JsonObject read(String source) {
-        try (var reader = new JsonReader(new StringReader(source))) {
+        try (var reader = JsonIO.strictReader(source)) {
             var root = new UiTemplateJson().readValue(reader, 1).getAsJsonObject();
             if (reader.peek() != JsonToken.END_DOCUMENT) {
                 throw new IllegalArgumentException("Trailing UI data");

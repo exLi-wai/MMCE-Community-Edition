@@ -7,8 +7,12 @@ public final class InputGroup {
 
     private InputGroup() {}
 
+    public static boolean valid(int group) {
+        return group == SHARED || group > 0;
+    }
+
     public static int require(int group) {
-        if (group != SHARED && group <= 0) {
+        if (!valid(group)) {
             throw new IllegalArgumentException("Input group must be -1 or positive");
         }
 

@@ -1,41 +1,44 @@
 package com.lw.modularmachine.blockentity.mmcece;
 
-import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.block.HatchBlock;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.blockentity.ServerTicking;
-import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.component.HatchAutoTransfer;
 import com.lw.modularmachine.machine.component.HatchChannel;
 import com.lw.modularmachine.machine.component.HatchDefinition;
+import com.lw.modularmachine.machine.component.RemovalDrops;
 import com.lw.modularmachine.machine.component.ResourceHatchComponent;
 import com.lw.modularmachine.menu.hatch.HatchItemSlots;
 import com.lw.modularmachine.menu.hatch.HatchMenuHost;
 import com.lw.modularmachine.menu.hatch.MachineHatchMenu;
 import com.lw.modularmachine.menu.hatch.MachineResourceMenu;
-import com.lw.modularmachine.network.MachineNetwork;
-import com.lw.modularmachine.network.machine.MachinePayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
+import com.lw.modularmachine.util.thread.ServerThreadGuard;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 
-public final class MachineHatchBlockEntity extends MMBaseBlockEntity implements HatchMenuHost, MachineColorable, ServerTicking {
+public final class MachineHatchBlockEntity extends MMBaseBlockEntity implements HatchMenuHost, ServerTicking {
 
     /**
      * The private constructor keeps live inventory access inside this menu
@@ -51,7 +54,7 @@ public final class MachineHatchBlockEntity extends MMBaseBlockEntity implements 
     private final List<HatchChannel> channels;
     private final Map<String, HatchChannel> byId;
     private final HatchAutoTransfer.Schedule transfers;
-    private final MachineColorState colorState;
+    private boolean removalClaimed;
 
     @Override
     public void serverTick() {
@@ -84,17 +87,44 @@ public final class MachineHatchBlockEntity extends MMBaseBlockEntity implements 
                 .map(HatchChannel::resources).filter(ResourceHatchComponent::schemaSupported).toList();
     }
 
+    /** Only called by a real block replacement, never by a chunk or component detach. */
+    public void dropContents(Consumer<ItemStack> spawn) {
+        if (!(level instanceof ServerLevel server)) {
+            return;
+        }
+        ServerThreadGuard.require(server, "Hatch removal");
+        if (removalClaimed || isRemoved() || !server.hasChunkAt(worldPosition) || server.getBlockEntity(worldPosition) != this) {
+            return;
+        }
+        removalClaimed = true;
+        var participants = components(RemovalDrops.class).filter(RemovalDrops::claimRemoval).toList();
+        if (!participants.isEmpty()) {
+            finishRemoval(server.getServer(), participants, spawn);
+        }
+    }
+
+    private static void finishRemoval(MinecraftServer server, List<RemovalDrops> participants, Consumer<ItemStack> spawn) {
+        // A second lease may still be active when the first resolves. Recheck the sealed
+        // components after each wakeup, never the block now occupying this position.
+        for (var participant : participants) {
+            if (participant.deferRemoval(() -> server.tell(new TickTask(server.getTickCount(),
+                    () -> finishRemoval(server, participants, spawn))))) {
+                return;
+            }
+        }
+        var drops = new ArrayList<ItemStack>();
+        for (var participant : participants) {
+            participant.collectRemovalDrops(drops);
+        }
+        drops.forEach(spawn);
+    }
+
     public int comparatorSignal() {
         int signal = 0;
         for (var channel : channels) {
             signal = Math.max(signal, channel.resources().comparatorSignal());
         }
         return signal;
-    }
-
-    @Override
-    public MachineColorable.Tint machineTint() {
-        return colorState.tint();
     }
 
     @Override
@@ -118,7 +148,6 @@ public final class MachineHatchBlockEntity extends MMBaseBlockEntity implements 
         super(type, pos, state, definition.hasSingleChannel() ? ClientSync.FULL : ClientSync.VISUAL);
         this.definition = definition;
         var index = new LinkedHashMap<String, HatchChannel>();
-        colorState = addComponent(new MachineColorState(this, this::notifyChannels));
         for (var spec : definition.channels()) {
             var component = factory == null ? new ResourceHatchComponent(this, spec) : factory.apply(this, state);
             index.put(spec.id(), addComponent(component));
@@ -129,7 +158,8 @@ public final class MachineHatchBlockEntity extends MMBaseBlockEntity implements 
         transfers = new HatchAutoTransfer.Schedule(channels);
     }
 
-    private void notifyChannels() {
+    @Override
+    protected void onColorChanged() {
         for (var channel : channels) {
             channel.resources().notifyResourceChange();
         }
@@ -174,9 +204,6 @@ public final class MachineHatchBlockEntity extends MMBaseBlockEntity implements 
         }
         if (resources.kind().resource() == ResourceType.ITEM) {
             return new MachineHatchMenu(id, inventory, this, resources.menuInventory(ITEM_MENU_ACCESS));
-        }
-        if (player instanceof ServerPlayer serverPlayer) {
-            MachineNetwork.sendToPlayer(serverPlayer, MachinePayloads.RESOURCE_STATUS_TYPE, MachinePayloads.resourceStatus(this));
         }
         return new MachineResourceMenu(id, inventory, this);
     }

@@ -6,6 +6,7 @@ import com.lw.modularmachine.machine.appearance.ControllerAppearanceState;
 import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog.Appearance;
 import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog.Entry;
 import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog.Machine;
+import com.lw.modularmachine.util.json.JsonIO;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -16,11 +17,8 @@ import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.resources.IoSupplier;
 import net.neoforged.neoforge.event.AddPackFindersEvent;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -29,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -37,7 +36,6 @@ import java.util.Optional;
  */
 public final class DedicatedControllerResources {
 
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static DedicatedControllerPack.Snapshot snapshot;
 
     private DedicatedControllerResources() {}
@@ -61,7 +59,8 @@ public final class DedicatedControllerResources {
                 event.getPackType(),
                 new PackSelectionConfig(true, Pack.Position.BOTTOM, false));
         if (pack == null) {
-            throw new IllegalStateException("Generated controller pack cannot be loaded");
+            ModularMachine.LOGGER.warn("Skipping unreadable generated controller pack for {}", event.getPackType());
+            return;
         }
         event.addRepositorySource(consumer -> consumer.accept(pack));
     }
@@ -77,6 +76,8 @@ public final class DedicatedControllerResources {
 
         // Distinct model paths can share the same encoded appearance.
         var models = new HashMap<ModelKey, IoSupplier<InputStream>>();
+        var templates = new HashMap<String, JsonObject>();
+        var loot = lootTemplate();
         var mineable = new JsonArray();
         var names = new JsonObject();
         for (var entry : entries) {
@@ -88,7 +89,7 @@ public final class DedicatedControllerResources {
                 var base = new ModelKey(entry.factory(), entry.baseAppearance(), pose.key());
                 assets.put(
                         resource("models/block/dedicated/" + entry.id() + "/" + pose.key() + ".json"),
-                        models.computeIfAbsent(base, DedicatedControllerResources::model));
+                        models.computeIfAbsent(base, modelKey -> model(modelKey, templates)));
                 for (var appearance : ControllerAppearanceState.values()) {
                     String modelPath = modelPath(entry, appearance, pose.key());
                     var variant = new JsonObject();
@@ -100,7 +101,7 @@ public final class DedicatedControllerResources {
                         var override = new ModelKey(entry.factory(), resources, pose.key());
                         assets.put(
                                 resource("models/block/" + modelPath + ".json"),
-                                models.computeIfAbsent(override, DedicatedControllerResources::model));
+                                models.computeIfAbsent(override, modelKey -> model(modelKey, templates)));
                     }
                 }
             }
@@ -110,9 +111,8 @@ public final class DedicatedControllerResources {
             var item = new JsonObject();
             item.addProperty("parent", "mmcece:block/" + modelPath(entry, ControllerAppearanceState.UNFORMED, "north_0"));
             assets.put(resource("models/item/" + path + ".json"), encode(item));
-            var loot = read("/data/mmcece/loot_table/blocks/machine_controller.json");
-            loot.getAsJsonArray("pools").get(0).getAsJsonObject().getAsJsonArray("entries").get(0).getAsJsonObject()
-                    .addProperty("name", id);
+            // encode freezes the bytes before the next entry changes the item name.
+            lootEntry(loot).addProperty("name", id);
             data.put(resource("loot_table/blocks/" + path + ".json"), encode(loot));
             mineable.add(id);
             if (!entry.name().isEmpty()) {
@@ -169,7 +169,7 @@ public final class DedicatedControllerResources {
 
     private record ModelKey(boolean factory, Appearance appearance, String pose) {}
 
-    private static IoSupplier<InputStream> model(ModelKey key) {
+    private static IoSupplier<InputStream> model(ModelKey key, Map<String, JsonObject> templates) {
         var appearance = key.appearance();
         if (appearance.model() != null) {
             // Custom models must supply all 24 keys: <model prefix>/<front>_<roll>.
@@ -178,25 +178,59 @@ public final class DedicatedControllerResources {
 
             return encode(model);
         }
-        var model = read("models/block/" + (key.factory() ? "factory/" : "controller/") + key.pose() + ".json");
+        String path = "/assets/mmcece/models/block/" + (key.factory() ? "factory/" : "controller/") + key.pose() + ".json";
+        var model = templates.computeIfAbsent(path, DedicatedControllerResources::modelTemplate).deepCopy();
         var textures = new JsonObject();
         textures.addProperty("casing", appearance.casing().toString());
         textures.addProperty("overlay", appearance.overlay().toString());
         model.add("textures", textures);
-        tintCasingFaces(model);
 
         return encode(model);
     }
 
-    private static JsonObject read(String relative) {
-        String path = relative.startsWith("/") ? relative : "/assets/mmcece/" + relative;
+    private static JsonObject modelTemplate(String path) {
+        try {
+            var model = read(path);
+            tintCasingFaces(model);
+            return model;
+        } catch (IOException | RuntimeException invalid) {
+            ModularMachine.LOGGER.warn("Using casing model for invalid controller template {} ({})", path, invalid.getMessage());
+            var fallback = new JsonObject();
+            fallback.addProperty("parent", "mmcece:block/ported_shell");
+
+            return fallback;
+        }
+    }
+
+    private static JsonObject lootTemplate() {
+        String path = "/data/mmcece/loot_table/blocks/machine_controller.json";
+        try {
+            var loot = read(path);
+            lootEntry(loot);
+            return loot;
+        } catch (IOException | RuntimeException invalid) {
+            ModularMachine.LOGGER.warn("Using self-drop for invalid controller loot template {} ({})", path, invalid.getMessage());
+            return JsonIO.parseObject("""
+                    {"type":"minecraft:block","pools":[{"rolls":1,"entries":[{"type":"minecraft:item"}],
+                    "conditions":[{"condition":"minecraft:survives_explosion"}]}]}
+                    """);
+        }
+    }
+
+    private static JsonObject lootEntry(JsonObject loot) {
+        return loot.getAsJsonArray("pools").get(0).getAsJsonObject().getAsJsonArray("entries").get(0).getAsJsonObject();
+    }
+
+    private static JsonObject read(String path) throws IOException {
         try (var input = DedicatedControllerResources.class.getResourceAsStream(path)) {
             if (input == null) {
-                throw new IllegalStateException("Missing controller resource template " + path);
+                throw new IOException("Missing template");
             }
-            return JsonParser.parseString(new String(input.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
-        } catch (IOException failure) {
-            throw new IllegalStateException("Cannot read controller resource template " + path, failure);
+            var json = JsonIO.parseUtf8(input.readAllBytes());
+            if (!json.isJsonObject()) {
+                throw new IOException("Expected an object");
+            }
+            return json.getAsJsonObject();
         }
     }
 
@@ -220,7 +254,7 @@ public final class DedicatedControllerResources {
     }
 
     private static IoSupplier<InputStream> encode(JsonObject value) {
-        byte[] bytes = GSON.toJson(value).getBytes(StandardCharsets.UTF_8);
+        byte[] bytes = JsonIO.pretty(value).getBytes(StandardCharsets.UTF_8);
 
         return () -> new ByteArrayInputStream(bytes);
     }

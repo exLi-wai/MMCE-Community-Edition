@@ -13,7 +13,6 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -25,6 +24,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
@@ -90,14 +90,22 @@ public final class DedicatedControllerCatalog {
         }
     }
 
+    private record Scan(List<Machine> machines, Set<ResourceLocation> skipped) {}
+
+    private static final boolean FACTORIES_BY_DEFAULT;
+    private static final List<Machine> MACHINES;
+    private static final Map<ResourceLocation, Machine> BY_MACHINE;
+    private static final List<Entry> ENTRIES;
+
     static {
         ControllerStartup.freeze();
+        FACTORIES_BY_DEFAULT = MachineStartupConfig.enabledAtStartup();
+        var scan = scanMachines();
+        MACHINES = scan.machines();
+        BY_MACHINE = MACHINES.stream().collect(Collectors.toUnmodifiableMap(Machine::id, machine -> machine));
+        ENTRIES = load();
+        ControllerStartup.validate(BY_MACHINE.keySet(), ENTRIES, scan.skipped());
     }
-    private static final boolean FACTORIES_BY_DEFAULT = MachineStartupConfig.enabledAtStartup();
-    private static final List<Machine> MACHINES = scanMachines();
-    private static final Map<ResourceLocation, Machine> BY_MACHINE = MACHINES.stream()
-            .collect(Collectors.toUnmodifiableMap(Machine::id, machine -> machine));
-    private static final List<Entry> ENTRIES = load();
 
     private DedicatedControllerCatalog() {}
 
@@ -115,16 +123,16 @@ public final class DedicatedControllerCatalog {
 
     public static boolean restartRequired() {
         try {
-            return MachineStartupConfig.restartRequired() || !MACHINES.equals(scanMachines());
+            return MachineStartupConfig.restartRequired() || !MACHINES.equals(scanMachines().machines());
         } catch (RuntimeException invalid) {
             return true;
         }
     }
 
-    private static List<Machine> scanMachines() {
+    private static Scan scanMachines() {
         var directory = MachineDefinitionConfig.ensureDirectory();
         var machines = new TreeMap<ResourceLocation, Machine>();
-        var skipped = new ArrayList<String>();
+        var skipped = new HashSet<ResourceLocation>();
 
         List<Path> files;
         try {
@@ -137,9 +145,10 @@ public final class DedicatedControllerCatalog {
         for (var file : files) {
             var relative = directory.relativize(file);
             try {
+                var id = MachineDefinitionConfig.id(relative);
+                skipped.add(id);
                 var bytes = MachineDefinitionFiles.readMachine(file, remainingBytes);
                 remainingBytes -= bytes.length;
-                var id = MachineDefinitionConfig.id(relative);
                 if (!ResourceLocation.isValidPath(relative.toString().replace('\\', '/').toLowerCase(Locale.ROOT))) {
                     ModularMachine.LOGGER.info("Machine definition {} uses ID {}", relative, id);
                 }
@@ -149,30 +158,18 @@ public final class DedicatedControllerCatalog {
                 var flags = ControllerStartup.resolveRoles(id, MachineControllerRegistrationFlags.parse(root, id + ": $"));
                 if (machines
                         .putIfAbsent(id, new Machine(id, translation, color, flags.hasFactory(), flags.factoryOnly())) != null) {
-                    skipped.add(relative + ": duplicate machine id " + id);
                     ModularMachine.LOGGER.warn("Skipping duplicate machine definition {} (id {})", relative, id);
                 }
             } catch (MachineDefinitionFiles.DirectorySizeLimitException tooLarge) {
                 throw tooLarge;
-            } catch (JsonParseException | IllegalArgumentException invalid) {
-                skipped.add(relative + ": " + invalid.getMessage());
-                ModularMachine.LOGGER.warn("Skipping invalid machine definition {}: {}", relative, invalid.getMessage());
-            } catch (IOException io) {
-                skipped.add(relative + ": I/O " + io.getMessage());
-                ModularMachine.LOGGER.warn("Failed to read machine definition {}", relative, io);
-            } catch (RuntimeException unexpected) {
-                skipped.add(relative + ": " + unexpected);
-                ModularMachine.LOGGER.warn("Failed to load machine definition {}", relative, unexpected);
+            } catch (IOException | RuntimeException invalid) {
+                MachineDefinitionFiles.warnSkipped(relative.toString(), invalid);
             }
         }
+        // A valid file with the same ID still requires full startup declaration checks.
+        skipped.removeAll(machines.keySet());
 
-        if (!skipped.isEmpty()) {
-            ModularMachine.LOGGER.warn("[mmcece] {} invalid machine definition(s) skipped:", skipped.size());
-            for (var message : skipped) {
-                ModularMachine.LOGGER.warn("  - {}", message);
-            }
-        }
-        return List.copyOf(machines.values());
+        return new Scan(List.copyOf(machines.values()), Set.copyOf(skipped));
     }
 
     private static List<Entry> load() {
@@ -191,13 +188,13 @@ public final class DedicatedControllerCatalog {
                                     location("mmcece:block/blockcasing_plain"),
                                     location(factory ? FACTORY_CONTROLLER_OVERLAY : CONTROLLER_OVERLAY),
                                     null));
-                    if (!used.add(entry.id()))
+                    if (!used.add(entry.id())) {
                         throw new IllegalArgumentException("Duplicate controller ID " + entry.id());
+                    }
                     result.add(entry);
                 }
             }
         }
-        ControllerStartup.validate(BY_MACHINE.keySet(), result);
         result.sort(Comparator.comparing(Entry::id));
 
         return List.copyOf(result);

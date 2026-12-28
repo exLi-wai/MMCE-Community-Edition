@@ -5,12 +5,12 @@ import com.lw.modularmachine.api.controller.ControllerScriptData;
 import com.lw.modularmachine.api.controller.MachineEvents;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.integration.kubejs.client.KubeJSControllerClientRegistration;
+import com.lw.modularmachine.util.json.JsonIO;
 
 import net.minecraft.resources.ResourceLocation;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import dev.latvian.mods.kubejs.event.KubeEvent;
 
 import java.util.ArrayList;
@@ -121,12 +121,12 @@ public final class KubeJSMachineRegistration implements KubeEvent {
 
     /** Returns an editable detached copy; changes require an Action proposal. */
     public Map<String, Object> customData(ControllerScriptData snapshot) {
-        return scriptObject(JsonParser.parseString(snapshot.customData()).getAsJsonObject());
+        return scriptObject(JsonIO.parseObject(snapshot.customData()));
     }
 
     /** KubeJS converts ordinary script objects before capturing the proposal. */
     public MachineEvents.ScriptProposal scriptData(JsonObject customData, Map<ResourceLocation, RecipeModifier> modifiers) {
-        return MachineEvents.scriptData(Objects.requireNonNull(customData, "customData").toString(), modifiers);
+        return MachineEvents.scriptData(JsonIO.compactWithNulls(Objects.requireNonNull(customData, "customData")), modifiers);
     }
 
     private static Map<String, Object> scriptObject(JsonObject source) {

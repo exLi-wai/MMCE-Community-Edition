@@ -15,8 +15,6 @@ import com.lw.modularmachine.machine.structure.definition.MachineDefinitionScrip
 
 import net.minecraft.resources.ResourceLocation;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -24,7 +22,6 @@ import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -49,7 +46,6 @@ import java.util.function.BooleanSupplier;
  */
 public final class RangedSelectionExportFile {
 
-    private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.ROOT);
     public static final int MAX_BASE_NAME_LENGTH = 96;
     public static final int MAX_TARGET_NAME_LENGTH = MAX_BASE_NAME_LENGTH + 1 + Long.toString(Long.MAX_VALUE).length();
@@ -131,7 +127,7 @@ public final class RangedSelectionExportFile {
                                                                                                                  throws IOException {
         validateName(baseName, MAX_BASE_NAME_LENGTH);
         checkActive(active);
-        byte[] bytes = encode(normalizeSubmission(root, Set.of()));
+        byte[] bytes = MachineDefinitionFiles.encode(normalizeSubmission(root, Set.of()));
         Path directory = directory(Objects.requireNonNull(definitionDirectory));
         Path temporary = Files.createTempFile(directory, ".mmcece-selection-", ".tmp");
         boolean published = false;
@@ -232,13 +228,13 @@ public final class RangedSelectionExportFile {
         try {
             // Preserve the editable declarations on disk; the compilation now owns the
             // merged tree.
-            byte[] bytes = encode(merged);
+            byte[] bytes = MachineDefinitionFiles.encode(merged);
             var replacement = new MachineDefinitionFiles.Replacement(target.file, merged, bytes.length);
             var directory = MachineDefinitionFiles.readDefinitions(target.machineryRoot, replacement);
             var scripts = MachineDefinitionScripts.snapshot();
             MachineDefinitionScripts.applyInPlace(directory.roots(), scripts);
             var references = MachineDefinitionScripts
-                    .compile(scripts, () -> MachineDefinitionParser.blockReferences(directory.roots()));
+                    .compile(scripts, () -> MachineDefinitionParser.blockReferencesForWrite(directory.roots()));
             return new Prepared(
                     machine,
                     directory,
@@ -292,14 +288,6 @@ public final class RangedSelectionExportFile {
         if (!Objects.requireNonNull(active).getAsBoolean()) {
             throw new IOException("Ranged selection export was cancelled");
         }
-    }
-
-    private static byte[] encode(JsonObject root) throws IOException {
-        byte[] bytes = (JSON.toJson(Objects.requireNonNull(root)) + "\n").getBytes(StandardCharsets.UTF_8);
-        if (bytes.length > MachineDefinitionFiles.MAX_FILE_BYTES) {
-            throw new IOException("The exported preview exceeds the machine definition size limit");
-        }
-        return bytes;
     }
 
     private static void validateName(String name, int maxLength) {

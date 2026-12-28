@@ -240,6 +240,7 @@ public final class LegacyAddonGameTests {
         level.setBlockAndUpdate(hatchPos, state);
         var hatch = level.getBlockEntity(hatchPos);
         var colored = (MachineColorable) hatch;
+        helper.assertTrue(colored.acceptsStructureColor(), "Third-party host rejected a structure tint: " + machineId);
         controller.bindMachine(ResourceLocation.fromNamespaceAndPath("mmcece", machineId));
         for (int round = 0; round < 2; round++) {
             colored.setMachineColor(0xFFFFFF);

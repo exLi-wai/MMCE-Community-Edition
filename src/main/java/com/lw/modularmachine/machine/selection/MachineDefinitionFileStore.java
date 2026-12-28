@@ -8,8 +8,6 @@ import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParse
 
 import net.minecraft.resources.ResourceLocation;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 
 import java.io.IOException;
@@ -44,7 +42,6 @@ import java.util.function.BooleanSupplier;
 public final class MachineDefinitionFileStore {
 
     private static final int PAGE_SIZE = 4;
-    private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Object WRITES = new Object();
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.ROOT)
             .withZone(ZoneOffset.UTC);
@@ -168,7 +165,10 @@ public final class MachineDefinitionFileStore {
 
     /** Each scan owns its tokens; tokens never encode or accept client paths. */
     public static Catalog scan() throws IOException {
-        Path root = MachineDefinitionConfig.ensureDirectory();
+        return scan(MachineDefinitionConfig.ensureDirectory());
+    }
+
+    static Catalog scan(Path root) throws IOException {
         verifyRoot(root);
         var files = MachineDefinitionFiles.jsonFiles(root);
         var variables = MachineDefinitionFiles.readVariables(root, files);
@@ -199,17 +199,21 @@ public final class MachineDefinitionFileStore {
             if (total > MachineDefinitionFiles.MAX_TOTAL_BYTES) {
                 throw new IOException("Machine directory exceeds its size budget");
             }
-            var id = MachineDefinitionConfig.id(root.relativize(file));
-            if (!ids.add(id)) {
-                throw new IOException("Duplicate machine definition ID: " + id);
+            // Keep skipped files in the directory hash so edits still detect concurrent changes.
+            try {
+                var id = MachineDefinitionConfig.id(root.relativize(file));
+                var json = MachineDefinitionFiles.parse(bytes, file.toString());
+                String label = json.has("translation_key") ? MachineDefinitionParser.translationKey(id, json) : id.toString();
+                if (relative(root, file).length() > 1024 || label.length() > MachineDefinition.MAX_TRANSLATION_KEY_LENGTH) {
+                    throw new IOException("Machine file metadata exceeds the editor message budget");
+                }
+                if (!ids.add(id)) {
+                    throw new IOException("Duplicate machine definition ID: " + id);
+                }
+                entries.add(new Entry(UUID.randomUUID().toString(), file, id, label, hash));
+            } catch (IOException | RuntimeException invalid) {
+                MachineDefinitionFiles.warnSkipped(file.toString(), invalid);
             }
-            var json = MachineDefinitionFiles.parse(bytes, file.toString());
-            String label = json.has("translation_key") ? MachineDefinitionParser.translationKey(id, json) : id.toString();
-            String relative = relative(root, file);
-            if (relative.length() > 1024 || label.length() > MachineDefinition.MAX_TRANSLATION_KEY_LENGTH) {
-                throw new IOException("Machine file metadata exceeds the editor message budget: " + file);
-            }
-            entries.add(new Entry(UUID.randomUUID().toString(), file, id, label, hash));
         }
         if (!HexFormat.of().formatHex(variableDigest.digest()).equals(variables.hash())) {
             throw new IOException("Machine variables changed while reading; open the file list again");
@@ -281,10 +285,7 @@ public final class MachineDefinitionFileStore {
      * Level or BE.
      */
     public static SaveResult save(Source source, JsonObject root, BooleanSupplier active) throws IOException {
-        byte[] output = (JSON.toJson(root) + "\n").getBytes(StandardCharsets.UTF_8);
-        if (output.length > MachineDefinitionFiles.MAX_FILE_BYTES) {
-            throw new IOException("The exported machine exceeds the file size budget");
-        }
+        byte[] output = MachineDefinitionFiles.encode(root);
         synchronized (WRITES) {
             checkActive(active);
             verifySource(source);

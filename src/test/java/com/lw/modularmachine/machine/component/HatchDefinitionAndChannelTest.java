@@ -1,6 +1,7 @@
 package com.lw.modularmachine.machine.component;
 
 import com.lw.modularmachine.api.component.ChemicalStackData;
+import com.lw.modularmachine.api.hatch.HatchTier;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.machine.configuration.ConfigurationData;
 import com.lw.modularmachine.machine.configuration.ConfigurationSnapshot;

@@ -1,15 +1,13 @@
 package com.lw.modularmachine.machine.controller.script;
 
 import com.lw.modularmachine.api.recipe.RecipeModifier;
+import com.lw.modularmachine.util.json.JsonIO;
 
 import net.minecraft.resources.ResourceLocation;
 
-import com.google.gson.JsonParser;
-import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 
 import java.io.IOException;
-import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.Collections;
@@ -37,8 +35,7 @@ public final class ControllerScriptDataValues {
         checkBytes(source);
         var frames = new ArrayDeque<Frame>();
         int nodes = 0;
-        try (var reader = new JsonReader(new StringReader(source))) {
-            reader.setLenient(false);
+        try (var reader = JsonIO.strictReader(source)) {
             if (reader.peek() != JsonToken.BEGIN_OBJECT) {
                 throw new IllegalArgumentException("Controller custom data must be a JSON object");
             }
@@ -82,7 +79,7 @@ public final class ControllerScriptDataValues {
         } catch (IOException | IllegalStateException invalid) {
             throw new IllegalArgumentException("Invalid controller custom data JSON", invalid);
         }
-        String result = JsonParser.parseString(source).getAsJsonObject().toString();
+        String result = JsonIO.compactWithNulls(JsonIO.parseObject(source));
         checkBytes(result);
 
         return result;

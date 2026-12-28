@@ -123,7 +123,7 @@ public final class DynamicDefinitionEditor {
         var references = new ArrayList<StateOrientationAdapters.BlockReference>();
         if (input.original() != null) {
             references.addAll(
-                    MachineDefinitionParser.blockReferences(
+                    MachineDefinitionParser.blockReferencesForWrite(
                             Map.of(input.machine(), input.variables().expand(input.original(), input.machine().toString()))));
         }
         if (!input.captured().isEmpty()) {
@@ -143,7 +143,7 @@ public final class DynamicDefinitionEditor {
             root.add("parts", parts);
             references.addAll(
                     MachineDefinitionParser
-                            .blockReferences(Map.of(input.machine(), input.variables().expand(root, input.machine().toString()))));
+                            .blockReferencesForWrite(Map.of(input.machine(), input.variables().expand(root, input.machine().toString()))));
         }
         return StateOrientationAdapters.distinctReferences(references);
     }

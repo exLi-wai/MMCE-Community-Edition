@@ -12,9 +12,9 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.neoforged.neoforge.fluids.FluidStack;
 
 public final class MachineResourceMenu extends PlayerInventoryMenu implements HatchAutoIoMenu {
 
@@ -22,7 +22,7 @@ public final class MachineResourceMenu extends PlayerInventoryMenu implements Ha
     private final ResourceLocation hatchId;
     private final FaceSettings faceSettings;
     private MachinePayloads.ResourceHatchStatusPayload status;
-    private MachinePayloads.ResourceHatchStatusPayload lastSentStatus;
+    private long sentRevision = -1;
 
     public MachineResourceMenu(int id, Inventory inventory, FriendlyByteBuf data) {
         this(id, inventory, MenuBlockEntities.read(inventory, data, MachineHatchBlockEntity.class, "resource port"));
@@ -34,8 +34,8 @@ public final class MachineResourceMenu extends PlayerInventoryMenu implements Ha
         hatchId = BuiltInRegistries.BLOCK.getKey(hatch.getBlockState().getBlock());
         faceSettings = new FaceSettings(hatch, inventory.player);
         addDataSlot(faceSettings);
-        if (viewer instanceof ServerPlayer) {
-            this.lastSentStatus = MachinePayloads.resourceStatus(hatch);
+        if (viewer instanceof ServerPlayer player) {
+            sendStatus(player);
         }
     }
 
@@ -79,14 +79,31 @@ public final class MachineResourceMenu extends PlayerInventoryMenu implements Ha
         if (!(viewer instanceof ServerPlayer serverPlayer) || !(hatch.getLevel() instanceof ServerLevel) || !stillValid(viewer)) {
             return;
         }
-        var current = MachinePayloads.resourceStatus(hatch);
-        if (!sameStatus(lastSentStatus, current)) {
-            lastSentStatus = current;
-            MachineNetwork.sendToPlayer(serverPlayer, MachinePayloads.RESOURCE_STATUS_TYPE, current);
+        if (sentRevision != hatch.resources().resourceRevision()) {
+            sendStatus(serverPlayer);
         }
     }
 
-    private static boolean sameStatus(MachinePayloads.ResourceHatchStatusPayload before, MachinePayloads.ResourceHatchStatusPayload after) {
-        return before != null && before.position().equals(after.position()) && before.kind() == after.kind() && before.amount() == after.amount() && before.capacity() == after.capacity() && before.transferLimit() == after.transferLimit() && FluidStack.matches(before.fluid(), after.fluid()) && before.chemical().equals(after.chemical());
+    public boolean interact(ServerPlayer player, InteractionHand hand) {
+        var target = hatch.resources();
+        if (player != viewer || player.containerMenu != this || !hatch.menuValid(player, target.id())) {
+            return false;
+        }
+        boolean changed = target.interact(player, hand);
+        if (player.containerMenu == this) {
+            sendStatus(player);
+        }
+        return changed;
+    }
+
+    private void sendStatus(ServerPlayer player) {
+        var target = hatch.resources();
+        if (player != viewer || target.resourceTransactionInProgress() || !stillValid(player)) {
+            return;
+        }
+        long revision = target.resourceRevision();
+        var snapshot = MachinePayloads.resourceStatus(hatch);
+        MachineNetwork.sendToPlayer(player, MachinePayloads.RESOURCE_STATUS_TYPE, snapshot);
+        sentRevision = revision;
     }
 }

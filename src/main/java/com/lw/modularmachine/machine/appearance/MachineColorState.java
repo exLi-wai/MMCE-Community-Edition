@@ -36,6 +36,9 @@ public final class MachineColorState implements BlockEntityVisualState {
     }
 
     private void assign(int rgb) {
+        if (!((MachineColorable) owner).acceptsStructureColor()) {
+            return;
+        }
         int normalized = rgb & 0xFFFFFF;
         if (assigned && color == normalized) {
             return;

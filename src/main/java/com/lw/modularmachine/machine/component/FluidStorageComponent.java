@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.component;
 
+import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.component.StorageHost;
 import com.lw.modularmachine.storage.TransactionalFluidTank;
 
@@ -23,7 +24,7 @@ import java.util.function.IntFunction;
  * Each capability operation uses one physical tank. Prefer topping up an
  * existing fluid.
  */
-public final class FluidStorageComponent extends TankStorageComponent<FluidStack> implements IFluidHandler {
+public final class FluidStorageComponent extends TankStorageComponent<FluidStack> implements IFluidHandler, StorageComponent.ComparatorSource, StorageGauge {
 
     private TransactionalFluidTank[] tanks;
     private final TankView[] views;
@@ -49,6 +50,26 @@ public final class FluidStorageComponent extends TankStorageComponent<FluidStack
             throw new IllegalArgumentException("Invalid fluid capacity");
         }
         tanks[index].setCapacity(capacity);
+    }
+
+    @Override
+    public int comparatorSignal() {
+        return storageSignal(tanks[0].committedAmount(), tanks[0].getCapacity());
+    }
+
+    @Override
+    public long amount() {
+        return tanks[0].getFluidAmount();
+    }
+
+    @Override
+    public long capacity(int tank) {
+        return tanks[tank].getCapacity();
+    }
+
+    @Override
+    public Snapshot snapshot() {
+        return new Snapshot(amount(), capacity(0), 0, tanks[0].getFluid(), ChemicalStackData.EMPTY);
     }
 
     public TankView tank(int index) {
@@ -78,10 +99,6 @@ public final class FluidStorageComponent extends TankStorageComponent<FluidStack
 
         public boolean isEmpty() {
             return tanks[index].isEmpty();
-        }
-
-        int committedAmount() {
-            return tanks[index].committedAmount();
         }
 
         int getSpace() {
