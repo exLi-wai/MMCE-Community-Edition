@@ -39,8 +39,12 @@ public final class MachinePreviewDefinition {
         var parts = new ArrayList<Part>(main.size() + dynamic.size());
         parts.addAll(main);
         parts.addAll(dynamic);
-        var segments = dynamic.isEmpty() ? List.<Segment>of() : List
-                .of(new Segment("selection", 1, 1, BlockPos.ZERO, new BlockPos(0, 0, 1), 0, dynamic.size(), 0));
+        List<Segment> segments;
+        if (dynamic.isEmpty()) {
+            segments = List.of();
+        } else {
+            segments = List.of(new Segment("selection", 1, 1, BlockPos.ZERO, new BlockPos(0, 0, 1), 0, dynamic.size(), 0));
+        }
 
         return new MachinePreviewDefinition(parts, main.size(), segments, true);
     }

@@ -21,6 +21,7 @@ import com.lw.modularmachine.integration.emi.transfer.NetworkHatchEmiDragDropHan
 import com.lw.modularmachine.integration.emi.transfer.NetworkHatchEmiRecipeHandler;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeRegistries;
+import com.lw.modularmachine.registry.MachineMenu;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
 import com.lw.modularmachine.util.minecraft.registry.RegisteredMachineItems;
@@ -67,7 +68,7 @@ public final class MachineEmiPlugin implements EmiPlugin {
         registry.addExclusionArea(PatternProviderScreen.class, (screen, add) -> addAreas(screen.uiExclusionAreas(), add));
         if (Mods.AE2.isLoaded()) {
             registry.addDragDropHandler(NetworkHatchScreen.class, NetworkHatchEmiDragDropHandler.INSTANCE);
-            registry.addRecipeHandler(MachineRegistries.NETWORK_HATCH_MENU.get(), new NetworkHatchEmiRecipeHandler());
+            registry.addRecipeHandler(MachineMenu.NETWORK_HATCH.get(), new NetworkHatchEmiRecipeHandler());
         }
         var level = Minecraft.getInstance().level;
         if (level == null) {
@@ -83,12 +84,15 @@ public final class MachineEmiPlugin implements EmiPlugin {
         var machineIds = new TreeSet<ResourceLocation>(catalog.keySet());
         machineIds.addAll(recipes.keySet());
         var displays = machineIds.stream().map(catalog::get).filter(Objects::nonNull).toList();
-        MachineEmiCategory structure = displays.isEmpty() ? null : new MachineEmiCategory(
-                ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "machines/structure"),
-                EmiStack.of(MachineRegistries.CONTROLLER.get()),
-                displays.getFirst(),
-                true);
-        if (structure != null) {
+        MachineEmiCategory structure;
+        if (displays.isEmpty()) {
+            structure = null;
+        } else {
+            structure = new MachineEmiCategory(
+                    ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "machines/structure"),
+                    EmiStack.of(MachineRegistries.CONTROLLER.get()),
+                    displays.getFirst(),
+                    true);
             registry.addCategory(structure);
             registry.addWorkstation(structure, EmiStack.of(MachineRegistries.CONTROLLER.get()));
             registry.addWorkstation(structure, EmiStack.of(MachineRegistries.FACTORY_CONTROLLER.get()));
@@ -135,7 +139,11 @@ public final class MachineEmiPlugin implements EmiPlugin {
 
     private static EmiStack icon(ResourceLocation machine) {
         var controller = RegisteredMachineItems.controller(machine);
-        return controller.isEmpty() ? EmiStack.of(MachineRegistries.CONTROLLER.get()) : EmiStack.of(controller);
+        if (controller.isEmpty()) {
+            return EmiStack.of(MachineRegistries.CONTROLLER.get());
+        }
+
+        return EmiStack.of(controller);
     }
 
     private static void addRecipeWorkstations(EmiRegistry registry, MachineEmiCategory recipe, ResourceLocation machine) {

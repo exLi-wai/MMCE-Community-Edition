@@ -34,7 +34,8 @@ public record HatchUiActions(Map<String, Action> buttons, UiRoot.Actions send) {
         var spec = channel.spec();
         String id = channel.id();
         if (spec.hasGauge()) {
-            var activate = !spec.supportsContainer() || gauge == null ? Action.DISABLED : gauge;
+            boolean canActivate = spec.supportsContainer() && gauge != null;
+            var activate = canActivate ? gauge : Action.DISABLED;
             buttons.put(Module.GAUGE.instanceId(id) + ".activate", activate);
             buttons.put("gauge.activate", activate);
         }
@@ -77,9 +78,12 @@ public record HatchUiActions(Map<String, Action> buttons, UiRoot.Actions send) {
             } else {
                 var channel = definition.channel(name.substring(name.indexOf('_') + 1)).orElseThrow();
                 var supported = UiBindingPredicate.compare(name + ".capacity", UiBindingPredicate.Comparison.GT, new UiBindingValue.LongValue(0));
-                var activate = !channel.spec().supportsContainer() ? Action.DISABLED : new Action(
-                        () -> allowed.getAsBoolean() && holding.getAsBoolean() && supported.test(source),
-                        () -> send.send(index, HatchMenuModules.ACTIVATE, new byte[0]));
+                Action activate = Action.DISABLED;
+                if (channel.spec().supportsContainer()) {
+                    activate = new Action(
+                            () -> allowed.getAsBoolean() && holding.getAsBoolean() && supported.test(source),
+                            () -> send.send(index, HatchMenuModules.ACTIVATE, new byte[0]));
+                }
                 buttons.put(name + ".activate", activate);
             }
         }

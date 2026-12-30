@@ -3,6 +3,10 @@ package com.lw.modularmachine.network.upgrade;
 import com.lw.modularmachine.api.upgrade.UpgradeDescriptions;
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import com.lw.modularmachine.api.upgrade.UpgradeRatio.Display;
+import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
+import com.lw.modularmachine.machine.upgrade.UpgradeBusBinding;
+import com.lw.modularmachine.machine.upgrade.UpgradeBusContext;
+import com.lw.modularmachine.machine.upgrade.UpgradeCatalog;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions;
 import com.lw.modularmachine.network.SnapshotPages;
 import com.lw.modularmachine.network.upgrade.UpgradeBusPayloads.EntryView;
@@ -23,12 +27,62 @@ import java.util.Set;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class UpgradeBusStatusPayloadTest {
+
+    @Test
+    void invalidBusKeepsMachineAndOnlyPublishesReadableBindingEffects() {
+        var bus = mock(UpgradeBusBlockEntity.class);
+        var machine = ResourceLocation.parse("test:machine");
+        var readable = new UpgradeBusBinding(BlockPos.ZERO.above(), machine);
+        var unreadable = new UpgradeBusBinding(BlockPos.ZERO.below(), machine);
+        var restrictions = new UpgradeRestrictions.Result(0, List.of());
+        var description = mock(UpgradeBusContext.class);
+        var entry = new UpgradeEntry(effect().id(), 2, 1, 1, 1, 1, 1, 1);
+        var rejected = List.of(ResourceLocation.parse("test:other"));
+        when(bus.getBlockPos()).thenReturn(BlockPos.ZERO);
+        when(bus.schemaSupported()).thenReturn(false);
+        when(bus.boundMachine()).thenReturn(Optional.of(machine));
+        when(bus.bindings()).thenReturn(List.of(readable, unreadable));
+        when(bus.upgradeRestrictionStatus()).thenReturn(restrictions);
+        when(bus.upgradeRestrictionStatus(readable)).thenReturn(restrictions);
+        when(bus.upgradeRestrictionStatus(unreadable)).thenReturn(restrictions);
+        when(bus.description(readable)).thenReturn(description);
+        when(bus.descriptionValid(readable)).thenReturn(true);
+        when(bus.bindingActive(readable)).thenReturn(true);
+        when(description.catalog()).thenReturn(UpgradeCatalog.compile(List.of(entry), 0));
+        when(description.incompatible()).thenReturn(rejected);
+
+        var status = UpgradeBusPayloads.capture(1, bus);
+        assertFalse(status.valid());
+        assertEquals(machine, status.machine());
+        assertTrue(status.entries().isEmpty());
+        assertTrue(status.incompatible().isEmpty());
+        assertTrue(status.descriptions().isEmpty());
+        var first = status.bindings().getFirst();
+        assertTrue(first.valid());
+        assertTrue(first.active());
+        assertEquals(List.of(EntryView.of(entry)), first.entries());
+        assertEquals(rejected, first.incompatible());
+        var last = status.bindings().getLast();
+        assertFalse(last.valid());
+        assertFalse(last.active());
+        assertTrue(last.entries().isEmpty());
+        assertTrue(last.incompatible().isEmpty());
+        verify(bus, never()).bindingActive(unreadable);
+        verify(bus, never()).upgradeCatalogValid();
+        verify(bus, never()).upgradeCatalog();
+        verify(bus, never()).incompatibleUpgrades();
+    }
 
     @Test
     void descriptionsAndConflictsReachEveryOwnerWithoutTruncation() {

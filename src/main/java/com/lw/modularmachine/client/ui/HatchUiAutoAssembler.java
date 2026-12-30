@@ -86,7 +86,12 @@ public final class HatchUiAutoAssembler {
     /** Only the last step may publish slot views. A rejected tree and all its callbacks stay local. */
     public Screen assemble(Host host, int width, int height, Consumer<Screen> mount) {
         var templateId = host.definition().uiTemplate();
-        var base = templateId == null ? overrides.getOrDefault(host.hatchId(), UiBlueprint.DEFAULT) : overrides.getOrDefault(host.hatchId(), overrides.getOrDefault(templateId, UiBlueprint.DEFAULT));
+        var hatchId = host.hatchId();
+        var fallback = UiBlueprint.DEFAULT;
+        if (templateId != null) {
+            fallback = overrides.getOrDefault(templateId, UiBlueprint.DEFAULT);
+        }
+        var base = overrides.getOrDefault(hatchId, fallback);
         var controls = host.controls();
         Function<UiBlueprint, Screen> mountBlueprint = blueprint -> {
             if (!controls.containsAll(blueprint.rules().keySet())) {
@@ -123,12 +128,18 @@ public final class HatchUiAutoAssembler {
         boolean classic = classicItems(host);
         mountBackground(panel, window, host, blueprint, classic);
         int inventoryTop = ui.centeredPlayerSlots(host.plan());
-        var pane = tabs ? HatchChannelTab.mount(panel, ordered, inventoryTop) : null;
+        TabPaneElement pane = null;
+        if (tabs) {
+            pane = HatchChannelTab.mount(panel, ordered, inventoryTop);
+        }
         int bar = 0;
         for (var channel : ordered) {
             String id = channel.id();
             var rule = blueprint.rule(id);
-            var parent = tabs ? pane.page(id) : panel;
+            AbsoluteLayer parent = panel;
+            if (tabs) {
+                parent = pane.page(id);
+            }
             var area = rule.place(null, parent.bounds().width(), blueprint.style().padding());
             if (!single && blueprint.layout() == UiBlueprint.Layout.ABSOLUTE && area == null) {
                 throw new IllegalArgumentException("Missing absolute bounds for " + id);
@@ -149,8 +160,14 @@ public final class HatchUiAutoAssembler {
                 var group = groups.get(id);
                 if (group.size() > 1) {
                     if (area == null) {
-                        int top = tabs ? 1 : 7;
-                        int bottom = tabs ? parent.bounds().height() - 1 : inventoryTop - 4;
+                        int top, bottom;
+                        if (tabs) {
+                            top = 1;
+                            bottom = parent.bounds().height() - 1;
+                        } else {
+                            top = 7;
+                            bottom = inventoryTop - 4;
+                        }
                         area = new UiBounds(7, top, parent.bounds().width() - 14, bottom - top);
                     }
                     reserveChannel(ui, parent, area);
@@ -182,7 +199,12 @@ public final class HatchUiAutoAssembler {
                 var action = host.actions().buttons().get(name + ".activate");
                 UiElement control;
                 if (single) {
-                    var direction = area.width() > area.height() ? BoundProgressBarElement.Direction.LEFT_TO_RIGHT : BoundProgressBarElement.Direction.BOTTOM_TO_TOP;
+                    BoundProgressBarElement.Direction direction;
+                    if (area.width() > area.height()) {
+                        direction = BoundProgressBarElement.Direction.LEFT_TO_RIGHT;
+                    } else {
+                        direction = BoundProgressBarElement.Direction.BOTTOM_TO_TOP;
+                    }
                     int color = switch (channel.spec().kind()) {
                         case FLUID_INPUT, FLUID_OUTPUT -> 0xFF3286BC;
                         case ENERGY_INPUT, ENERGY_OUTPUT -> 0xFFCF4B36;
@@ -271,9 +293,16 @@ public final class HatchUiAutoAssembler {
             }
             return new UiBounds(HatchEnergyBar.X, HatchEnergyBar.Y, HatchEnergyBar.WIDTH, HatchEnergyBar.HEIGHT);
         }
-        boolean energy = type == ResourceType.ENERGY;
-        int width = energy ? HatchEnergyBar.WIDTH : SlotGrid.PITCH;
-        int height = energy ? HatchEnergyBar.HEIGHT : SlotGrid.PITCH;
+        int width, height, top;
+        if (type == ResourceType.ENERGY) {
+            width = HatchEnergyBar.WIDTH;
+            height = HatchEnergyBar.HEIGHT;
+            top = 10;
+        } else {
+            width = SlotGrid.PITCH;
+            height = SlotGrid.PITCH;
+            top = 7;
+        }
         if (tabs) {
             return new UiBounds((parent.width() - width) / 2, (parent.height() - height) / 2, width, height);
         }
@@ -281,7 +310,7 @@ public final class HatchUiAutoAssembler {
             int center = parent.width() / 2 + (index == 0 ? -32 : 32);
             return new UiBounds(center - width / 2, 40 - height / 2, width, height);
         }
-        return new UiBounds(parent.width() - 30, energy ? 10 : 7, width, height);
+        return new UiBounds(parent.width() - 30, top, width, height);
     }
 
     private static void mountTankGrid(AbsoluteLayer parent, Host host, List<HatchChannelSpec> group, UiBounds area, UiBlueprint.Rule rule, UiBlueprint blueprint) {

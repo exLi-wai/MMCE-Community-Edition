@@ -38,7 +38,11 @@ final class ControllerStatusLabels {
 
     private static int drawBlueprint(GuiGraphics graphics, Font font, AbstractContainerMenu menu, int x, int y, boolean formed) {
         Component blueprint = blueprintName(menu);
-        return formed && blueprint == null ? y : drawParagraph(graphics, font, x, y, blueprintLine(blueprint));
+        if (formed && blueprint == null) {
+            return y;
+        }
+
+        return drawParagraph(graphics, font, x, y, blueprintLine(blueprint));
     }
 
     /**
@@ -62,11 +66,14 @@ final class ControllerStatusLabels {
     }
 
     static Component blueprintLine(Component blueprintName) {
-        return Component.translatable("menu.mmcece.controller.blueprint", blueprintName == null ? none() : blueprintName);
+        Component name = blueprintName == null ? none() : blueprintName;
+
+        return Component.translatable("menu.mmcece.controller.blueprint", name);
     }
 
     static Component structureLine(String state, ResourceLocation machineId) {
-        Component name = "CONFIRMED".equals(state) && machineId != null ? machine(machineId) : none();
+        boolean confirmed = "CONFIRMED".equals(state) && machineId != null;
+        Component name = confirmed ? machine(machineId) : none();
         return Component.translatable("menu.mmcece.controller.structure", name);
     }
 

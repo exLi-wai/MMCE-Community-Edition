@@ -81,7 +81,8 @@ public final class PreviewBlockView implements BlockAndTintGetter {
     }
 
     public static int activeMachineColor() {
-        return ACTIVE_MACHINE_COLOR.get() == null ? -1 : ACTIVE_MACHINE_COLOR.get();
+        Integer color = ACTIVE_MACHINE_COLOR.get();
+        return color == null ? -1 : color;
     }
 
     public static Scope pushMachineColor(int color) {
@@ -108,8 +109,11 @@ public final class PreviewBlockView implements BlockAndTintGetter {
         var entry = scene.at(position);
         if (entry == null && worldNeighbors) {
             var level = Minecraft.getInstance().level;
-            return level != null && level.hasChunkAt(position) ? level.getBlockState(position) : Blocks.AIR
-                    .defaultBlockState();
+            if (level != null && level.hasChunkAt(position)) {
+                return level.getBlockState(position);
+            }
+
+            return Blocks.AIR.defaultBlockState();
         }
         if (entry == null || entry.states().isEmpty() || layer != Integer.MIN_VALUE && position.getY() != layer) {
             return Blocks.AIR.defaultBlockState();
@@ -173,7 +177,11 @@ public final class PreviewBlockView implements BlockAndTintGetter {
     }
 
     int visibleFaces(PreviewSceneData.Entry entry, BlockState state, BakedModel model) {
-        return faces == null ? PreviewModelFaces.ORIGINAL : faces.visible(this, entry, state, model, step);
+        if (faces == null) {
+            return PreviewModelFaces.ORIGINAL;
+        }
+
+        return faces.visible(this, entry, state, model, step);
     }
 
     ModelData modelData(BlockPos pos, BlockState state) {

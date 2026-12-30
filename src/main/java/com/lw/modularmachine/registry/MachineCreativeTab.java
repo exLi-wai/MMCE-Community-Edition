@@ -4,9 +4,6 @@ import com.lw.modularmachine.registry.MachineBlockCatalog.CreativeSection;
 
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.level.ItemLike;
-import net.neoforged.neoforge.registries.DeferredBlock;
-import net.neoforged.neoforge.registries.DeferredHolder;
-import net.neoforged.neoforge.registries.DeferredItem;
 
 import java.util.function.Consumer;
 
@@ -36,7 +33,7 @@ final class MachineCreativeTab {
                 holder -> output.accept(holder.get()));
     }
 
-    static void forEachEntry(MachineBlockCatalog catalog, Iterable<? extends DeferredBlock<?>> controllers, Iterable<? extends DeferredBlock<?>> factories, Iterable<? extends DeferredItem<?>> blueprints, Consumer<DeferredHolder<?, ? extends ItemLike>> output) {
+    static void forEachEntry(MachineBlockCatalog catalog, Iterable<? extends MMDefinition.BlockEntry<?, ?>> controllers, Iterable<? extends MMDefinition.BlockEntry<?, ?>> factories, Iterable<? extends MMDefinition.ItemEntry<?>> blueprints, Consumer<MMDefinition<?, ? extends ItemLike>> output) {
         for (var section : CreativeSection.values()) {
             catalog.blocks(section).forEach(output);
             catalog.items(section).forEach(output);

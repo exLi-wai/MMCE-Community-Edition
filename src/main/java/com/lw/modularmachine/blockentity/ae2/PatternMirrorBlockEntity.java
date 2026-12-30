@@ -38,7 +38,7 @@ public final class PatternMirrorBlockEntity extends MMBaseBlockEntity implements
     private Tag opaque;
 
     public PatternMirrorBlockEntity(BlockPos position, BlockState state) {
-        super(MachineRegistries.PATTERN_MIRROR_ENTITY.get(), position, state, ClientSync.VISUAL);
+        super(MachineRegistries.ME_PATTERN_MIRROR.entityType(), position, state, ClientSync.VISUAL);
     }
 
     public UUID instanceId() {

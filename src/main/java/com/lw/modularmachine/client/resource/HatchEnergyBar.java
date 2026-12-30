@@ -20,7 +20,11 @@ public final class HatchEnergyBar {
     private HatchEnergyBar() {}
 
     public static int fillPixels(long amount, long capacity) {
-        return amount <= 0 || capacity <= 0 ? 0 : (int) Math.min(HEIGHT, Math.ceil((double) amount * HEIGHT / capacity));
+        if (amount <= 0 || capacity <= 0) {
+            return 0;
+        }
+
+        return (int) Math.min(HEIGHT, Math.ceil((double) amount * HEIGHT / capacity));
     }
 
     public static void draw(GuiGraphics graphics, long amount, long capacity) {

@@ -23,6 +23,7 @@ import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.appearance.MachineColorPayloads;
 import com.lw.modularmachine.network.gui.MenuModulePayloads;
 import com.lw.modularmachine.network.hatch.GroupInputPayloads;
+import com.lw.modularmachine.registry.MachineMenu;
 import com.lw.modularmachine.registry.MachineRegistries;
 
 import net.minecraft.SharedConstants;
@@ -600,7 +601,8 @@ class MultiChannelHostAndCapabilitiesTest {
 
     private static GroupInputMenu groupMenu(MachineHatchBlockEntity hatch, ServerPlayer viewer) throws ReflectiveOperationException {
         // Vanilla bootstrap has no mod registration event. Supply only the menu type during construction.
-        var type = MachineRegistries.GROUP_INPUT_MENU;
+        MachineRegistries.prepareRegistration();
+        var type = MachineMenu.GROUP_INPUT.holder();
         var holder = DeferredHolder.class.getDeclaredField("holder");
         holder.setAccessible(true);
         var previous = holder.get(type);

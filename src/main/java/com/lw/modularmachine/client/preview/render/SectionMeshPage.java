@@ -46,7 +46,13 @@ final class SectionMeshPage implements AutoCloseable {
                             mode,
                             VertexFormat.IndexType.least(vertexCount)));
 
-            MeshData.SortState sorting = page.translucent() ? data.sortQuads(bytes, VertexSorting.byDistance((float) (eye.x - origin.x), (float) (eye.y - origin.y), (float) (eye.z - origin.z))) : null;
+            MeshData.SortState sorting = null;
+            if (page.translucent()) {
+                sorting = data.sortQuads(bytes, VertexSorting.byDistance(
+                        (float) (eye.x - origin.x),
+                        (float) (eye.y - origin.y),
+                        (float) (eye.z - origin.z)));
+            }
             var buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
             try {
                 buffer.bind();

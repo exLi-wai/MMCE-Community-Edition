@@ -86,7 +86,11 @@ final class HatchAutoIoPanel extends Screen implements DraggablePanel {
 
     @Override
     public Component getTitle() {
-        return channels.isEmpty() ? super.getTitle() : directionTitle(channels.get(selected).spec().kind().isInput());
+        if (channels.isEmpty()) {
+            return super.getTitle();
+        }
+
+        return directionTitle(channels.get(selected).spec().kind().isInput());
     }
 
     @Override
@@ -204,8 +208,11 @@ final class HatchAutoIoPanel extends Screen implements DraggablePanel {
     }
 
     private Component editStatus() {
-        String key = !edits.editable() ? "read_only" : edits.canSend() ? "editable" : "waiting";
-        return Component.translatable(PREFIX + key);
+        if (!edits.editable()) {
+            return Component.translatable(PREFIX + "read_only");
+        }
+
+        return Component.translatable(PREFIX + (edits.canSend() ? "editable" : "waiting"));
     }
 
     void syncKeyboardEdits(Runnable sync, Runnable scheduleNarration) {
@@ -243,22 +250,42 @@ final class HatchAutoIoPanel extends Screen implements DraggablePanel {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
         boolean keyboard = minecraft.getLastInputType().isKeyboard();
+        int hintX = mouseX;
+        int hintY = mouseY;
         for (var button : controls) {
-            if (button.visible && (keyboard ? button.isFocused() : button.isHovered())) {
-                int hintX = keyboard ? button.getX() + button.getWidth() : mouseX;
-                int hintY = keyboard ? button.getY() : mouseY;
-                graphics.renderTooltip(font, font.split(button.getMessage(), Math.min(240, width - 16)), hintX, hintY);
-                return;
+            if (!button.visible) {
+                continue;
             }
+            if (keyboard) {
+                if (!button.isFocused()) {
+                    continue;
+                }
+                hintX = button.getX() + button.getWidth();
+                hintY = button.getY();
+            } else if (!button.isHovered()) {
+                continue;
+            }
+            graphics.renderTooltip(font, font.split(button.getMessage(), Math.min(240, width - 16)), hintX, hintY);
+            return;
         }
         for (var face : faces.values()) {
-            if (keyboard ? face.isFocused() : face.isHovered()) {
-                int hintX = keyboard ? face.getX() + face.getWidth() : mouseX;
-                int hintY = keyboard ? face.getY() : mouseY;
-                var lines = edits.canSend() ? List.of(face.getMessage(), face.neighborName()) : List.of(face.getMessage(), face.neighborName(), editStatus());
-                graphics.renderComponentTooltip(font, lines, hintX, hintY);
-                break;
+            if (keyboard) {
+                if (!face.isFocused()) {
+                    continue;
+                }
+                hintX = face.getX() + face.getWidth();
+                hintY = face.getY();
+            } else if (!face.isHovered()) {
+                continue;
             }
+            List<Component> lines;
+            if (edits.canSend()) {
+                lines = List.of(face.getMessage(), face.neighborName());
+            } else {
+                lines = List.of(face.getMessage(), face.neighborName(), editStatus());
+            }
+            graphics.renderComponentTooltip(font, lines, hintX, hintY);
+            break;
         }
     }
 
@@ -324,7 +351,8 @@ final class HatchAutoIoPanel extends Screen implements DraggablePanel {
             if (font.width(text) > available) {
                 text = font.plainSubstrByWidth(text, available - font.width("…")) + "…";
             }
-            graphics.drawString(font, text, x + (getWidth() - font.width(text)) / 2, y + 4, chosen ? 0xFF164A28 : 0xFF404040, false);
+            int textColor = chosen ? 0xFF164A28 : 0xFF404040;
+            graphics.drawString(font, text, x + (getWidth() - font.width(text)) / 2, y + 4, textColor, false);
             if (isHoveredOrFocused()) {
                 graphics.renderOutline(x, y, getWidth(), getHeight(), 0xFF205A70);
             }
@@ -350,11 +378,22 @@ final class HatchAutoIoPanel extends Screen implements DraggablePanel {
         }
 
         private void refresh() {
-            BlockState state = level != null && level.hasChunkAt(pos) ? level.getBlockState(pos) : null;
+            BlockState state = null;
+            if (level != null && level.hasChunkAt(pos)) {
+                state = level.getBlockState(pos);
+            }
             if (state != neighbor) {
                 neighbor = state;
-                item = state == null || state.isAir() ? null : state.getBlock().asItem().getDefaultInstance();
-                fluid = item != null && item.isEmpty() && !state.getFluidState().isEmpty() ? new FluidStack(state.getFluidState().getType(), 1000) : null;
+                if (state == null || state.isAir()) {
+                    item = null;
+                } else {
+                    item = state.getBlock().asItem().getDefaultInstance();
+                }
+                if (item != null && item.isEmpty() && !state.getFluidState().isEmpty()) {
+                    fluid = new FluidStack(state.getFluidState().getType(), 1000);
+                } else {
+                    fluid = null;
+                }
             }
         }
 
@@ -366,8 +405,11 @@ final class HatchAutoIoPanel extends Screen implements DraggablePanel {
                 return Component.translatable(PREFIX + "empty");
             }
             var block = neighbor.getBlock();
-            return item != null && item.isEmpty() ? Component.translatable(PREFIX + "no_item", block.getName()) : block
-                    .getName();
+            if (item != null && item.isEmpty()) {
+                return Component.translatable(PREFIX + "no_item", block.getName());
+            }
+
+            return block.getName();
         }
 
         @Override
@@ -380,15 +422,29 @@ final class HatchAutoIoPanel extends Screen implements DraggablePanel {
         @Override
         public @Nullable ComponentPath nextFocusPath(FocusNavigationEvent event) {
             // Read-only faces remain keyboard-inspectable; active still gates activation.
-            return visible && !isFocused() ? ComponentPath.leaf(this) : null;
+            if (visible && !isFocused()) {
+                return ComponentPath.leaf(this);
+            }
+
+            return null;
         }
 
         @Override
         protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
             boolean enabled = edits.enabled(direction);
             int x = getX(), y = getY();
-            graphics.fill(x, y, x + getWidth(), y + getHeight(), enabled ? 0xFF428252 : 0xFF686868);
-            graphics.fill(x + 2, y + 2, x + getWidth() - 2, y + getHeight() - 2, enabled ? 0xFFA6CBAA : 0xFF969696);
+            int border, background, indicator;
+            if (enabled) {
+                border = 0xFF428252;
+                background = 0xFFA6CBAA;
+                indicator = 0xFF166530;
+            } else {
+                border = 0xFF686868;
+                background = 0xFF969696;
+                indicator = 0xFF5A4242;
+            }
+            graphics.fill(x, y, x + getWidth(), y + getHeight(), border);
+            graphics.fill(x + 2, y + 2, x + getWidth() - 2, y + getHeight() - 2, background);
             if (neighbor == null) {
                 graphics.drawCenteredString(font, "?", x + getWidth() / 2, y + 6, 0xFFFFE4A8);
             } else if (item != null && !item.isEmpty()) {
@@ -403,7 +459,7 @@ final class HatchAutoIoPanel extends Screen implements DraggablePanel {
             pose.pushPose();
             try {
                 pose.translate(0, 0, 200);
-                graphics.fill(x + 13, y + 13, x + 21, y + 21, enabled ? 0xFF166530 : 0xFF5A4242);
+                graphics.fill(x + 13, y + 13, x + 21, y + 21, indicator);
                 graphics.fill(x + 15, y + 16, x + 20, y + 17, 0xFFFFFFFF);
                 if (enabled) {
                     graphics.fill(x + 17, y + 14, x + 18, y + 19, 0xFFFFFFFF);

@@ -7,7 +7,7 @@ import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.machine.ControllerGuiDataPayloads;
 import com.lw.modularmachine.network.machine.MachinePayloads;
-import com.lw.modularmachine.registry.MachineRegistries;
+import com.lw.modularmachine.registry.MachineMenu;
 
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
@@ -42,7 +42,7 @@ public final class MachineControllerMenu extends ControllerBlueprintMenu {
     }
 
     public MachineControllerMenu(int id, Inventory inventory, MachineControllerBlockEntity controller) {
-        super(MachineRegistries.CONTROLLER_MENU.get(), id, inventory, controller.blueprintInventory(), 8, 151, ControllerMenu.blockId(controller));
+        super(MachineMenu.CONTROLLER.get(), id, inventory, controller.blueprintInventory(), 8, 151, ControllerMenu.blockId(controller));
         this.controller = controller;
         this.viewer = inventory.player;
     }

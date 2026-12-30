@@ -240,7 +240,8 @@ final class RangedSelectionPreviewCompiler {
                 throw new Failure("preview_overlap", position.toShortString());
             }
             var local = SelectionGeometry.local(position, origin, orientation);
-            var relative = SelectionGeometry.relative(local, base, step, region == 2 ? source.settings().sampleLength() : 0);
+            int sampleLength = region == 2 ? source.settings().sampleLength() : 0;
+            var relative = SelectionGeometry.relative(local, base, step, sampleLength);
             var target = switch (region) {
                 case 0 -> body;
                 case 1 -> head;
@@ -278,7 +279,10 @@ final class RangedSelectionPreviewCompiler {
         if (defaults != null && !defaults.selector().isEmpty()) {
             original.addProperty("selector", defaults.selector());
         }
-        var declaration = edit == null ? original : PartOverrides.apply(original, edit);
+        var declaration = original;
+        if (edit != null) {
+            declaration = PartOverrides.apply(original, edit);
+        }
         declaration.add("offset", RangedSelectionExportSnapshot.coordinates(offset));
         if (edit == null || edit.blocks().isEmpty() && edit.properties().isEmpty()) {
             reserve(1);

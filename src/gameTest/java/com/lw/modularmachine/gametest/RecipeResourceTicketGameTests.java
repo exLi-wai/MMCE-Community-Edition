@@ -231,7 +231,7 @@ public final class RecipeResourceTicketGameTests {
         helper.assertTrue(!RecipeCommitGuard.validate(ticket), "Same revision/position but new port identity accepted");
         var fresh = capture(helper, controller);
         helper.getLevel().removeBlockEntity(origin);
-        var newController = MachineRegistries.CONTROLLER_ENTITY.get().create(origin, controller.getBlockState());
+        var newController = MachineRegistries.CONTROLLER.entityType().create(origin, controller.getBlockState());
         helper.getLevel().setBlockEntity(newController);
         newController.onLoad();
         newController.bindMachine(id("test_recipe_resources"));

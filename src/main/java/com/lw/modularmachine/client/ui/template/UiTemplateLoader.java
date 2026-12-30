@@ -67,7 +67,12 @@ public final class UiTemplateLoader implements ResourceManagerReloadListener {
             var merged = new HashMap<>(base.rules());
             merged.putAll(rules);
             var theme = style == null ? base.style() : style;
-            Function<UiBounds, UiElement> background = theme.background() == null ? base.background() : area -> new NineSliceElement(UiLayer.BACKGROUND, area, theme.background());
+            Function<UiBounds, UiElement> background;
+            if (theme.background() == null) {
+                background = base.background();
+            } else {
+                background = area -> new NineSliceElement(UiLayer.BACKGROUND, area, theme.background());
+            }
             return new UiBlueprint(merged, background, panel -> {
                 base.decorate().accept(panel);
                 for (var element : elements) {
@@ -78,7 +83,10 @@ public final class UiTemplateLoader implements ResourceManagerReloadListener {
                     }
                     var action = element.action() == null ? null : actions.get(element.action());
                     var control = element.paint().create(rule.layer(), area, theme, action).visibleWhen(rule.visible());
-                    panel.add(element.floating() ? control.floating(false) : control);
+                    if (element.floating()) {
+                        control = control.floating(false);
+                    }
+                    panel.add(control);
                 }
             }, window == null ? base.window() : window, theme, layout == null ? base.layout() : layout);
         }
@@ -94,7 +102,11 @@ public final class UiTemplateLoader implements ResourceManagerReloadListener {
 
     /** An invalid dedicated template must fall back to the built-in layout, just like any other rejected file. */
     public ResourceLocation resolve(ResourceLocation id, ResourceLocation fallback) {
-        return id != null && (templates.containsKey(id) || rejected.contains(id)) ? id : fallback;
+        if (id != null && (templates.containsKey(id) || rejected.contains(id))) {
+            return id;
+        }
+
+        return fallback;
     }
 
     public <T> T assemble(ResourceLocation id, UiBlueprint base, Set<String> controls, Map<String, UiControls.Action> actions, Function<UiBlueprint, T> mount) {
@@ -129,7 +141,10 @@ public final class UiTemplateLoader implements ResourceManagerReloadListener {
                 if (script != null) {
                     try {
                         var scripted = ClientGuiExtensionAdapter.apply(targets.script(), customized, controls, allowed, textureCheck, script);
-                        return mount.apply(template == null ? scripted : template.bind(scripted, controls, allowed));
+                        if (template != null) {
+                            scripted = template.bind(scripted, controls, allowed);
+                        }
+                        return mount.apply(scripted);
                     } catch (RuntimeException | LinkageError failure) {
                         if (warned.size() < 16 && warned.add(targets.script())) {
                             LOGGER.warn("Retrying GUI {} without script customization ({})", targets.script(), failure.getClass().getSimpleName());
@@ -137,8 +152,10 @@ public final class UiTemplateLoader implements ResourceManagerReloadListener {
                         customized = ClientGuiExtensionAdapter.apply(targets.extension(), base, controls, allowed, textureCheck);
                     }
                 }
-                var candidate = template == null ? customized : template.bind(customized, controls, allowed);
-                return mount.apply(candidate);
+                if (template != null) {
+                    return mount.apply(template.bind(customized, controls, allowed));
+                }
+                return mount.apply(customized);
             } catch (RuntimeException | LinkageError failure) {
                 warn(id, failure);
             }

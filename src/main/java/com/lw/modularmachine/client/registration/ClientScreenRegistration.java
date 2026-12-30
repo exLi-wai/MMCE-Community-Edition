@@ -61,7 +61,7 @@ public final class ClientScreenRegistration {
         }
 
         <T extends AbstractContainerMenu, S extends Screen & MenuAccess<T>> void bind(MachineMenu<T> menu, MenuScreens.ScreenConstructor<T, S> screen) {
-            if (bindings.putIfAbsent(menu, () -> event.register(menu.holder().get(), screen)) != null) {
+            if (bindings.putIfAbsent(menu, () -> event.register(menu.get(), screen)) != null) {
                 throw new IllegalStateException("Duplicate screen binding for " + menu.name());
             }
         }

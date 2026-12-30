@@ -18,7 +18,7 @@ public final class LaserInputHatchBlockEntity extends MMBaseBlockEntity implemen
     }
 
     public LaserInputHatchBlockEntity(BlockPos position, BlockState state) {
-        super(MachineRegistries.LASER_INPUT_ENTITY.get(), position, state, ClientSync.VISUAL);
+        super(MachineRegistries.LASER_INPUT_HATCH.entityType(), position, state, ClientSync.VISUAL);
         buffer = addComponent(
                 new RecipeBufferComponent(
                         this,

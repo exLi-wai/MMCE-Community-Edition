@@ -273,7 +273,7 @@ public final class MeteorOutputPlanningGameTests {
             var bound = planning.prepared(source);
             helper.assertTrue(bound != null && bound.current(), "Actual factory meteor output did not prepare");
             var position = fixture.first().getBlockPos();
-            var replacement = MachineRegistries.METEOR_ENTITY.get().create(position, fixture.first().getBlockState());
+            var replacement = MachineRegistries.METEOR_OUTPUT.entityType().create(position, fixture.first().getBlockState());
             helper.getLevel().removeBlockEntity(position);
             helper.getLevel().setBlockEntity(replacement);
             helper.assertTrue(

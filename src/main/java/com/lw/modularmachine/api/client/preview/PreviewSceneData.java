@@ -51,7 +51,11 @@ public record PreviewSceneData(int machineColor, List<Entry> entries) {
         }
 
         public PreviewBlockData previewData(int step) {
-            return previewTags.isEmpty() ? PreviewBlockData.EMPTY : previewTags.get(Math.floorMod(step, previewTags.size()));
+            if (previewTags.isEmpty()) {
+                return PreviewBlockData.EMPTY;
+            }
+
+            return previewTags.get(Math.floorMod(step, previewTags.size()));
         }
 
         /** Tests declared constraints without consulting a live world. */

@@ -219,21 +219,21 @@ final class LegacyRecipeResources {
             default -> icon(kind);
         };
         String limit = number(claim.limit(), scale);
-        var tooltip = kind == Kind.AURA ? tip(
-                key + direction(input),
-                amount,
-                claim.kind(),
-                limit) : tip(key + direction(input), amount, claim.kind(), claim.radius(), limit);
-        add(
-                kind,
-                input,
-                routed(
-                        new Entry(
-                                artwork,
-                                () -> kind == Kind.WILL ? List
-                                        .of(tooltip, tip(claim.multichunk() ? "will_multichunk" : "will_single_chunk")) : List.of(tooltip)),
-                        claim.selector(),
-                        false));
+        String tooltipKey = key + direction(input);
+        Component tooltip;
+        if (kind == Kind.AURA) {
+            tooltip = tip(tooltipKey, amount, claim.kind(), limit);
+        } else {
+            tooltip = tip(tooltipKey, amount, claim.kind(), claim.radius(), limit);
+        }
+        var entry = new Entry(artwork, () -> {
+            if (kind == Kind.WILL) {
+                String scope = claim.multichunk() ? "will_multichunk" : "will_single_chunk";
+                return List.of(tooltip, tip(scope));
+            }
+            return List.of(tooltip);
+        });
+        add(kind, input, routed(entry, claim.selector(), false));
     }
 
     private void keyed(Kind kind, KeyedAmountRecipeData data, int scale) {
@@ -332,8 +332,12 @@ final class LegacyRecipeResources {
         }
         int filled = Math.clamp((int) (100 * amount / Math.max(800, capacity)), 1, 100);
         int empty = 100 - filled;
-        var minimum = tier == null ? tip(
-                "ember_no_hatch") : tip("ember_hatch", Component.translatable("block.mmcece.ember_input_hatch_" + tier.path()));
+        Component minimum;
+        if (tier == null) {
+            minimum = tip("ember_no_hatch");
+        } else {
+            minimum = tip("ember_hatch", Component.translatable("block.mmcece.ember_input_hatch_" + tier.path()));
+        }
         String quantity = number(micros, 6);
         return new Entry((graphics, x, y, tick) -> {
             RenderSystem.enableBlend();
@@ -369,7 +373,12 @@ final class LegacyRecipeResources {
             } else {
                 graphics.renderItem(COMPASS, x + 17, y + 17);
             }
-        }, () -> List.of(input ? tip("compressed_air_input", quantity, pressure) : tip("compressed_air_output", quantity)));
+        }, () -> {
+            if (input) {
+                return List.of(tip("compressed_air_input", quantity, pressure));
+            }
+            return List.of(tip("compressed_air_output", quantity));
+        });
     }
 
     static Component tip(String key, Object... arguments) {
@@ -400,8 +409,11 @@ final class LegacyRecipeResources {
 
     private static Artwork icon(Kind kind) {
         var texture = ICONS.get(kind);
-        return kind == Kind.HEAT ? (graphics, x, y, tick) -> graphics
-                .blit(texture, x, y, 16, 16, 32, 32, 64, 64, 128, 128) : sprite(texture);
+        if (kind == Kind.HEAT) {
+            return (graphics, x, y, tick) -> graphics.blit(texture, x, y, 16, 16, 32, 32, 64, 64, 128, 128);
+        }
+
+        return sprite(texture);
     }
 
     static Artwork sprite(ResourceLocation texture) {

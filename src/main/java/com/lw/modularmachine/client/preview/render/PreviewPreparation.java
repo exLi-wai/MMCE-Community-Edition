@@ -91,7 +91,11 @@ final class PreviewPreparation {
     PreparedPreview advance(Queue queue, Map<BlockState, PreviewState> known, long captureDeadline) {
         input.checkpoint();
         if (building != null) {
-            return building.isDone() ? building.join() : null;
+            if (!building.isDone()) {
+                return null;
+            }
+
+            return building.join();
         }
         if (required == null) {
             if (synchronous) {
@@ -123,7 +127,11 @@ final class PreviewPreparation {
         }
         building = queue.submit(() -> request.expand(snapshot));
 
-        return building != null && building.isDone() ? building.join() : null;
+        if (building == null || !building.isDone()) {
+            return null;
+        }
+
+        return building.join();
     }
 
     void cancel() {

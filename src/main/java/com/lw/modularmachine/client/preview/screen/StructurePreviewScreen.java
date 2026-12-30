@@ -203,8 +203,11 @@ public abstract class StructurePreviewScreen extends Screen {
 
     /** Drafts may retain inputs for groups whose current world capture is empty. */
     protected Set<String> retainedDynamicKeys() {
-        return preview.definition == null ? Set.of() : Set
-                .copyOf(preview.definition.segments().stream().map(segment -> segment.id()).toList());
+        if (preview.definition == null) {
+            return Set.of();
+        }
+
+        return Set.copyOf(preview.definition.segments().stream().map(segment -> segment.id()).toList());
     }
 
     /**
@@ -374,13 +377,16 @@ public abstract class StructurePreviewScreen extends Screen {
         panel.drawHeader(graphics, font, headerTitle(), headerIcon(), headerControlsLeft(panel));
         if (preview.selection == null) {
             if (preview.pendingSelection != null) {
-                graphics.drawString(
-                        font,
-                        tr(previewFailed() ? "dynamic_invalid" : "dynamic_building"),
-                        left + 18,
-                        top + 34,
-                        previewFailed() ? 0xFFAA0000 : 0xFF606060,
-                        false);
+                String message;
+                int color;
+                if (previewFailed()) {
+                    message = "dynamic_invalid";
+                    color = 0xFFAA0000;
+                } else {
+                    message = "dynamic_building";
+                    color = 0xFF606060;
+                }
+                graphics.drawString(font, tr(message), left + 18, top + 34, color, false);
             }
             return;
         }
@@ -468,10 +474,10 @@ public abstract class StructurePreviewScreen extends Screen {
         if (preview.statistics == null || preview.statistics.layers().isEmpty()) {
             return null;
         }
-        if (preview.shownY == null) {
-            return next ? preview.statistics.layers().firstKey() : preview.statistics.layers().lastKey();
-        }
         var levels = preview.statistics.layers();
+        if (preview.shownY == null) {
+            return next ? levels.firstKey() : levels.lastKey();
+        }
 
         return next ? levels.higherKey(preview.shownY) : levels.lowerKey(preview.shownY);
     }
@@ -493,7 +499,15 @@ public abstract class StructurePreviewScreen extends Screen {
     private void drawLayerControls(GuiGraphics graphics, int mouseX, int mouseY) {
         var controls = layers;
         layerButtons.draw(graphics, font, controls.left(), controls.top(), mouseX, mouseY);
-        var label = preview.shownY == null ? tr("details.layer_all") : tr("details.layer_current", preview.shownY);
+        Component label;
+        int allColor;
+        if (preview.shownY == null) {
+            label = tr("details.layer_all");
+            allColor = 0xFF888888;
+        } else {
+            label = tr("details.layer_current", preview.shownY);
+            allColor = 0xFF202020;
+        }
 
         GuiTextures.blitNineSlice(
                 graphics,
@@ -522,12 +536,20 @@ public abstract class StructurePreviewScreen extends Screen {
                 all,
                 controls.allX() + (52 - font.width(all)) / 2,
                 controls.top() + 5,
-                preview.shownY == null ? 0xFF888888 : 0xFF202020,
+                allColor,
                 false);
 
         if (controls.contains(mouseX, mouseY)) {
-            var action = mouseX < controls.labelX() ? tr("details.layer_previous") : mouseX >= controls.allX() ? tr(
-                    "details.layer_show_all") : mouseX >= controls.nextX() ? tr("details.layer_next") : label;
+            Component action;
+            if (mouseX < controls.labelX()) {
+                action = tr("details.layer_previous");
+            } else if (mouseX >= controls.allX()) {
+                action = tr("details.layer_show_all");
+            } else if (mouseX >= controls.nextX()) {
+                action = tr("details.layer_next");
+            } else {
+                action = label;
+            }
             graphics.renderTooltip(font, List.of(action, tr("details.layer_help")), Optional.empty(), mouseX, mouseY);
         }
     }
@@ -605,7 +627,11 @@ public abstract class StructurePreviewScreen extends Screen {
 
     private int dynamicCardHeight(int index) {
         int height = canEditDynamicLengths() ? DYNAMIC_CARD_HEIGHT : MAIN_CARD_HEIGHT;
-        return height + (dynamicGroupAction(preview.definition.segments().get(index).id()) == null ? 0 : 22);
+        if (dynamicGroupAction(preview.definition.segments().get(index).id()) != null) {
+            height += 22;
+        }
+
+        return height;
     }
 
     private int dynamicCardOffset(int index) {
@@ -654,8 +680,18 @@ public abstract class StructurePreviewScreen extends Screen {
                 panel.bodyBottom() - panel.bodyTop());
         var tooltip = GuiPanelDraw
                 .clipped(graphics, body, () -> drawMaterials(graphics, panel, mouseX, mouseY, partialTick));
-        boolean invalid = previewFailed();
-        String status = invalid ? "dynamic_invalid" : preparingPreview() ? "dynamic_building" : "materials_help";
+        String status;
+        int statusColor;
+        if (previewFailed()) {
+            status = "dynamic_invalid";
+            statusColor = 0xFFAA0000;
+        } else if (preparingPreview()) {
+            status = "dynamic_building";
+            statusColor = 0xFF606060;
+        } else {
+            status = "materials_help";
+            statusColor = 0xFF606060;
+        }
         int statusY = panel.top() + panel.height() - 12;
         trimmedText(
                 graphics,
@@ -664,7 +700,7 @@ public abstract class StructurePreviewScreen extends Screen {
                 panel.left() + 6,
                 statusY,
                 panel.width() - 12,
-                invalid ? 0xFFAA0000 : 0xFF606060);
+                statusColor);
         int maxScroll = panel.maximumScroll();
         if (maxScroll > 0) {
             int track = panel.bodyBottom() - panel.bodyTop();
@@ -766,7 +802,18 @@ public abstract class StructurePreviewScreen extends Screen {
         int width = panel.width() - 16;
         graphics.fill(x, y, x + width, y + height, 0xFFC6C6C6);
         graphics.renderOutline(x, y, width, height, 0xFF555555);
-        graphics.fill(x + 1, y + 1, x + width - 1, y + 3, preview.selection.included(group) ? 0xFF52984A : 0xFF888888);
+        int stripeColor, textColor;
+        String inclusion;
+        if (preview.selection.included(group)) {
+            stripeColor = 0xFF52984A;
+            textColor = 0xFF2F721B;
+            inclusion = "included_yes";
+        } else {
+            stripeColor = 0xFF888888;
+            textColor = 0xFF606060;
+            inclusion = "included_no";
+        }
+        graphics.fill(x + 1, y + 1, x + width - 1, y + 3, stripeColor);
         trimmedText(graphics, font, title, x + 6, y + 6, width - 12, 0xFF202020);
         var button = panel.include(y, height);
         int textY = button.top() + (button.height() - font.lineHeight) / 2;
@@ -782,13 +829,13 @@ public abstract class StructurePreviewScreen extends Screen {
                 INCLUDE_BUTTON_HEIGHT,
                 INCLUDE_BUTTON_WIDTH,
                 INCLUDE_BUTTON_HEIGHT);
-        var text = tr(preview.selection.included(group) ? "included_yes" : "included_no");
+        var text = tr(inclusion);
         graphics.drawString(
                 font,
                 text,
                 button.left() + (button.width() - font.width(text)) / 2,
                 textY,
-                preview.selection.included(group) ? 0xFF2F721B : 0xFF606060,
+                textColor,
                 false);
     }
 
@@ -806,8 +853,10 @@ public abstract class StructurePreviewScreen extends Screen {
         }
         if (showingModel) {
             pickReady = false;
-            int usable = settingsOpen ? area
-                    .width() - materialListWidth(StructurePreviewPanel.forScreen(width, height)) - 14 : area.width();
+            int usable = area.width();
+            if (settingsOpen) {
+                usable -= materialListWidth(StructurePreviewPanel.forScreen(width, height)) + 14;
+            }
             int modelWidth = usable > 0 ? usable : area.width();
             var viewport = new PreviewViewport(area.left(), area.top(), modelWidth, area.height(), 1);
             var clip = new ScreenRectangle(area.left(), area.top(), modelWidth, area.height());
@@ -946,8 +995,11 @@ public abstract class StructurePreviewScreen extends Screen {
         }
         if (panel.include(cardY, cardHeight).containsPoint(pixelX, pixelY)) {
             preview.selection.toggleIncluded(group);
-            preview.includedGroups
-                    .put(group == 0 ? "" : preview.definition.segments().get(group - 1).id(), preview.selection.included(group));
+            String groupKey = "";
+            if (group != 0) {
+                groupKey = preview.definition.segments().get(group - 1).id();
+            }
+            preview.includedGroups.put(groupKey, preview.selection.included(group));
             setFocused(null);
             return true;
         }

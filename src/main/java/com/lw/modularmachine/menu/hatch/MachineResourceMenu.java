@@ -5,7 +5,7 @@ import com.lw.modularmachine.menu.MenuBlockEntities;
 import com.lw.modularmachine.menu.PlayerInventoryMenu;
 import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.machine.MachinePayloads;
-import com.lw.modularmachine.registry.MachineRegistries;
+import com.lw.modularmachine.registry.MachineMenu;
 
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
@@ -29,7 +29,7 @@ public final class MachineResourceMenu extends PlayerInventoryMenu implements Ha
     }
 
     public MachineResourceMenu(int id, Inventory inventory, MachineHatchBlockEntity hatch) {
-        super(MachineRegistries.RESOURCE_MENU.get(), id, inventory, 84);
+        super(MachineMenu.RESOURCE.get(), id, inventory, 84);
         this.hatch = hatch;
         hatchId = BuiltInRegistries.BLOCK.getKey(hatch.getBlockState().getBlock());
         faceSettings = new FaceSettings(hatch, inventory.player);

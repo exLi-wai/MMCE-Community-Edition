@@ -190,15 +190,24 @@ public final class SectionMeshCache implements AutoCloseable {
         var level = preview ? null : Minecraft.getInstance().level;
         var states = new ArrayList<BlockState>(section.entries().size());
         for (var entry : section.entries()) {
-            states.add(
-                    preview ? shown(entry) : level != null && level.hasChunkAt(entry.position()) ? level
-                            .getBlockState(entry.position()) : null);
+            if (preview) {
+                states.add(shown(entry));
+            } else if (level != null && level.hasChunkAt(entry.position())) {
+                states.add(level.getBlockState(entry.position()));
+            } else {
+                states.add(null);
+            }
         }
         return Collections.unmodifiableList(states);
     }
 
     private BlockState shown(PreviewSceneData.Entry entry) {
-        return entry.states().isEmpty() ? null : entry.states().get(Math.floorMod(previewStep, entry.states().size()));
+        var states = entry.states();
+        if (states.isEmpty()) {
+            return null;
+        }
+
+        return states.get(Math.floorMod(previewStep, states.size()));
     }
 
     private void prepareVisible(Predicate<PreviewRenderScene.Section> predicate, Vec3 eye) {

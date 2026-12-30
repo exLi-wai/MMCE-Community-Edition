@@ -68,13 +68,19 @@ final class UiTemplateParser {
                 throw new IllegalArgumentException("Windows must be centered");
             }
         }
-        var layout = !root.has("layout") ? null : switch (string(root, "layout")) {
-            case "auto" -> UiBlueprint.Layout.AUTO;
-            case "tabs" -> UiBlueprint.Layout.TABS;
-            case "absolute" -> UiBlueprint.Layout.ABSOLUTE;
-            default -> throw new IllegalArgumentException("Unknown layout");
-        };
-        var style = root.has("style") ? style(root.getAsJsonObject("style")) : null;
+        UiBlueprint.Layout layout = null;
+        if (root.has("layout")) {
+            layout = switch (string(root, "layout")) {
+                case "auto" -> UiBlueprint.Layout.AUTO;
+                case "tabs" -> UiBlueprint.Layout.TABS;
+                case "absolute" -> UiBlueprint.Layout.ABSOLUTE;
+                default -> throw new IllegalArgumentException("Unknown layout");
+            };
+        }
+        UiStyle style = null;
+        if (root.has("style")) {
+            style = style(root.getAsJsonObject("style"));
+        }
         var rules = new HashMap<String, UiBlueprint.Rule>();
         if (root.has("rules")) {
             var array = root.getAsJsonArray("rules");
@@ -116,7 +122,12 @@ final class UiTemplateParser {
         }
         var rule = rule(object, true);
         String action = kind.equals("button") ? identifier(object, "action") : null;
-        String text = fields.contains("text") ? ControllerUi.checkedText(string(object, "text")) : null;
+        String text;
+        if (fields.contains("text")) {
+            text = ControllerUi.checkedText(string(object, "text"));
+        } else {
+            text = null;
+        }
         UiTemplateLoader.Paint paint = switch (kind) {
             case "text" -> (layer, area, style, ignored) -> new BoundLabelElement(layer, area, text, false, style.color(), style.shadow(), style.scale());
             case "tooltip" -> (layer, area, style, ignored) -> UiControls.tooltip(layer, area, text);
@@ -139,7 +150,12 @@ final class UiTemplateParser {
             case "texture" -> {
                 var atlas = atlas(object);
                 int u = integer(object, "u"), v = integer(object, "v");
-                var frames = object.has("frames") ? frames(object.getAsJsonObject("frames")) : Frames.STILL;
+                Frames frames;
+                if (object.has("frames")) {
+                    frames = frames(object.getAsJsonObject("frames"));
+                } else {
+                    frames = Frames.STILL;
+                }
                 frames.validate(atlas, u, v, rule.bounds());
                 yield (layer, area, style, ignored) -> new TextureRegionElement(layer, area, atlas, u, v, frames);
             }
@@ -168,7 +184,11 @@ final class UiTemplateParser {
     }
 
     private GuiTextures.NineSlice surface(JsonObject object, String key) {
-        return object.has(key) ? slice(object.getAsJsonObject(key)) : null;
+        if (!object.has(key)) {
+            return null;
+        }
+
+        return slice(object.getAsJsonObject(key));
     }
 
     private GuiTextures.NineSlice slice(JsonObject object) {
@@ -198,14 +218,24 @@ final class UiTemplateParser {
     private UiBlueprint.Rule rule(JsonObject object, boolean element) {
         boolean placed = element || object.has("x") || object.has("y") || object.has("width") || object.has("height");
         var bounds = placed ? bounds(object, false) : null;
-        int columns = object.has("columns") ? integer(object, "columns") : 0;
+        int columns = integer(object, "columns", 0);
         if (object.has("columns") && (columns < 1 || columns > 64)) {
             throw new IllegalArgumentException("Invalid column count");
         }
-        var align = object.has("align") ? UiBlueprint.Align.valueOf(string(object, "align")) : UiBlueprint.Align.START;
-        var layer = element || object.has("layer") ? UiLayer.valueOf(string(object, "layer")) : null;
-        var visible = object.has("visible_when") ? predicate(object.getAsJsonObject("visible_when"), 1) : UiBindingPredicate.ALWAYS;
-        return new UiBlueprint.Rule(bounds, object.has("order") ? integer(object, "order") : 0, visible, columns, align, layer);
+        var align = UiBlueprint.Align.START;
+        if (object.has("align")) {
+            align = UiBlueprint.Align.valueOf(string(object, "align"));
+        }
+        UiLayer layer = null;
+        if (element || object.has("layer")) {
+            layer = UiLayer.valueOf(string(object, "layer"));
+        }
+        UiBindingPredicate visible = UiBindingPredicate.ALWAYS;
+        if (object.has("visible_when")) {
+            visible = predicate(object.getAsJsonObject("visible_when"), 1);
+        }
+
+        return new UiBlueprint.Rule(bounds, integer(object, "order", 0), visible, columns, align, layer);
     }
 
     private Condition predicate(JsonObject object, int depth) {
@@ -255,12 +285,22 @@ final class UiTemplateParser {
             }
             return new UiBindingValue.TextValue(text);
         }
-        return value.getAsNumber() instanceof Long n ? new UiBindingValue.LongValue(n) : new UiBindingValue.DoubleValue(value.getAsDouble());
+        if (value.getAsNumber() instanceof Long n) {
+            return new UiBindingValue.LongValue(n);
+        }
+
+        return new UiBindingValue.DoubleValue(value.getAsDouble());
     }
 
     private static UiBounds bounds(JsonObject object, boolean window) {
-        int x = window && !object.has("x") ? 0 : integer(object, "x");
-        int y = window && !object.has("y") ? 0 : integer(object, "y");
+        int x, y;
+        if (window) {
+            x = integer(object, "x", 0);
+            y = integer(object, "y", 0);
+        } else {
+            x = integer(object, "x");
+            y = integer(object, "y");
+        }
         int width = integer(object, "width"), height = integer(object, "height");
         if (x < -MAX || y < -MAX || width < 1 || height < 1 || width > MAX || height > MAX || x > MAX - width || y > MAX - height) {
             throw new IllegalArgumentException("Invalid UI bounds");

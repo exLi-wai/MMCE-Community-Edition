@@ -27,7 +27,7 @@ public final class StarlightOutputHatch extends TileEntityNetwork<StarlightOutpu
     private final StarlightComponent starlight;
 
     public StarlightOutputHatch(BlockPos position, BlockState state) {
-        super(new TileRegistryObject<>(MachineRegistries.STARLIGHT_OUTPUT_ENTITY), position, state);
+        super(new TileRegistryObject<>(MachineRegistries.STARLIGHT_OUTPUT.entityHolder()), position, state);
         starlight = new StarlightComponent(this, state, false, () -> setChanged(false));
     }
 
@@ -98,7 +98,7 @@ public final class StarlightOutputHatch extends TileEntityNetwork<StarlightOutpu
 
     @Override
     public DeferredHolder<TransmissionNodeProvider<?>, ? extends TransmissionNodeProvider<StarlightOutputNode>> getNodeProvider() {
-        return AstralIntegration.OUTPUT;
+        return AstralIntegration.OUTPUT.holder();
     }
 
     public Optional<StarlightTransmissionPacket> emit() {

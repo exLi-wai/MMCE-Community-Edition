@@ -48,7 +48,10 @@ public final class MachineResourceScreen extends HatchAutoIoScreen<MachineResour
                 return autoIoBinding(key);
             }
             String property = key.substring(prefix.length());
-            String label = property.equals("label") ? gaugeTooltip(status).getFirst().getString() : "";
+            String label = "";
+            if (property.equals("label")) {
+                label = gaugeTooltip(status).getFirst().getString();
+            }
             return new HatchMenuModules.Reading(status.amount(), status.capacity(), label, "", status.transferLimit()).get(property);
         }, singleActions(definition, gauge));
     }
@@ -97,8 +100,8 @@ public final class MachineResourceScreen extends HatchAutoIoScreen<MachineResour
     private boolean interact() {
         var player = Minecraft.getInstance().player;
         if (player != null) {
-            InteractionHand hand = !player.getMainHandItem()
-                    .isEmpty() ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+            boolean mainHandEmpty = player.getMainHandItem().isEmpty();
+            InteractionHand hand = mainHandEmpty ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
             if (!player.getItemInHand(hand).isEmpty()) {
                 MachineNetwork.sendToServer(
                         MachinePayloads.RESOURCE_ACTION_TYPE,

@@ -29,7 +29,7 @@ public final class KubeJSRecipeLoading {
     }
 
     private static void hideMachineRecipeFunction(RecipesKubeEvent event) {
-        var id = MachineRecipeRegistries.ITEM_SERIALIZER.getId();
+        var id = MachineRecipeRegistries.ITEM_SERIALIZER.id();
         var namespace = event.recipeSchemaStorage.namespaces.get(id.getNamespace());
         if (namespace == null) {
             return;

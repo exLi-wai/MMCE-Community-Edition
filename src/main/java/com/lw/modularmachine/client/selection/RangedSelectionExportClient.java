@@ -164,8 +164,11 @@ public final class RangedSelectionExportClient {
                 // Connection shutdown must still release the local upload and its future.
             }
         }
-        upload.result.completeExceptionally(
-                failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure);
+        if (failure instanceof CompletionException && failure.getCause() != null) {
+            upload.result.completeExceptionally(failure.getCause());
+        } else {
+            upload.result.completeExceptionally(failure);
+        }
     }
 
     @SubscribeEvent

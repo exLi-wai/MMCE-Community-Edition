@@ -10,7 +10,7 @@ import com.lw.modularmachine.menu.module.SlotSemantic;
 import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.upgrade.UpgradeBusPages;
 import com.lw.modularmachine.network.upgrade.UpgradeBusPayloads;
-import com.lw.modularmachine.registry.MachineRegistries;
+import com.lw.modularmachine.registry.MachineMenu;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -112,7 +112,7 @@ public final class UpgradeBusMenu extends AbstractContainerMenu implements Auxil
     }
 
     private UpgradeBusMenu(int id, Inventory inventory, UpgradeBusBlockEntity bus, OpenData layout, IItemHandler items, boolean clientSide) {
-        super(MachineRegistries.UPGRADE_BUS_MENU.get(), id);
+        super(MachineMenu.UPGRADE_BUS.get(), id);
         this.bus = bus;
         this.layout = layout;
         this.clientSide = clientSide;

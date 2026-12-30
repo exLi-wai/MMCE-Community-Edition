@@ -111,15 +111,20 @@ final class PreviewBlockEntityRenderer implements AutoCloseable {
                     if (failed.contains(state) || !supports(state, entry, view)) {
                         continue;
                     }
-                    var actual = !preview && minecraft.level.hasChunkAt(entry.position()) ? minecraft.level
-                            .getBlockState(entry.position()) : null;
-                    if (!preview && actual != null && entry.matches(actual)) {
-                        continue;
+                    MultiBufferSource target = buffers;
+                    if (!preview) {
+                        BlockState actual = null;
+                        if (minecraft.level.hasChunkAt(entry.position())) {
+                            actual = minecraft.level.getBlockState(entry.position());
+                        }
+                        if (actual != null && entry.matches(actual)) {
+                            continue;
+                        }
+                        boolean missing = actual == null || actual.isAir();
+                        target = type -> new GhostVertex(
+                                buffers.getBuffer(ghosts.computeIfAbsent(type, PreviewBlockEntityRenderer::ghost)),
+                                missing);
                     }
-                    boolean missing = actual == null || actual.isAir();
-                    MultiBufferSource target = preview ? buffers : type -> new GhostVertex(
-                            buffers.getBuffer(ghosts.computeIfAbsent(type, PreviewBlockEntityRenderer::ghost)),
-                            missing);
                     pose.pushPose();
                     try {
                         pose.translate(entry.position().getX(), entry.position().getY(), entry.position().getZ());
@@ -199,11 +204,14 @@ final class PreviewBlockEntityRenderer implements AutoCloseable {
 
         @Override
         public VertexConsumer setColor(int red, int green, int blue, int alpha) {
-            delegate.setColor(
-                    missing ? red * 45 / 100 : red,
-                    missing ? green * 85 / 100 : green / 4,
-                    missing ? blue : blue / 4,
-                    alpha * 100 / 255);
+            if (missing) {
+                red = red * 45 / 100;
+                green = green * 85 / 100;
+            } else {
+                green /= 4;
+                blue /= 4;
+            }
+            delegate.setColor(red, green, blue, alpha * 100 / 255);
             return this;
         }
 

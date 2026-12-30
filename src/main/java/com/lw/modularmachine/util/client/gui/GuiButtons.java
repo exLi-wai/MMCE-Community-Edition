@@ -29,7 +29,8 @@ public final class GuiButtons {
 
         public void draw(GuiGraphics graphics, Font font, int x, int y, int width, int height, Component label, boolean enabled, boolean hovered) {
             if (this == PAGE_ARROW) {
-                graphics.renderOutline(x, y, width, height, enabled && hovered ? 0xFFFFFFFF : 0xFF888888);
+                boolean highlight = enabled && hovered;
+                graphics.renderOutline(x, y, width, height, highlight ? 0xFFFFFFFF : 0xFF888888);
                 graphics.drawString(
                         font,
                         label,
@@ -66,8 +67,8 @@ public final class GuiButtons {
                 case TOOL -> 6;
                 default -> 5;
             };
-            graphics
-                    .drawString(font, text, x + (width - font.width(text)) / 2, textY, enabled ? 0xFF202020 : 0xFF888888, false);
+            int textColor = enabled ? 0xFF202020 : 0xFF888888;
+            graphics.drawString(font, text, x + (width - font.width(text)) / 2, textY, textColor, false);
             if (outline && outlineLast) {
                 graphics.renderOutline(x, y, width, height, 0xFF205A70);
             }

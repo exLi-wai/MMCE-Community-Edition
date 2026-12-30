@@ -7,6 +7,7 @@ import com.lw.modularmachine.network.machine.MachinePayloads.FactoryThreadResult
 import com.lw.modularmachine.network.upgrade.UpgradeRatioCodec;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
 
@@ -114,11 +115,19 @@ final class FactoryPayloadCodec {
                 threads);
     }
 
+    private static ResourceLocation readRecipeId(RegistryFriendlyByteBuf buffer) {
+        if (!buffer.readBoolean()) {
+            return null;
+        }
+
+        return buffer.readResourceLocation();
+    }
+
     private static FactoryStatusThread readThread(RegistryFriendlyByteBuf buffer) {
         return new FactoryStatusThread(
                 readText(buffer),
                 buffer.readResourceLocation(),
-                buffer.readBoolean() ? buffer.readResourceLocation() : null,
+                readRecipeId(buffer),
                 buffer.readBoolean(),
                 buffer.readVarInt(),
                 buffer.readVarInt(),
@@ -181,7 +190,7 @@ final class FactoryPayloadCodec {
         return new FactoryThreadActionPayload(
                 MachinePayloads.FACTORY_STATUS_VERSION,
                 readRequest(buffer),
-                buffer.readBoolean() ? buffer.readResourceLocation() : null,
+                readRecipeId(buffer),
                 buffer.readBoolean(),
                 buffer.readVarInt(),
                 buffer.readVarLong());
@@ -198,11 +207,14 @@ final class FactoryPayloadCodec {
     }
 
     static FactoryThreadResultPayload readFactoryResult(RegistryFriendlyByteBuf buffer) {
-        return new FactoryThreadResultPayload(
-                MachinePayloads.FACTORY_STATUS_VERSION,
-                readRequest(buffer),
-                buffer.readEnum(ConfigurationResult.class),
-                buffer.readVarLong(),
-                buffer.readBoolean() ? readThread(buffer) : null);
+        var request = readRequest(buffer);
+        var result = buffer.readEnum(ConfigurationResult.class);
+        long sequence = buffer.readVarLong();
+        FactoryStatusThread thread = null;
+        if (buffer.readBoolean()) {
+            thread = readThread(buffer);
+        }
+
+        return new FactoryThreadResultPayload(MachinePayloads.FACTORY_STATUS_VERSION, request, result, sequence, thread);
     }
 }

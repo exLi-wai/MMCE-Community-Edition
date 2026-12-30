@@ -205,7 +205,7 @@ class ExternalHatchRegistrationTest {
         var lateFailure = assertThrows(IllegalStateException.class, () -> registry.add(
                 blocks,
                 new ExternalHatchSpec(id("late"), List.of(channel("items", ResourceType.ITEM, HatchDirection.INPUT, "small")))));
-        assertTrue(lateFailure.getMessage().contains("HATCH_ENTITY"));
+        assertTrue(lateFailure.getMessage().contains("HATCH_FAMILY"));
     }
 
     @Test

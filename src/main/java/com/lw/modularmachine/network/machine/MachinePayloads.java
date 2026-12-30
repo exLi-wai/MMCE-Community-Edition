@@ -288,6 +288,17 @@ public final class MachinePayloads {
                     diagnostic -> diagnostic.shortages().forEach(
                             shortage -> shortages
                                     .add(new Shortage(shortage.key(), shortage.required(), shortage.available(), shortage.missing()))));
+            String recipeId = "";
+            String runState = "";
+            int progress = 0;
+            int duration = 0;
+            if (run != null) {
+                recipeId = run.recipeId().toString();
+                runState = run.state().name();
+                progress = run.progress();
+                duration = run.duration();
+            }
+
             return new ControllerStatusPayload(
                     PROTOCOL_VERSION,
                     snapshot.position(),
@@ -301,10 +312,10 @@ public final class MachinePayloads {
                     snapshot.successfulTransfers(),
                     snapshot.bindingRebuilds(),
                     snapshot.recipeRunStatus().name(),
-                    run == null ? "" : run.recipeId().toString(),
-                    run == null ? "" : run.state().name(),
-                    run == null ? 0 : run.progress(),
-                    run == null ? 0 : run.duration(),
+                    recipeId,
+                    runState,
+                    progress,
+                    duration,
                     performance.tickMicros(),
                     performance.searchMicros(),
                     shortages);

@@ -48,8 +48,14 @@ public record UiRenderContext(UiRoot root, GuiGraphics graphics, GuiPanelDraw pa
             float[] color = RenderSystem.getShaderColor();
             float r = color[0], g = color[1], b = color[2], a = color[3];
             try {
+                int mouseX = -1;
+                int mouseY = -1;
+                if (insideClip) {
+                    mouseX = x - area.x();
+                    mouseY = y - area.y();
+                }
                 placement.element().draw(new UiRenderContext(root, graphics, panel, font, area,
-                        insideClip ? x - area.x() : -1, insideClip ? y - area.y() : -1, tick, partialTick, bindings, actions));
+                        mouseX, mouseY, tick, partialTick, bindings, actions));
             } finally {
                 if (r != color[0] || g != color[1] || b != color[2] || a != color[3]) {
                     graphics.setColor(r, g, b, a);

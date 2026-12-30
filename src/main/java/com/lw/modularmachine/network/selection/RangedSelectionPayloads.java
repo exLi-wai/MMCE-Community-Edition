@@ -159,16 +159,17 @@ public final class RangedSelectionPayloads {
         var session = buffer.readUUID();
         long revision = buffer.readVarLong();
         var action = buffer.readEnum(Action.class);
-        return new Request(
-                session,
-                revision,
-                action,
-                buffer.readEnum(PickTarget.class),
-                buffer.readInt(),
-                buffer.readUtf(Request.valueLength(action)),
-                readSettings(buffer),
-                buffer.readBoolean(),
-                buffer.readBoolean() ? readPartEdit(buffer) : null);
+        var target = buffer.readEnum(PickTarget.class);
+        int index = buffer.readInt();
+        var value = buffer.readUtf(Request.valueLength(action));
+        var settings = readSettings(buffer);
+        boolean includeAir = buffer.readBoolean();
+        PartEdit edit = null;
+        if (buffer.readBoolean()) {
+            edit = readPartEdit(buffer);
+        }
+
+        return new Request(session, revision, action, target, index, value, settings, includeAir, edit);
     }
 
     private static void writePartEdit(RegistryFriendlyByteBuf buffer, PartEdit edit) {
@@ -281,7 +282,10 @@ public final class RangedSelectionPayloads {
         }
         int selected = buffer.readVarInt();
         var picking = buffer.readEnum(PickTarget.class);
-        var first = buffer.readBoolean() ? BlockPosCodecs.INT_VECTOR.decode(buffer) : null;
+        BlockPos first = null;
+        if (buffer.readBoolean()) {
+            first = BlockPosCodecs.INT_VECTOR.decode(buffer);
+        }
         var status = ComponentSerialization.STREAM_CODEC.decode(buffer);
         boolean busy = buffer.readBoolean();
         int fileCount = count(buffer, 32);
@@ -294,6 +298,18 @@ public final class RangedSelectionPayloads {
                             buffer.readUtf(1024),
                             buffer.readUtf(MachineDefinition.MAX_TRANSLATION_KEY_LENGTH)));
         }
+        int filePage = buffer.readVarInt();
+        int filePages = buffer.readVarInt();
+        boolean hasResult = buffer.readBoolean();
+        PartEditor editor = null;
+        if (buffer.readBoolean()) {
+            editor = new PartEditor(
+                    BlockPosCodecs.INT_VECTOR.decode(buffer),
+                    buffer.readUtf(512),
+                    buffer.readUtf(4096),
+                    readPartEdit(buffer));
+        }
+
         return new Snapshot(
                 session,
                 revision,
@@ -313,14 +329,10 @@ public final class RangedSelectionPayloads {
                 status,
                 busy,
                 files,
-                buffer.readVarInt(),
-                buffer.readVarInt(),
-                buffer.readBoolean(),
-                buffer.readBoolean() ? new PartEditor(
-                        BlockPosCodecs.INT_VECTOR.decode(buffer),
-                        buffer.readUtf(512),
-                        buffer.readUtf(4096),
-                        readPartEdit(buffer)) : null,
+                filePage,
+                filePages,
+                hasResult,
+                editor,
                 editCount(buffer));
     }
 
@@ -348,8 +360,10 @@ public final class RangedSelectionPayloads {
     }
 
     private static Box readBox(RegistryFriendlyByteBuf buffer) {
-        return buffer.readBoolean() ? new Box(
-                BlockPosCodecs.INT_VECTOR.decode(buffer),
-                BlockPosCodecs.INT_VECTOR.decode(buffer)) : null;
+        if (!buffer.readBoolean()) {
+            return null;
+        }
+
+        return new Box(BlockPosCodecs.INT_VECTOR.decode(buffer), BlockPosCodecs.INT_VECTOR.decode(buffer));
     }
 }

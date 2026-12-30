@@ -57,9 +57,18 @@ public final class ParallelControllerScreen extends ControllerScreen<ParallelCon
     }
 
     private void stepButton(ControllerUiAssembler ui, Map<String, Action> actions, int x, int delta) {
-        String id = (delta < 0 ? "minus_" : "plus_") + Math.abs(delta);
-        String label = delta < 0 ? Integer.toString(delta) : "+" + delta;
-        var area = ui.place(id, new UiBounds(x, delta < 0 ? 26 : 60, 30, 20));
+        String id, label;
+        int y;
+        if (delta < 0) {
+            id = "minus_" + Math.abs(delta);
+            label = Integer.toString(delta);
+            y = 26;
+        } else {
+            id = "plus_" + Math.abs(delta);
+            label = "+" + delta;
+            y = 60;
+        }
+        var area = ui.place(id, new UiBounds(x, y, 30, 20));
         ui.button(id, Component.literal(label), area, actions.get("parallel.delta_" + label));
     }
 

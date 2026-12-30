@@ -21,7 +21,11 @@ public final class MachineEmiCategory extends EmiRecipeCategory {
 
     @Override
     public Component getName() {
-        return structure ? Component.translatable("emi.category.mmcece.structure") : Component.translatable(
+        if (structure) {
+            return Component.translatable("emi.category.mmcece.structure");
+        }
+
+        return Component.translatable(
                 "emi.category.mmcece.recipe",
                 Component.translatable(ClientMachineCatalog.translation(machine.id())));
     }

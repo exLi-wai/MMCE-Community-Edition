@@ -3,6 +3,8 @@ package com.lw.modularmachine.block.astralsorcery;
 import com.lw.modularmachine.api.component.ResourceSelectorBlock;
 import com.lw.modularmachine.block.MMBaseBlock;
 import com.lw.modularmachine.blockentity.astralsorcery.StarlightComponent;
+import com.lw.modularmachine.blockentity.astralsorcery.StarlightInputHatch;
+import com.lw.modularmachine.blockentity.astralsorcery.StarlightOutputHatch;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.component.StarlightInputTier;
 
@@ -26,7 +28,15 @@ public final class StarlightHatchBlock<T extends BlockEntity> extends MMBaseBloc
 
     private final boolean input;
 
-    public StarlightHatchBlock(Properties properties, boolean input) {
+    public static StarlightHatchBlock<StarlightInputHatch> input(Properties properties) {
+        return new StarlightHatchBlock<>(properties, true);
+    }
+
+    public static StarlightHatchBlock<StarlightOutputHatch> output(Properties properties) {
+        return new StarlightHatchBlock<>(properties, false);
+    }
+
+    private StarlightHatchBlock(Properties properties, boolean input) {
         super(properties);
         this.input = input;
     }

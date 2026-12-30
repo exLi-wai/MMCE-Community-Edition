@@ -1,4 +1,5 @@
 {
+  "has_factory": true,
   "operation": { "type": "energy_transfer", "energy_per_tick": 128 },
   "parts": [
     { "part_id": "source", "offset": [-1, 0, 0], "block": "energy_input" },

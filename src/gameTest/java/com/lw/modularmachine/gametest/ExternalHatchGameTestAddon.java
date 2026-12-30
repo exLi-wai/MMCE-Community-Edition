@@ -9,11 +9,17 @@ import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.HatchBlock;
 import com.lw.modularmachine.block.mmcece.MachineHatchBlock;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
+import com.lw.modularmachine.item.controller.DedicatedControllerItem;
+import com.lw.modularmachine.item.controller.MachineControllerItem;
 import com.lw.modularmachine.machine.component.HatchBlockVariants;
 import com.lw.modularmachine.machine.component.HatchKind;
+import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog;
+import com.lw.modularmachine.machine.network.MachineNetworkPlatform;
 import com.lw.modularmachine.machine.selection.RangedSelectionService;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParser;
+import com.lw.modularmachine.registry.MMDefinition.EntityBlockEntry;
+import com.lw.modularmachine.registry.MachineMenu;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
 
@@ -122,6 +128,75 @@ public final class ExternalHatchGameTestAddon {
 
     private static void registerItem(String path, DeferredBlock<? extends Block> block) {
         ITEMS.register(path, () -> new BlockItem(block.get(), new Item.Properties()));
+    }
+
+    @GameTest(template = "empty16")
+    public static void registeredDefinitionsRetainStartupIdentities(GameTestHelper helper) {
+        MachineControllerItem controllerItem = MachineRegistries.CONTROLLER.item().get();
+        helper.assertTrue(controllerItem.getBlock() == MachineRegistries.CONTROLLER.get(), "Controller block item");
+        helper.assertTrue(!MachineRegistries.BLUEPRINTS.isEmpty(), "Missing startup fixture");
+        helper.assertTrue(MachineRegistries.BLUEPRINTS.size() == DedicatedControllerCatalog.machines().size(), "Blueprint count");
+        for (var machine : DedicatedControllerCatalog.machines()) {
+            var id = machine.id();
+            var blueprint = MachineRegistries.BLUEPRINTS.get(id);
+            helper.assertTrue(blueprint.id().equals(ResourceLocation.fromNamespaceAndPath("mmcece", "blueprint/" + id.getNamespace() + "/" + id.getPath())), "Blueprint path " + id);
+            helper.assertTrue(blueprint.get().machineId().equals(id), "Blueprint identity " + id);
+        }
+        var fixture = ResourceLocation.parse("mmcece:test_combined_transfer");
+        var entries = DedicatedControllerCatalog.entries();
+        helper.assertTrue(entries.stream().anyMatch(entry -> entry.machine().equals(fixture) && !entry.factory()), "Missing ordinary controller for " + fixture);
+        helper.assertTrue(entries.stream().anyMatch(entry -> entry.machine().equals(fixture) && entry.factory()), "Missing factory controller for " + fixture);
+        for (var entry : entries) {
+            EntityBlockEntry<?, ?, DedicatedControllerItem> block;
+            EntityBlockEntry<?, ?, ?> primary;
+            if (entry.factory()) {
+                block = MachineRegistries.DEDICATED_FACTORIES.get(entry.id());
+                primary = MachineRegistries.FACTORY_CONTROLLER;
+            } else {
+                block = MachineRegistries.DEDICATED_CONTROLLERS.get(entry.id());
+                primary = MachineRegistries.CONTROLLER;
+            }
+            helper.assertTrue(block != null && block.id().getPath().equals(entry.registryPath()), "Controller path " + entry.id());
+            helper.assertTrue(block.entityType() == primary.entityType() && primary.entityType().isValid(block.get().defaultBlockState()), "Controller family " + entry.id());
+            DedicatedControllerItem item = block.itemHolder().get();
+            helper.assertTrue(item.getBlock() == block.get() && item.entry().equals(entry), "Controller item " + entry.id());
+        }
+        for (var hatch : MachineRegistries.HATCHES.values()) {
+            helper.assertTrue(hatch.entityType() == MachineRegistries.HATCH_ENTITY.get() && hatch.entityType().isValid(hatch.get().defaultBlockState()), "Hatch family " + hatch.id());
+            helper.assertTrue(hatch.menu(MachineMenu.RESOURCE).isBound() && hatch.menu(MachineMenu.HATCH).isBound() && hatch.menu(MachineMenu.GROUP_INPUT).isBound(), "Hatch menus " + hatch.id());
+            helper.assertTrue(hatch.itemHolder().get().getBlock() == hatch.get(), "Hatch item " + hatch.id());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty16")
+    public static void starlightInputAndOutputShareMenu(GameTestHelper helper) {
+        if (Mods.ASTRAL_SORCERY.isLoaded()) {
+            helper.assertTrue(MachineRegistries.STARLIGHT_INPUT.menu(MachineMenu.STARLIGHT).isBound(), "Starlight input menu");
+            helper.assertTrue(MachineRegistries.STARLIGHT_OUTPUT.menu(MachineMenu.STARLIGHT).isBound(), "Starlight output menu");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty16")
+    public static void onlyNetworkInputsExposeGroupMenu(GameTestHelper helper) {
+        if (MachineNetworkPlatform.available()) {
+            verifyNetworkMenus(helper, HatchKind.ITEM_INPUT, HatchKind.ITEM_OUTPUT);
+            verifyNetworkMenus(helper, HatchKind.FLUID_INPUT, HatchKind.FLUID_OUTPUT);
+            if (MachineNetworkPlatform.chemicalAvailable()) {
+                verifyNetworkMenus(helper, HatchKind.CHEMICAL_INPUT, HatchKind.CHEMICAL_OUTPUT);
+            }
+        }
+        helper.succeed();
+    }
+
+    private static void verifyNetworkMenus(GameTestHelper helper, HatchKind inputKind, HatchKind outputKind) {
+        var input = MachineRegistries.NETWORK_HATCHES.get(HatchBlockVariants.networkPath(inputKind));
+        var output = MachineRegistries.NETWORK_HATCHES.get(HatchBlockVariants.networkPath(outputKind));
+        helper.assertTrue(input != null && input.menu(MachineMenu.NETWORK_HATCH).isBound(), "Network menu for " + inputKind);
+        helper.assertTrue(output != null && output.menu(MachineMenu.NETWORK_HATCH).isBound(), "Network menu for " + outputKind);
+        helper.assertTrue(input.menu(MachineMenu.GROUP_INPUT).isBound(), "Group menu for " + inputKind);
+        helper.assertTrue(!output.menus().contains(MachineMenu.GROUP_INPUT), "Unexpected group menu for " + outputKind);
     }
 
     @GameTest(template = "empty16")

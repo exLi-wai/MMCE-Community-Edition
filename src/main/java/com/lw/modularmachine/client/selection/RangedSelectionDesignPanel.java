@@ -271,9 +271,11 @@ final class RangedSelectionDesignPanel {
         toggle("has_factory");
         toggle("factory_only");
         label(tr("factory_flags_help"));
-        label(
-                draft.controller() == null ? tr(
-                        "basis_temporary") : tr("basis_controller", draft.controller().toShortString()));
+        if (draft.controller() == null) {
+            label(tr("basis_temporary"));
+        } else {
+            label(tr("basis_controller", draft.controller().toShortString()));
+        }
         button(tr("pick_controller"), () -> pick(Target.CONTROLLER), true);
         button(tr("clear_controller"), () -> clear(Target.CONTROLLER), draft.controller() != null);
         label(boxText(draft.main()));
@@ -296,8 +298,12 @@ final class RangedSelectionDesignPanel {
         button(tr("remove_segment"), () -> afterApply(RangedSelectionClient::removeSegment), true);
         field("id", tr("id"), 64, false, true);
         label(tr("export_range", segment.settings().maximum()));
-        var direction = flag("custom_step") ? tr(
-                "direction_custom") : tr("direction", RangedSelectionClient.text("direction." + value("direction")));
+        Component direction;
+        if (flag("custom_step")) {
+            direction = tr("direction_custom");
+        } else {
+            direction = tr("direction", RangedSelectionClient.text("direction." + value("direction")));
+        }
         button(direction, this::cycleDirection, true);
         field("gap", tr("gap"), 10, true, true);
         toggle("custom_step");
@@ -354,7 +360,11 @@ final class RangedSelectionDesignPanel {
     }
 
     private static Component boxText(@Nullable Box box) {
-        return box == null ? tr("no_selection") : tr("box", box.first().toShortString(), box.second().toShortString());
+        if (box == null) {
+            return tr("no_selection");
+        }
+
+        return tr("box", box.first().toShortString(), box.second().toShortString());
     }
 
     private void label(Component text) {
@@ -641,13 +651,25 @@ final class RangedSelectionDesignPanel {
             }
         }
         var previous = draft.segments().get(index).settings();
-        var step = flag("custom_step") ? vectorValue("step") : previous.step();
-        if (flag("custom_step") && step.equals(BlockPos.ZERO)) {
-            form.invalid.addAll(List.of("step_x", "step_y", "step_z"));
-            fail(tr("step_zero"));
-            return false;
+        boolean customStep = flag("custom_step");
+        BlockPos step;
+        if (customStep) {
+            step = vectorValue("step");
+            if (step.equals(BlockPos.ZERO)) {
+                form.invalid.addAll(List.of("step_x", "step_y", "step_z"));
+                fail(tr("step_zero"));
+                return false;
+            }
+        } else {
+            step = previous.step();
         }
-        var origin = flag("custom_origin") ? vectorValue("origin") : previous.origin();
+        boolean customOrigin = flag("custom_origin");
+        BlockPos origin;
+        if (customOrigin) {
+            origin = vectorValue("origin");
+        } else {
+            origin = previous.origin();
+        }
         Direction direction = Direction.byName(value("direction"));
         if (direction == null) {
             throw new IllegalArgumentException("Invalid local direction");
@@ -659,9 +681,9 @@ final class RangedSelectionDesignPanel {
                 previous.maximum(),
                 direction,
                 gap,
-                flag("custom_step"),
+                customStep,
                 step,
-                flag("custom_origin"),
+                customOrigin,
                 origin,
                 sample,
                 value("selector").strip());

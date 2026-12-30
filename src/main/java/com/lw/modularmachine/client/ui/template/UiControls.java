@@ -119,7 +119,14 @@ public final class UiControls {
             var text = BoundLabelElement.interpolate(label, c.bindings());
             boolean enabled = action.enabled().getAsBoolean();
             if (style.button() == null) {
-                int color = !enabled ? 0xFF505050 : c.hovered() ? 0xFF577682 : 0xFF455560;
+                int color;
+                if (!enabled) {
+                    color = 0xFF505050;
+                } else if (c.hovered()) {
+                    color = 0xFF577682;
+                } else {
+                    color = 0xFF455560;
+                }
                 c.graphics().fill(0, 0, area.width(), area.height(), color);
             } else {
                 GuiTextures.blitNineSlice(c.graphics(), style.button(), 0, 0, area.width(), area.height());

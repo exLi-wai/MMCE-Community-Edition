@@ -2,8 +2,6 @@ package com.lw.modularmachine.registry;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
-import net.neoforged.neoforge.registries.DeferredBlock;
-import net.neoforged.neoforge.registries.DeferredItem;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -51,8 +49,8 @@ public final class MachineBlockCatalog {
 
     private final Map<Block, MachineBlockEntry> entries = new IdentityHashMap<>();
     private final Map<Block, ResourceLocation> casingModels = new IdentityHashMap<>();
-    private final Map<CreativeSection, List<DeferredBlock<?>>> sections = new EnumMap<>(CreativeSection.class);
-    private final Map<CreativeSection, List<DeferredItem<?>>> items = new EnumMap<>(CreativeSection.class);
+    private final Map<CreativeSection, List<MMDefinition.BlockEntry<?, ?>>> sections = new EnumMap<>(CreativeSection.class);
+    private final Map<CreativeSection, List<MMDefinition.ItemEntry<?>>> items = new EnumMap<>(CreativeSection.class);
 
     MachineBlockCatalog() {
         for (var section : CreativeSection.values()) {
@@ -61,19 +59,19 @@ public final class MachineBlockCatalog {
         }
     }
 
-    void declare(CreativeSection section, DeferredBlock<?> holder) {
+    void declare(CreativeSection section, MMDefinition.BlockEntry<?, ?> holder) {
         sections.get(section).add(holder);
     }
 
-    List<DeferredBlock<?>> blocks(CreativeSection section) {
+    List<MMDefinition.BlockEntry<?, ?>> blocks(CreativeSection section) {
         return Collections.unmodifiableList(sections.get(section));
     }
 
-    void declare(CreativeSection section, DeferredItem<?> holder) {
+    void declare(CreativeSection section, MMDefinition.ItemEntry<?> holder) {
         items.get(section).add(holder);
     }
 
-    List<DeferredItem<?>> items(CreativeSection section) {
+    List<MMDefinition.ItemEntry<?>> items(CreativeSection section) {
         return Collections.unmodifiableList(items.get(section));
     }
 

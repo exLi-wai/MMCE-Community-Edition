@@ -9,7 +9,6 @@ import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
 
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -55,9 +54,8 @@ public final class DedicatedControllerItem extends ControllerBlockItem {
             var portable = context.getItemInHand().get(DataComponents.BLOCK_ENTITY_DATA);
             if (portable != null) {
                 var root = portable.copyTag();
-                var expected = entry.factory() ? MachineRegistries.FACTORY_CONTROLLER_ENTITY
-                        .get() : MachineRegistries.CONTROLLER_ENTITY.get();
-                if (!root.contains("id", Tag.TAG_STRING) || !BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(expected).toString().equals(root.getString("id"))) {
+                var controller = entry.factory() ? MachineRegistries.FACTORY_CONTROLLER : MachineRegistries.CONTROLLER;
+                if (!root.contains("id", Tag.TAG_STRING) || !controller.entity().id().toString().equals(root.getString("id"))) {
                     return null;
                 }
                 if (entry.factory()) {

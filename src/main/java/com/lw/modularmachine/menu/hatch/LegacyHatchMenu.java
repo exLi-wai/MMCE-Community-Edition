@@ -4,6 +4,7 @@ import com.lw.modularmachine.menu.AuxiliaryMenu;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.menu.module.SlotSemantic;
+import com.lw.modularmachine.registry.MachineMenu;
 import com.lw.modularmachine.registry.MachineRegistries;
 
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -51,7 +52,7 @@ public final class LegacyHatchMenu extends AbstractContainerMenu implements Auxi
                 if (text.getKey().startsWith(prefix)) {
                     var block = MachineRegistries.TICKING_RECIPE_HATCHES.get(text.getKey().substring("block.mmcece.".length()));
                     if (block != null && block.isBound() && block.get().getDescriptionId().equals(text.getKey())) {
-                        return block.getId();
+                        return block.id();
                     }
                 }
             }
@@ -64,9 +65,9 @@ public final class LegacyHatchMenu extends AbstractContainerMenu implements Auxi
 
         MenuType<LegacyHatchMenu> type() {
             return switch (this) {
-                case LIFE_ESSENCE -> MachineRegistries.LIFE_ESSENCE_MENU.get();
-                case COMPRESSED_AIR -> MachineRegistries.COMPRESSED_AIR_MENU.get();
-                case STARLIGHT -> MachineRegistries.STARLIGHT_MENU.get();
+                case LIFE_ESSENCE -> MachineMenu.LIFE_ESSENCE.get();
+                case COMPRESSED_AIR -> MachineMenu.COMPRESSED_AIR.get();
+                case STARLIGHT -> MachineMenu.STARLIGHT.get();
             };
         }
 

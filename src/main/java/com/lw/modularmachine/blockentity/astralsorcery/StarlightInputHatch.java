@@ -26,7 +26,7 @@ public final class StarlightInputHatch extends TileEntityNetwork<ForwardingStarl
     private final StarlightComponent starlight;
 
     public StarlightInputHatch(BlockPos position, BlockState state) {
-        super(new TileRegistryObject<>(MachineRegistries.STARLIGHT_INPUT_ENTITY), position, state);
+        super(new TileRegistryObject<>(MachineRegistries.STARLIGHT_INPUT.entityHolder()), position, state);
         starlight = new StarlightComponent(this, state, true, () -> setChanged(false));
     }
 

@@ -48,7 +48,8 @@ final class HatchTankSlot extends UiElement {
         var bindings = context.bindings();
         long amount = bindings.longValue(key + "amount");
         long capacity = bindings.longValue(key + "capacity");
-        Component name = Component.translatable(chemical ? "message.mmcece.chemical_empty" : "message.mmcece.fluid_empty");
+        String emptyKey = chemical ? "message.mmcece.chemical_empty" : "message.mmcece.fluid_empty";
+        Component name = Component.translatable(emptyKey);
         if (amount > 0) {
             String resource = bindings.get(key + "resource").text();
             name = drawContents(context, resource, amount);

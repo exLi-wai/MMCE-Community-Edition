@@ -42,7 +42,11 @@ public final class PreviewLayout {
         long slots = HashCommon.arraySize(scene.entries().size(), .75F);
         long groupBytes = groups.stream().mapToLong(group -> 512L + 56L * group.size()).sum();
         retainedBytes = 512L + 40L * scene.entries().size() + 24L * build.translated + 8L * slots + 96L * layers.size() + groupBytes;
-        bounds = scene.entries().isEmpty() ? new AABB(0, 0, 0, 1, 1, 1) : new AABB(build.minX, build.minY, build.minZ, build.maxX + 1D, build.maxY + 1D, build.maxZ + 1D);
+        if (scene.entries().isEmpty()) {
+            bounds = new AABB(0, 0, 0, 1, 1, 1);
+        } else {
+            bounds = new AABB(build.minX, build.minY, build.minZ, build.maxX + 1D, build.maxY + 1D, build.maxZ + 1D);
+        }
     }
 
     public static PreviewLayout expand(MachinePreviewDefinition.Layout source, int color, Map<BlockState, PreviewState> states, Runnable checkpoint) {

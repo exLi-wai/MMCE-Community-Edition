@@ -34,7 +34,12 @@ public final class BoundLabelElement extends UiElement {
 
     @Override
     public void draw(UiRenderContext context) {
-        var label = translation ? Component.translatable(text) : Component.literal(interpolate(text, context.bindings()));
+        Component label;
+        if (translation) {
+            label = Component.translatable(text);
+        } else {
+            label = Component.literal(interpolate(text, context.bindings()));
+        }
         context.panel().scaled(scale, () -> context.graphics().drawString(context.font(), label, 0, 0, color, shadow));
     }
 }

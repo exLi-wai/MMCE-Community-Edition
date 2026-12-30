@@ -53,11 +53,35 @@ final class MachineStatusSnapshots {
 
     static FactoryStatusThread threadStatus(FactoryThreadState state, FrozenRecipeRun run) {
         // A previously saved, unencodable lock must remain visible and unlockable.
-        boolean invalidLock = state.lockedRecipe() != null && !RecipeExecutionOptions.validRecipeId(state.lockedRecipe());
+        var lockedRecipe = state.lockedRecipe();
+        boolean invalidLock = lockedRecipe != null && !RecipeExecutionOptions.validRecipeId(lockedRecipe);
+        String reason;
+        if (invalidLock) {
+            lockedRecipe = null;
+            reason = FactoryThreadState.Reason.LOCKED_RECIPE_INVALID_ID.name();
+        } else {
+            reason = state.reason().name();
+        }
+
+        UUID runId;
+        String runState;
+        int progress, duration;
+        if (run == null) {
+            runId = new UUID(0, 0);
+            runState = "";
+            progress = 0;
+            duration = 0;
+        } else {
+            runId = run.runId();
+            runState = run.state().name();
+            progress = run.progress();
+            duration = run.duration();
+        }
+
         return new FactoryStatusThread(
                 state.threadId(),
                 state.machineId(),
-                invalidLock ? null : state.lockedRecipe(),
+                lockedRecipe,
                 state.enabled(),
                 state.priority(),
                 state.parallelIntent(),
@@ -68,12 +92,12 @@ final class MachineStatusSnapshots {
                 state.upgradeSnapshot().energy().display(),
                 state.upgradeSnapshot().fluid().display(),
                 state.state().name(),
-                invalidLock ? FactoryThreadState.Reason.LOCKED_RECIPE_INVALID_ID.name() : state.reason().name(),
+                reason,
                 state.revision(),
-                run == null ? new UUID(0, 0) : run.runId(),
-                run == null ? "" : run.state().name(),
-                run == null ? 0 : run.progress(),
-                run == null ? 0 : run.duration());
+                runId,
+                runState,
+                progress,
+                duration);
     }
 
     static ResourceHatchStatusPayload resourceStatus(MachineHatchBlockEntity hatch) {

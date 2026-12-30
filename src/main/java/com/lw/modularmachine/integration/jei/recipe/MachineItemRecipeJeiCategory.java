@@ -68,8 +68,11 @@ public final class MachineItemRecipeJeiCategory implements IRecipeCategory<Machi
         itemTooltip = ingredients.getIngredientRenderer(VanillaTypes.ITEM_STACK);
         fluidTooltip = new RecipeSlotTooltipRenderer<>(ingredients.getIngredientRenderer(fluidType), 18);
         var registeredController = RegisteredMachineItems.controller(machine);
-        icon = registeredController.isEmpty() ? gui.createBlankDrawable(16, 16) : gui
-                .createDrawableIngredient(VanillaTypes.ITEM_STACK, registeredController);
+        if (registeredController.isEmpty()) {
+            icon = gui.createBlankDrawable(16, 16);
+        } else {
+            icon = gui.createDrawableIngredient(VanillaTypes.ITEM_STACK, registeredController);
+        }
     }
 
     @Override
@@ -113,7 +116,11 @@ public final class MachineItemRecipeJeiCategory implements IRecipeCategory<Machi
                     addItem(slot, item);
                 }
                 case FluidRow fluid -> {
-                    slot = part.input() ? builder.addInputSlot() : builder.addOutputSlot();
+                    if (part.input()) {
+                        slot = builder.addInputSlot();
+                    } else {
+                        slot = builder.addOutputSlot();
+                    }
                     slot.setPosition(part.x(), part.y());
                     slot.addIngredient(fluidType, fluid.stack()).setCustomRenderer(fluidType, fluidTooltip);
                 }
@@ -129,7 +136,12 @@ public final class MachineItemRecipeJeiCategory implements IRecipeCategory<Machi
     }
 
     private static IRecipeSlotBuilder insetSlot(IRecipeLayoutBuilder builder, MachineRecipeLayout.Part part) {
-        var slot = part.input() ? builder.addInputSlot() : builder.addOutputSlot();
+        IRecipeSlotBuilder slot;
+        if (part.input()) {
+            slot = builder.addInputSlot();
+        } else {
+            slot = builder.addOutputSlot();
+        }
         slot.setPosition(part.x() + 1, part.y() + 1).setHoverPadding(1, 1, 1, 1);
 
         return slot;

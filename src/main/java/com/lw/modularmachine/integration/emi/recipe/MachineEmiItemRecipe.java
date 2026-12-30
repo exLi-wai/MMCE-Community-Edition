@@ -142,7 +142,10 @@ public final class MachineEmiItemRecipe extends BasicEmiRecipe {
     private static List<EmiStack> alternativeStacks(List<MachineRecipeItemChoices.Entry> choices) {
         return choices.stream().map(choice -> {
             var stack = EmiStack.of(choice.stack(), choice.amount());
-            return choice.exact() ? stack.comparison(Comparison.compareComponents()) : stack;
+            if (choice.exact()) {
+                return stack.comparison(Comparison.compareComponents());
+            }
+            return stack;
         }).toList();
     }
 
@@ -170,7 +173,12 @@ public final class MachineEmiItemRecipe extends BasicEmiRecipe {
         var result = new ArrayList<EmiIngredient>();
         for (int row = 0; row < recipe.inputs().size(); row++) {
             var value = recipe.inputs().get(row);
-            EmiIngredient ingredient = value.matcher().isPresent() ? groupIngredient(alternativeStacks(layout.itemInputChoices(row))) : item(value);
+            EmiIngredient ingredient;
+            if (value.matcher().isPresent()) {
+                ingredient = groupIngredient(alternativeStacks(layout.itemInputChoices(row)));
+            } else {
+                ingredient = item(value);
+            }
             result.add(ingredient.setChance((float) value.chance()));
         }
         var groups = layout.itemInputGroups();
@@ -205,7 +213,11 @@ public final class MachineEmiItemRecipe extends BasicEmiRecipe {
 
     private static EmiStack item(ItemAmount amount) {
         var stack = EmiStack.of(amount.ingredientStack(), amount.amount()).setChance((float) amount.chance());
-        return amount.ignoresComponents() ? stack : stack.comparison(Comparison.compareComponents());
+        if (amount.ignoresComponents()) {
+            return stack;
+        }
+
+        return stack.comparison(Comparison.compareComponents());
     }
 
     /** The recipe tree needs the full run's quantity; slots display one tick. */
@@ -231,7 +243,10 @@ public final class MachineEmiItemRecipe extends BasicEmiRecipe {
         return switch (row.resource()) {
             case "item" -> {
                 var stack = EmiStack.of(row.item().orElseThrow(), row.amount()).setChance((float) row.chance());
-                yield row.match().equals("item") ? stack : stack.comparison(Comparison.compareComponents());
+                if (row.match().equals("item")) {
+                    yield stack;
+                }
+                yield stack.comparison(Comparison.compareComponents());
             }
             case "fluid" -> NeoForgeEmiStack.of(row.fluid().orElseThrow().copyWithAmount(Math.toIntExact(row.amount())))
                     .setChance((float) row.chance());
@@ -258,7 +273,11 @@ public final class MachineEmiItemRecipe extends BasicEmiRecipe {
     }
 
     private static EmiStack chemicalStack(ChemicalRequirement row) {
-        return Mods.MEKANISM.isLoaded() ? MekanismEmiIngredients.stack(row) : EmiStack.EMPTY;
+        if (Mods.MEKANISM.isLoaded()) {
+            return MekanismEmiIngredients.stack(row);
+        }
+
+        return EmiStack.EMPTY;
     }
 
     /** The shared display paints the slot. EMI handles ingredient interactions. */

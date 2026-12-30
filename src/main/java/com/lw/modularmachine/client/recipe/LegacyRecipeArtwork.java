@@ -49,7 +49,11 @@ final class LegacyRecipeArtwork {
     private LegacyRecipeArtwork() {}
 
     private static Artwork optionalIcon(Mods mod, Artwork artwork, ItemStack fallback) {
-        return mod.isLoaded() ? artwork : (graphics, x, y, tick) -> graphics.renderItem(fallback, x, y);
+        if (mod.isLoaded()) {
+            return artwork;
+        }
+
+        return (graphics, x, y, tick) -> graphics.renderItem(fallback, x, y);
     }
 
     static Artwork aura(String kind, String amount) {
@@ -111,7 +115,11 @@ final class LegacyRecipeArtwork {
     }
 
     static Component constellationName(ResourceLocation key) {
-        return Mods.ASTRAL_SORCERY.isLoaded() ? Astral.name(key) : LegacyRecipeResources.tip("constellation_unknown");
+        if (Mods.ASTRAL_SORCERY.isLoaded()) {
+            return Astral.name(key);
+        }
+
+        return LegacyRecipeResources.tip("constellation_unknown");
     }
 
     static List<Component> meteorTooltip(MeteorRecipeData.Launch launch) {
@@ -143,7 +151,12 @@ final class LegacyRecipeArtwork {
 
         private static int color(ResourceLocation id) {
             var level = Minecraft.getInstance().level;
-            var type = id != null ? NaturesAuraAPI.AURA_TYPES.get(id) : level == null ? null : IAuraType.forLevel(level);
+            IAuraType type = null;
+            if (id != null) {
+                type = NaturesAuraAPI.AURA_TYPES.get(id);
+            } else if (level != null) {
+                type = IAuraType.forLevel(level);
+            }
             return (type == null ? NaturesAuraAPI.TYPE_OTHER : type).getColor();
         }
     }
@@ -153,12 +166,14 @@ final class LegacyRecipeArtwork {
         private static void draw(GuiGraphics graphics, ResourceLocation id, int x, int y) {
             var minecraft = Minecraft.getInstance();
             var level = minecraft.level;
-            var holder = level == null ? null : EssentiaComponent.resolveAspect(level.registryAccess(), id);
-            if (holder == null) {
-                AspectRendering.renderMissingGui(graphics, x, y);
-            } else {
-                AspectRendering.renderGui(graphics, minecraft.font, x, y, holder, 0, AspectKnowledge.KNOWN);
+            if (level != null) {
+                var holder = EssentiaComponent.resolveAspect(level.registryAccess(), id);
+                if (holder != null) {
+                    AspectRendering.renderGui(graphics, minecraft.font, x, y, holder, 0, AspectKnowledge.KNOWN);
+                    return;
+                }
             }
+            AspectRendering.renderMissingGui(graphics, x, y);
         }
     }
 
@@ -167,7 +182,11 @@ final class LegacyRecipeArtwork {
         private static BaseConstellation known(ResourceLocation id) {
             var constellation = StarlightComponent.constellation(id);
             var progress = ResearchManager.getClientProgress();
-            return constellation != null && progress != null && progress.hasDiscoveredConstellation(constellation) ? constellation : null;
+            if (constellation == null || progress == null || !progress.hasDiscoveredConstellation(constellation)) {
+                return null;
+            }
+
+            return constellation;
         }
 
         private static void draw(GuiGraphics graphics, int x, int y, double tick, ResourceLocation id) {
@@ -199,7 +218,10 @@ final class LegacyRecipeArtwork {
 
         private static void describe(List<Component> result, ItemStack catalyst) {
             var level = Minecraft.getInstance().level;
-            var recipe = level == null ? null : MeteorRecipeHelper.findRecipe(level, catalyst);
+            if (level == null) {
+                return;
+            }
+            var recipe = MeteorRecipeHelper.findRecipe(level, catalyst);
             if (recipe == null) {
                 return;
             }

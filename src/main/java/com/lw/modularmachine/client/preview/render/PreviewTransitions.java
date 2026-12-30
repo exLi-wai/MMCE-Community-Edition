@@ -37,7 +37,11 @@ final class PreviewTransitions {
     }
 
     long retainedBytes() {
-        return periods == null ? 0 : periods.values().stream().mapToLong(bits -> 160L + bits.size() / 8L).sum();
+        if (periods == null) {
+            return 0;
+        }
+
+        return periods.values().stream().mapToLong(bits -> 160L + bits.size() / 8L).sum();
     }
 
     List<Integer> phase(int step) {

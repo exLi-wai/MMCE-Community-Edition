@@ -64,10 +64,10 @@ public final class ControllerGeoRenderer<T extends BlockEntity> implements Block
 
     public static void register(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(
-                MachineRegistries.CONTROLLER_ENTITY.get(),
+                MachineRegistries.CONTROLLER.entityType(),
                 ignored -> new ControllerGeoRenderer<>());
         event.registerBlockEntityRenderer(
-                MachineRegistries.FACTORY_CONTROLLER_ENTITY.get(),
+                MachineRegistries.FACTORY_CONTROLLER.entityType(),
                 ignored -> new ControllerGeoRenderer<>());
         ControllerClientPublisher.setRendererInvalidation(() -> {
             VISUALS.clear();
@@ -138,8 +138,12 @@ public final class ControllerGeoRenderer<T extends BlockEntity> implements Block
             if (!GeckoLibCache.getBakedAnimations().containsKey(model.animation())) {
                 throw new IllegalArgumentException("Controller animation resource was not loaded by GeckoLib");
             }
-            var orientation = state.getBlock() instanceof FactoryControllerBlock ? FactoryControllerBlock
-                    .orientationOf(state) : MachineControllerBlock.orientationOf(state);
+            MachineOrientation orientation;
+            if (state.getBlock() instanceof FactoryControllerBlock) {
+                orientation = FactoryControllerBlock.orientationOf(state);
+            } else {
+                orientation = MachineControllerBlock.orientationOf(state);
+            }
             renderPoses.translate(.5, .5, .5);
             renderPoses.mulPose(rotation(orientation));
             renderPoses.translate(-.5, -.5, -.5);
@@ -264,7 +268,11 @@ public final class ControllerGeoRenderer<T extends BlockEntity> implements Block
                         }
                         throw new IllegalArgumentException("Unknown controller animation " + stage.name());
                     }
-                    animation = stage.loop() ? animation.thenLoop(stage.name()) : animation.thenPlay(stage.name());
+                    if (stage.loop()) {
+                        animation = animation.thenLoop(stage.name());
+                    } else {
+                        animation = animation.thenPlay(stage.name());
+                    }
                 }
                 pending = !stopped;
                 completed = false;
@@ -349,7 +357,11 @@ public final class ControllerGeoRenderer<T extends BlockEntity> implements Block
 
         @Override
         public BakedGeoModel getBakedModel(ResourceLocation location) {
-            return isolated != null ? isolated : super.getBakedModel(location);
+            if (isolated != null) {
+                return isolated;
+            }
+
+            return super.getBakedModel(location);
         }
 
         @Override

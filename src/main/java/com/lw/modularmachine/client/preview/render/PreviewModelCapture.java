@@ -33,8 +33,18 @@ final class PreviewModelCapture {
         // Schematic data is already available even when the real chunk is not.
         // Unknown world positions remain visible as missing, without loading chunks.
         var actual = captured == null ? Blocks.AIR.defaultBlockState() : captured;
-        var state = entry.states().isEmpty() ? null : entry.states().get(Math.floorMod(previewStep, entry.states().size()));
-        if (state == null || state.getRenderShape() != RenderShape.MODEL && !(state.getBlock() instanceof LiquidBlock) || !preview && captured != null && entry.matches(actual) || preview && previewLayer != Integer.MIN_VALUE && entry.position().getY() != previewLayer) {
+        var states = entry.states();
+        if (states.isEmpty()) {
+            return;
+        }
+        var state = states.get(Math.floorMod(previewStep, states.size()));
+        if (state == null || state.getRenderShape() != RenderShape.MODEL && !(state.getBlock() instanceof LiquidBlock)) {
+            return;
+        }
+        if (!preview && captured != null && entry.matches(actual)) {
+            return;
+        }
+        if (preview && previewLayer != Integer.MIN_VALUE && entry.position().getY() != previewLayer) {
             return;
         }
         var mc = Minecraft.getInstance();
@@ -71,10 +81,22 @@ final class PreviewModelCapture {
                 }
                 random.setSeed(seed);
                 for (var quad : model.getQuads(state, face, random, modelData, type)) {
-                    int tint = quad.isTinted() ? mc.getBlockColors().getColor(state, view, entry.position(), quad.getTintIndex()) : 0xFFFFFF;
-                    float r = preview ? 1F : actual.isAir() ? .45F : 1F;
-                    float g = preview ? 1F : actual.isAir() ? .85F : .25F;
-                    float b = preview ? 1F : actual.isAir() ? 1F : .25F;
+                    int tint = 0xFFFFFF;
+                    if (quad.isTinted()) {
+                        tint = mc.getBlockColors().getColor(state, view, entry.position(), quad.getTintIndex());
+                    }
+                    float r = 1F, g = 1F, b = 1F;
+                    int alpha = 255;
+                    if (!preview) {
+                        if (actual.isAir()) {
+                            r = .45F;
+                            g = .85F;
+                        } else {
+                            g = .25F;
+                            b = .25F;
+                        }
+                        alpha = 100;
+                    }
                     float shade = quad.isShade() ? FACE_SHADE[quad.getDirection().ordinal()] : 1F;
 
                     job.quads.add(
@@ -86,7 +108,7 @@ final class PreviewModelCapture {
                                     (tint >> 16 & 255) * r * shade,
                                     (tint >> 8 & 255) * g * shade,
                                     (tint & 255) * b * shade,
-                                    preview ? 255 : 100,
+                                    alpha,
                                     translucent));
 
                 }
@@ -109,9 +131,13 @@ final class PreviewModelCapture {
             float red = color >> 16 & 255, green = color >> 8 & 255, blue = color & 255;
             int alpha = color >>> 24;
             if (!preview) {
-                red *= actual.isAir() ? .45F : 1F;
-                green *= actual.isAir() ? .85F : .25F;
-                blue *= actual.isAir() ? 1F : .25F;
+                if (actual.isAir()) {
+                    red *= .45F;
+                    green *= .85F;
+                } else {
+                    green *= .25F;
+                    blue *= .25F;
+                }
                 alpha = alpha * 100 / 255;
             }
 

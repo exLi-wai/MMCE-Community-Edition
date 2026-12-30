@@ -156,7 +156,8 @@ public final class PanelDragHandle implements Renderable, GuiEventListener, Narr
         }
         var bounds = panel.bounds();
         boolean highlighted = isHeld() || clock.getAsLong() < flashUntil;
-        graphics.blitSprite(highlighted ? PRESSED_SPRITE : SPRITE, iconLeft(bounds), bounds.top() + offsetY, SIZE, SIZE);
+        var sprite = highlighted ? PRESSED_SPRITE : SPRITE;
+        graphics.blitSprite(sprite, iconLeft(bounds), bounds.top() + offsetY, SIZE, SIZE);
         hovered = isMouseOver(mouseX, mouseY);
         if (hovered && !isHeld()) {
             graphics.renderTooltip(Minecraft.getInstance().font, LABEL, mouseX, mouseY);

@@ -155,7 +155,11 @@ public final class GuiTextures {
     }
 
     private static int leadingEdge(int size, int leading, int trailing) {
-        return size >= leading + trailing ? leading : (int) ((long) size * leading / (leading + trailing));
+        if (size >= leading + trailing) {
+            return leading;
+        }
+
+        return (int) ((long) size * leading / (leading + trailing));
     }
 
     public static void slices(NineSlice source, int x, int y, int width, int height, SliceConsumer draw) {
@@ -167,19 +171,42 @@ public final class GuiTextures {
         int right = Math.min(border.right(), width - left);
         int top = leadingEdge(height, border.top(), border.bottom());
         int bottom = Math.min(border.bottom(), height - top);
+        int centerWidth = width - left - right;
         for (int row = 0; row < 3; row++) {
-            int sourceY = source.v() + (row == 0 ? 0 : row == 1 ? border.top() : source.height() - bottom);
-            int targetY = y + (row == 0 ? 0 : row == 1 ? top : height - bottom);
-            int sourceHeight = row == 1 ? source.height() - border.top() - border.bottom() : row == 0 ? top : bottom;
-            int targetHeight = row == 1 ? height - top - bottom : sourceHeight;
-            for (int column = 0; column < 3; column++) {
-                int sourceX = source.u() + (column == 0 ? 0 : column == 1 ? border.left() : source.width() - right);
-                int targetX = x + (column == 0 ? 0 : column == 1 ? left : width - right);
-                int sourceWidth = column == 1 ? source.width() - border.left() - border.right() : column == 0 ? left : right;
-                int targetWidth = column == 1 ? width - left - right : sourceWidth;
-                if (targetWidth > 0 && targetHeight > 0) {
-                    draw.draw(targetX, targetY, targetWidth, targetHeight, sourceX, sourceY, sourceWidth, sourceHeight);
+            int sourceY, targetY, sourceHeight, targetHeight;
+            switch (row) {
+                case 0 -> {
+                    sourceY = source.v();
+                    targetY = y;
+                    sourceHeight = top;
+                    targetHeight = top;
                 }
+                case 1 -> {
+                    sourceY = source.v() + border.top();
+                    targetY = y + top;
+                    sourceHeight = source.height() - border.top() - border.bottom();
+                    targetHeight = height - top - bottom;
+                }
+                default -> {
+                    sourceY = source.v() + source.height() - bottom;
+                    targetY = y + height - bottom;
+                    sourceHeight = bottom;
+                    targetHeight = bottom;
+                }
+            }
+            if (targetHeight <= 0) {
+                continue;
+            }
+            if (left > 0) {
+                draw.draw(x, targetY, left, targetHeight, source.u(), sourceY, left, sourceHeight);
+            }
+            if (centerWidth > 0) {
+                int sourceWidth = source.width() - border.left() - border.right();
+                draw.draw(x + left, targetY, centerWidth, targetHeight, source.u() + border.left(), sourceY, sourceWidth, sourceHeight);
+            }
+            if (right > 0) {
+                int sourceX = source.u() + source.width() - right;
+                draw.draw(x + width - right, targetY, right, targetHeight, sourceX, sourceY, right, sourceHeight);
             }
         }
     }

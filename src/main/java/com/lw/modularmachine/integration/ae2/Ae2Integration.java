@@ -38,6 +38,6 @@ public final class Ae2Integration {
 
     private static void registerCapabilities(RegisterCapabilitiesEvent event) {
         event.registerBlockEntity(AECapabilities.IN_WORLD_GRID_NODE_HOST, MachineRegistries.NETWORK_HATCH_ENTITY.get(), (hatch, context) -> hatch.connection() instanceof Ae2Connection connection ? connection : null);
-        event.registerBlockEntity(AECapabilities.IN_WORLD_GRID_NODE_HOST, MachineRegistries.PATTERN_PROVIDER_ENTITY.get(), (provider, context) -> provider.connection() instanceof Ae2PatternConnection connection ? connection : null);
+        event.registerBlockEntity(AECapabilities.IN_WORLD_GRID_NODE_HOST, MachineRegistries.ME_PATTERN_PROVIDER.entityType(), (provider, context) -> provider.connection() instanceof Ae2PatternConnection connection ? connection : null);
     }
 }

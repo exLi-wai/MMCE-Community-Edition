@@ -505,7 +505,7 @@ public final class ControllerPlayerInteractionGameTests {
         data.putInt("schema", 1);
         data.putString("machine", id(machine).toString());
         root.put("mmcece", data);
-        BlockItem.setBlockEntityData(stack, MachineRegistries.CONTROLLER_ENTITY.get(), root);
+        BlockItem.setBlockEntityData(stack, MachineRegistries.CONTROLLER.entityType(), root);
         return stack;
     }
 

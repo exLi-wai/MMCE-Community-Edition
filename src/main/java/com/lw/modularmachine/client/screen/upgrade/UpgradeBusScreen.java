@@ -69,8 +69,15 @@ public final class UpgradeBusScreen extends AuxiliaryScreen<UpgradeBusMenu> {
             case "upgrade.slot_count" -> new UiBindingValue.LongValue(menu.upgradeSlots());
             case "upgrade.writable_count" -> new UiBindingValue.LongValue(menu.writableSlots());
             case "upgrade.installed_count" -> new UiBindingValue.LongValue(installedCount());
-            case "upgrade.bound_count" -> status == null ? UiBindingValue.EMPTY : new UiBindingValue.LongValue(status.bindings().size());
-            case "upgrade.valid" -> status == null ? UiBindingValue.EMPTY : new UiBindingValue.BooleanValue(status.valid());
+            case "upgrade.bound_count", "upgrade.valid" -> {
+                if (status == null) {
+                    yield UiBindingValue.EMPTY;
+                }
+                if ("upgrade.bound_count".equals(key)) {
+                    yield new UiBindingValue.LongValue(status.bindings().size());
+                }
+                yield new UiBindingValue.BooleanValue(status.valid());
+            }
             case "upgrade.scroll" -> new UiBindingValue.LongValue(scrollbar.current());
             default -> UiBindingValue.EMPTY;
         };
@@ -232,9 +239,11 @@ public final class UpgradeBusScreen extends AuxiliaryScreen<UpgradeBusMenu> {
             return;
         }
         if (!incompatible.isEmpty()) {
-            var reason = machine == null ? Component.translatable("menu.mmcece.upgrade_bus.unbound_filters") : Component
-                    .translatable("menu.mmcece.upgrade_bus.incompatible", machine.toString());
-            append.accept(reason);
+            if (machine == null) {
+                append.accept(Component.translatable("menu.mmcece.upgrade_bus.unbound_filters"));
+            } else {
+                append.accept(Component.translatable("menu.mmcece.upgrade_bus.incompatible", machine.toString()));
+            }
             for (var id : incompatible) {
                 append.accept(Component.literal(id.toString()));
             }
@@ -264,7 +273,11 @@ public final class UpgradeBusScreen extends AuxiliaryScreen<UpgradeBusMenu> {
 
     private String format(Display ratio, boolean compact) {
         String value = ratio.toString();
-        return compact && font.width(value + "×") > (int) (DESCRIPTION_WIDTH / .72F) ? ratio.compact() : value;
+        if (compact && font.width(value + "×") > (int) (DESCRIPTION_WIDTH / .72F)) {
+            return ratio.compact();
+        }
+
+        return value;
     }
 
     private void drawEffectTooltip(UiRenderContext context) {

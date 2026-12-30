@@ -82,7 +82,7 @@ public final class PatternProviderBlockEntity extends MMBaseBlockEntity implemen
     }
 
     public PatternProviderBlockEntity(BlockPos position, BlockState blockState) {
-        super(MachineRegistries.PATTERN_PROVIDER_ENTITY.get(), position, blockState, ClientSync.VISUAL);
+        super(MachineRegistries.ME_PATTERN_PROVIDER.entityType(), position, blockState, ClientSync.VISUAL);
     }
 
     public PatternProviderState state() {

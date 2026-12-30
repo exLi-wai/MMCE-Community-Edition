@@ -1,6 +1,7 @@
 package com.lw.modularmachine.network.machine;
 
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
+import com.lw.modularmachine.machine.factory.run.FactoryRunSet;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration.Change;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration.ConfigurationResult;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
@@ -84,7 +85,7 @@ public final class FactoryStatusSync {
                 var state = channels.get(cursor);
                 String id = state.threadId();
                 var runs = factory.runState().view().get(id);
-                var run = runs == null || runs.runs().isEmpty() ? null : runs.runs().getFirst();
+                var run = firstRun(runs);
                 var previous = cursor < sent.size() ? sent.get(cursor) : null;
                 if (changed(previous, state, run)) {
                     var row = MachineStatusSnapshots.threadStatus(state, run);
@@ -139,7 +140,7 @@ public final class FactoryStatusSync {
                 result = ConfigurationResult.THREAD_NOT_FOUND;
             } else {
                 var runs = factory.runState().view().get(request.threadId());
-                var run = runs == null || runs.runs().isEmpty() ? null : runs.runs().getFirst();
+                var run = firstRun(runs);
                 row = MachineStatusSnapshots.threadStatus(state, run);
             }
             return new FactoryThreadResultPayload(MachinePayloads.FACTORY_STATUS_VERSION, request, result, sequence, row);
@@ -156,6 +157,14 @@ public final class FactoryStatusSync {
                     ConfigurationResult.STALE,
                     sequence,
                     null);
+        }
+
+        private static FrozenRecipeRun firstRun(FactoryRunSet runs) {
+            if (runs == null || runs.runs().isEmpty()) {
+                return null;
+            }
+
+            return runs.runs().getFirst();
         }
 
         private static boolean changed(FactoryStatusThread previous, FactoryThreadState state, FrozenRecipeRun run) {
@@ -284,7 +293,11 @@ public final class FactoryStatusSync {
         }
 
         public FactoryThreadResultPayload result(FactoryActionRequest request) {
-            return result != null && result.request().equals(request) ? result : null;
+            if (result != null && result.request().equals(request)) {
+                return result;
+            }
+
+            return null;
         }
 
         private void clearActions() {
@@ -307,7 +320,11 @@ public final class FactoryStatusSync {
 
         public FactoryStatusThread thread(String id) {
             var index = positions.get(id);
-            return status == null || index == null ? null : rows.get(index);
+            if (status == null || index == null) {
+                return null;
+            }
+
+            return rows.get(index);
         }
 
         public void clear() {

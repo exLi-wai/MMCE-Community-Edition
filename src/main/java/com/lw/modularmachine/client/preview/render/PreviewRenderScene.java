@@ -110,10 +110,15 @@ public final class PreviewRenderScene {
         var entries = data.entries();
         var grouped = new Object2ObjectLinkedOpenCustomHashMap<SectionPos, ArrayList<PreviewSceneData.Entry>>(COORDINATES);
         // Catalog layouts have already checked uniqueness and built this index while expanding.
-        var entriesByIndex = layout == null ? new ArrayList<PreviewSceneData.Entry>(entries.size()) : entries;
-        var indices = layout == null ? new Object2IntOpenCustomHashMap<BlockPos>(entries.size(), COORDINATES) : null;
-        if (indices != null) {
+        List<PreviewSceneData.Entry> entriesByIndex;
+        Object2IntOpenCustomHashMap<BlockPos> indices;
+        if (layout == null) {
+            entriesByIndex = new ArrayList<>(entries.size());
+            indices = new Object2IntOpenCustomHashMap<>(entries.size(), COORDINATES);
             indices.defaultReturnValue(-1);
+        } else {
+            entriesByIndex = entries;
+            indices = null;
         }
         var animated = new ArrayList<PreviewSceneData.Entry>();
         for (int i = 0; i < entries.size(); i++) {

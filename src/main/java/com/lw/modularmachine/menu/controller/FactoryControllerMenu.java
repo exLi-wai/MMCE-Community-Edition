@@ -16,7 +16,7 @@ import com.lw.modularmachine.network.machine.MachinePayloads.FactoryAction;
 import com.lw.modularmachine.network.machine.MachinePayloads.FactoryActionRequest;
 import com.lw.modularmachine.network.machine.MachinePayloads.FactoryThreadActionPayload;
 import com.lw.modularmachine.network.machine.MachinePayloads.FactoryThreadResultPayload;
-import com.lw.modularmachine.registry.MachineRegistries;
+import com.lw.modularmachine.registry.MachineMenu;
 
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
@@ -63,7 +63,7 @@ public final class FactoryControllerMenu extends ControllerBlueprintMenu impleme
     }
 
     private FactoryControllerMenu(int id, Inventory inventory, UUID session, FactoryControllerBlockEntity factory) {
-        super(MachineRegistries.FACTORY_CONTROLLER_MENU.get(), id, inventory, factory.blueprintInventory(), 112, 255, ControllerMenu.blockId(factory));
+        super(MachineMenu.FACTORY_CONTROLLER.get(), id, inventory, factory.blueprintInventory(), 112, 255, ControllerMenu.blockId(factory));
         this.factory = factory;
         this.session = session;
         this.viewer = inventory.player;

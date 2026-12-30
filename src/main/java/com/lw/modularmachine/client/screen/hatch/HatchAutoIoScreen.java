@@ -60,8 +60,11 @@ abstract class HatchAutoIoScreen<M extends AbstractContainerMenu & HatchAutoIoMe
         }
         currentHost = host();
         var definition = currentHost.definition();
-        ioChannels = definition.hasSingleChannel() ? List.of() : definition.channels().stream()
-                .filter(HatchChannelSpec::supportsAutoIoSettings).toList();
+        if (definition.hasSingleChannel()) {
+            ioChannels = List.of();
+        } else {
+            ioChannels = definition.channels().stream().filter(HatchChannelSpec::supportsAutoIoSettings).toList();
+        }
         var assembled = HatchUiAutoAssembler.DEFAULT.assemble(currentHost, width, height, this::mount);
         initContainer(assembled.ui(), assembled.generation());
         if (group != null) {
@@ -84,8 +87,14 @@ abstract class HatchAutoIoScreen<M extends AbstractContainerMenu & HatchAutoIoMe
         if (candidate.legacy()) {
             mountLegacy(screen);
         }
-        var entry = menu.canGroupInput() ? InputGroupWidgets.entry(menu.containerId, bounds.x() + bounds.width(), bounds.y() + 4) : null;
-        var gear = currentHost.actions().buttons().containsKey("auto_io.open") ? settingsButton(bounds.x(), bounds.y()) : null;
+        Button entry = null;
+        if (menu.canGroupInput()) {
+            entry = InputGroupWidgets.entry(menu.containerId, bounds.x() + bounds.width(), bounds.y() + 4);
+        }
+        Button gear = null;
+        if (currentHost.actions().buttons().containsKey("auto_io.open")) {
+            gear = settingsButton(bounds.x(), bounds.y());
+        }
         mountEntry(candidate, entry);
         mountEntry(candidate, gear);
         if (gear != null) {
@@ -124,7 +133,10 @@ abstract class HatchAutoIoScreen<M extends AbstractContainerMenu & HatchAutoIoMe
     }
 
     protected final HatchUiActions singleActions(HatchDefinition definition, Action gauge) {
-        var openGroup = menu.canGroupInput() ? new Action(this::mayAct, () -> group.onPress()) : null;
+        Action openGroup = null;
+        if (menu.canGroupInput()) {
+            openGroup = new Action(this::mayAct, () -> group.onPress());
+        }
         var openSettings = menu.canConfigureAutoIo() ? settingsAction() : null;
         return HatchUiActions.single(definition, openGroup, gauge, openSettings,
                 () -> mayAct() && menu.mayEditAutoIo() && edits.canSend(), this::toggleFace);
@@ -145,7 +157,12 @@ abstract class HatchAutoIoScreen<M extends AbstractContainerMenu & HatchAutoIoMe
     }
 
     private Button settingsButton(int left, int top) {
-        var label = ioChannels.isEmpty() ? HatchAutoIoPanel.title(menu) : Component.translatable("gui.mmcece.port_auto_io.settings");
+        Component label;
+        if (ioChannels.isEmpty()) {
+            label = HatchAutoIoPanel.title(menu);
+        } else {
+            label = Component.translatable("gui.mmcece.port_auto_io.settings");
+        }
         var button = new Button(
                 Math.max(0, left - 20),
                 top + 4,

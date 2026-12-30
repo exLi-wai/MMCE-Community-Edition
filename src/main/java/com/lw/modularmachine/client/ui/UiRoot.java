@@ -172,7 +172,8 @@ public final class UiRoot {
         var bounds = tree.bounds();
         for (var placement : layout()) {
             if (placement.element() instanceof ItemSlotGridElement grid) {
-                var visible = placement.clip() == null ? placement.bounds() : placement.bounds().intersect(placement.clip());
+                var area = placement.bounds();
+                var visible = placement.clip() == null ? area : area.intersect(placement.clip());
                 visible.move(-bounds.x(), -bounds.y()).requireInside(bounds.width(), bounds.height());
                 grid.positions(placement, bounds.x(), bounds.y(), slots);
             }
@@ -194,11 +195,21 @@ public final class UiRoot {
     }
 
     public void render(UiLayer layer, GuiGraphics graphics, Font font, int x, int y, long tick, float partialTick) {
-        var modal = layer == UiLayer.OVERLAY ? topModal(layout().reversed()) : null;
+        UiElement modal;
+        if (layer == UiLayer.OVERLAY) {
+            modal = topModal(layout().reversed());
+        } else {
+            modal = null;
+        }
         try {
             visit(layer, p -> {
-                boolean interactive = inScope(p.element(), modal);
-                UiRenderContext.draw(this, p, graphics, font, interactive ? x : -10000, interactive ? y : -10000, tick, partialTick, bindings, actions);
+                int mouseX = x;
+                int mouseY = y;
+                if (!inScope(p.element(), modal)) {
+                    mouseX = -10000;
+                    mouseY = -10000;
+                }
+                UiRenderContext.draw(this, p, graphics, font, mouseX, mouseY, tick, partialTick, bindings, actions);
             });
             if (!tooltip.isEmpty()) {
                 graphics.renderComponentTooltip(font, tooltip, x, y);
@@ -255,7 +266,12 @@ public final class UiRoot {
         }
         // A captured gesture never retargets another element, including a replacement modal.
         if ((event.kind() == UiEvent.Kind.DRAG || event.kind() == UiEvent.Kind.RELEASE) && captured.containsKey(event.code())) {
-            var capture = event.kind() == UiEvent.Kind.RELEASE ? captured.remove(event.code()) : captured.get(event.code());
+            UiElement capture;
+            if (event.kind() == UiEvent.Kind.RELEASE) {
+                capture = captured.remove(event.code());
+            } else {
+                capture = captured.get(event.code());
+            }
             if (capture == null) {
                 return true;
             }

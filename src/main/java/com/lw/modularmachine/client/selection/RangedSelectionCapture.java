@@ -190,7 +190,11 @@ public final class RangedSelectionCapture {
         }
 
         Section next() {
-            return initial.hasNext() ? initial.next() : retries.pollFirst();
+            if (initial.hasNext()) {
+                return initial.next();
+            }
+
+            return retries.pollFirst();
         }
     }
 
@@ -440,7 +444,10 @@ public final class RangedSelectionCapture {
 
     private BlockState state(BlockPos position) {
         var section = sections.get(SectionPos.asLong(position.getX() >> 4, position.getY() >> 4, position.getZ() >> 4));
-        var state = section == null || section.states == null ? null : section.states.get(position.asLong());
+        BlockState state = null;
+        if (section != null && section.states != null) {
+            state = section.states.get(position.asLong());
+        }
         if (state == null) {
             throw new IllegalArgumentException("Incomplete selection snapshot at " + position.toShortString());
         }

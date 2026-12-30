@@ -51,8 +51,11 @@ public final class MachineDetailsScreen extends StructurePreviewScreen {
     @Override
     protected Component headerTitle() {
         var name = detailsTitle(machineId);
-        return machine == null || machine.prefix().isEmpty() ? name : Component.translatable(machine.prefix()).append(" ")
-                .append(name);
+        if (machine == null || machine.prefix().isEmpty()) {
+            return name;
+        }
+
+        return Component.translatable(machine.prefix()).append(" ").append(name);
     }
 
     @Override
@@ -115,13 +118,17 @@ public final class MachineDetailsScreen extends StructurePreviewScreen {
         super.render(graphics, mouseX, mouseY, partialTick);
         var panel = StructurePreviewPanel.forScreen(width, height);
         if (showingStructure()) {
-            drawHeaderButton(
-                    graphics,
-                    panel.highlightButton(),
-                    highlightReplacements ? HIGHLIGHT_ON : HIGHLIGHT_OFF,
-                    highlightReplacements ? "details.hide_replacements" : "details.highlight_replacements",
-                    mouseX,
-                    mouseY);
+            var button = panel.highlightButton();
+            ResourceLocation texture;
+            String tooltip;
+            if (highlightReplacements) {
+                texture = HIGHLIGHT_ON;
+                tooltip = "details.hide_replacements";
+            } else {
+                texture = HIGHLIGHT_OFF;
+                tooltip = "details.highlight_replacements";
+            }
+            drawHeaderButton(graphics, button, texture, tooltip, mouseX, mouseY);
         }
         if (!hasHeaderModifier()) {
             return;
@@ -136,7 +143,8 @@ public final class MachineDetailsScreen extends StructurePreviewScreen {
         graphics.renderItem(stack, icon.left(), icon.top());
         if (icon.containsPoint(mouseX, mouseY)) {
             var text = new ArrayList<Component>();
-            text.add(Component.translatable(modifier.display().name().isEmpty() ? modifier.id() : modifier.display().name()));
+            String name = modifier.display().name();
+            text.add(Component.translatable(name.isEmpty() ? modifier.id() : name));
             if (!modifier.display().description().isEmpty()) {
                 text.add(Component.translatable(modifier.display().description()));
             }

@@ -185,6 +185,24 @@ final class UiRootAndPrimitivesTest {
     }
 
     @Test
+    void asymmetricBordersKeepOuterPixelsAndStretchOnlyTheInterior() {
+        var borders = new GuiTextures.Borders(2, 3, 6, 5);
+        var source = new GuiTextures.NineSlice(ResourceLocation.parse("mmcece:plate"), 3, 5, 20, 22, 256, 256, borders);
+        var clipped = mock(GuiTextures.SliceConsumer.class);
+        GuiTextures.slices(source, 11, 17, 5, 6, clipped);
+        var order = inOrder(clipped);
+        order.verify(clipped).draw(11, 17, 1, 2, 3, 5, 1, 2);
+        order.verify(clipped).draw(12, 17, 4, 2, 19, 5, 4, 2);
+        order.verify(clipped).draw(11, 19, 1, 4, 3, 23, 1, 4);
+        order.verify(clipped).draw(12, 19, 4, 4, 19, 23, 4, 4);
+        verifyNoMoreInteractions(clipped);
+
+        var stretched = mock(GuiTextures.SliceConsumer.class);
+        GuiTextures.slices(source, 11, 17, 23, 33, stretched);
+        verify(stretched).draw(13, 20, 15, 25, 5, 8, 12, 14);
+    }
+
+    @Test
     void scrollingWindowMatchesLegacyMaskAndThumbAtEveryRow() {
         var grid = new SlotGrid(17, 8, 8, 4);
         for (int cell = 0; cell < 32; cell++) {

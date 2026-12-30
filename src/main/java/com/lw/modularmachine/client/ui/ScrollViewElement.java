@@ -97,7 +97,11 @@ public final class ScrollViewElement extends UiContainer {
             return false;
         }
         if (track > 0 && event.kind() == UiEvent.Kind.PRESS && event.x() >= bounds().width() - track) {
-            grab = event.y() >= top() && event.y() < top() + thumb() ? (int) event.y() - top() : thumb() / 2;
+            if (event.y() >= top() && event.y() < top() + thumb()) {
+                grab = (int) event.y() - top();
+            } else {
+                grab = thumb() / 2;
+            }
         } else if (event.kind() == UiEvent.Kind.RELEASE && grab >= 0) {
             grab = -1;
             return true;
@@ -106,7 +110,11 @@ public final class ScrollViewElement extends UiContainer {
         }
         int travel = Math.max(1, bounds().height() - thumb());
         double ratio = Math.clamp((event.y() - grab) / travel, 0, 1);
-        offset = ratio == 1 ? maximum() : (int) Math.min(maximum(), Math.round(ratio * maximum() / step) * step);
+        if (ratio == 1) {
+            offset = maximum();
+        } else {
+            offset = (int) Math.min(maximum(), Math.round(ratio * maximum() / step) * step);
+        }
         return true;
     }
 }

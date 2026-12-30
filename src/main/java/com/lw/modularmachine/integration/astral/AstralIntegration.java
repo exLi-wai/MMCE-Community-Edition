@@ -1,11 +1,11 @@
 package com.lw.modularmachine.integration.astral;
 
 import com.lw.modularmachine.ModularMachine;
+import com.lw.modularmachine.registry.MMDefinition.Entry;
 import com.lw.modularmachine.registry.MachineRegistrar;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.registries.DeferredHolder;
 
 import com.mojang.serialization.MapCodec;
 import hellfirepvp.astralsorcery.common.lib.RegistriesAS;
@@ -19,15 +19,15 @@ public final class AstralIntegration {
             .registry(RegistriesAS.KEY_TRANSMISSION_NODES);
 
     /** Internal provider shared with the starlight output hatch. */
-    public static final DeferredHolder<TransmissionNodeProvider<?>, ? extends TransmissionSourceNodeProvider<StarlightOutputNode>> OUTPUT = NODES
-            .entry("starlight_output", OutputProvider::new);
+    public static final Entry<TransmissionNodeProvider<?>, ? extends TransmissionSourceNodeProvider<StarlightOutputNode>> OUTPUT = NODES
+            .entry("starlight_output", OutputProvider::new).register();
 
     private AstralIntegration() {}
 
     public static void initialize() {
         var expected = ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "starlight_output");
-        if (!OUTPUT.getId().equals(expected)) {
-            throw new IllegalStateException("Unexpected Astral transmission node ID " + OUTPUT.getId());
+        if (!OUTPUT.id().equals(expected)) {
+            throw new IllegalStateException("Unexpected Astral transmission node ID " + OUTPUT.id());
         }
     }
 

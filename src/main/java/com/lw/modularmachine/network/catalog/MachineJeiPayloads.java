@@ -306,27 +306,44 @@ public final class MachineJeiPayloads {
             }
             for (int start = 0; start < parts.size();) {
                 int end = chunkEnd(parts, start);
+                int machineCount = definitions.size();
+                var machine = definition.id();
+                var translation = definition.translationKey();
+                var prefix = definition.prefix();
+                List<ModifierDisplay> modifiers;
+                List<Segment> chunkSegments;
+                if (start == 0) {
+                    modifiers = definition.structureModifiers().stream()
+                            .map(group -> new ModifierDisplay(group.id(), group.display())).toList();
+                    chunkSegments = segments;
+                } else {
+                    modifiers = List.of();
+                    chunkSegments = List.of();
+                }
                 packets.add(
                         new Snapshot(
                                 epoch,
-                                definitions.size(),
-                                definition.id(),
-                                definition.translationKey(),
-                                definition.prefix(),
-                                start == 0 ? definition.structureModifiers().stream()
-                                        .map(group -> new ModifierDisplay(group.id(), group.display())).toList() : List.of(),
+                                machineCount,
+                                machine,
+                                translation,
+                                prefix,
+                                modifiers,
                                 definition.color(),
                                 start,
                                 parts.size(),
                                 definition.parts().size() + 1,
-                                start == 0 ? segments : List.of(),
+                                chunkSegments,
                                 parts.subList(start, end)));
                 start = end;
             }
         }
         packets.add(new Snapshot(epoch, definitions.size(), marker, "", 0xFFFFFF, -2, 0, 0, List.of(), List.of()));
-        List<ServerPlayer> players = event.getPlayer() == null ? event.getPlayerList().getPlayers() : List
-                .of(event.getPlayer());
+        List<ServerPlayer> players;
+        if (event.getPlayer() == null) {
+            players = event.getPlayerList().getPlayers();
+        } else {
+            players = List.of(event.getPlayer());
+        }
         for (var player : players) {
             for (var packet : packets) {
                 MachineNetwork.sendToPlayer(player, TYPE, packet);
@@ -337,8 +354,12 @@ public final class MachineJeiPayloads {
     private record PreviewCandidate(BlockState state, PreviewBlockData data) {}
 
     private static void addCandidates(Set<PreviewCandidate> candidates, MachineDefinition.Part part) {
-        var data = part.scriptCondition() == null ? PreviewBlockData.EMPTY : PreviewBlockData
-                .of(part.scriptCondition().preview());
+        PreviewBlockData data;
+        if (part.scriptCondition() == null) {
+            data = PreviewBlockData.EMPTY;
+        } else {
+            data = PreviewBlockData.of(part.scriptCondition().preview());
+        }
         for (var state : states(part.rule())) {
             candidates.add(new PreviewCandidate(state, data));
         }

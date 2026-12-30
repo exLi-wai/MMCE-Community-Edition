@@ -149,30 +149,66 @@ public final class UpgradeBusPayloads {
             boolean readable = bus.descriptionValid(binding);
             var conflicts = bus.upgradeRestrictionStatus(binding);
             var ids = conflicts.upgradeIds();
-            bindings.add(
-                    new BindingView(
-                            binding.controller(),
-                            binding.machine(),
-                            readable,
-                            readable && bus.bindingActive(binding),
-                            readable ? description.catalog().entries().stream().map(EntryView::of).toList() : List.of(),
-                            readable ? description.incompatible() : List.of(),
-                            conflicts.totalViolations(),
-                            ids));
+            var controller = binding.controller();
+            var machine = binding.machine();
+            boolean active = false;
+            List<EntryView> entries;
+            List<ResourceLocation> incompatible;
+            if (readable) {
+                active = bus.bindingActive(binding);
+                entries = description.catalog().entries().stream().map(EntryView::of).toList();
+                incompatible = description.incompatible();
+            } else {
+                entries = List.of();
+                incompatible = List.of();
+            }
+            bindings.add(new BindingView(
+                    controller,
+                    machine,
+                    readable,
+                    active,
+                    entries,
+                    incompatible,
+                    conflicts.totalViolations(),
+                    ids));
         }
+        var position = bus.getBlockPos();
+        long revision = bus.upgradeRevision();
+        List<EntryView> entries;
+        ResourceLocation machine;
+        List<ResourceLocation> incompatible;
+        if (valid) {
+            entries = bus.upgradeCatalog().entries().stream().map(EntryView::of).toList();
+            machine = bus.boundMachine().orElse(null);
+            incompatible = bus.incompatibleUpgrades();
+        } else {
+            entries = List.of();
+            machine = bus.boundMachine().orElse(null);
+            incompatible = List.of();
+        }
+        int conflictCount = restrictions.totalViolations();
+        var conflicts = restrictions.upgradeIds();
+        long bindingRevision = bus.bindingRevision();
+        List<String> descriptions;
+        if (valid) {
+            descriptions = UpgradeDescriptionService.bus(bus);
+        } else {
+            descriptions = List.of();
+        }
+
         return new Status(
                 containerId,
-                bus.getBlockPos(),
-                bus.upgradeRevision(),
+                position,
+                revision,
                 valid,
-                valid ? bus.upgradeCatalog().entries().stream().map(EntryView::of).toList() : List.of(),
-                bus.boundMachine().orElse(null),
-                valid ? bus.incompatibleUpgrades() : List.of(),
-                restrictions.totalViolations(),
-                restrictions.upgradeIds(),
-                bus.bindingRevision(),
+                entries,
+                machine,
+                incompatible,
+                conflictCount,
+                conflicts,
+                bindingRevision,
                 bindings,
-                valid ? UpgradeDescriptionService.bus(bus) : List.of());
+                descriptions);
     }
 
     // Each snapshot defines ordered lists on first use. Zero introduces a list,
@@ -320,7 +356,10 @@ public final class UpgradeBusPayloads {
         var effects = new ArrayList<List<EntryView>>();
         var rejected = new ArrayList<List<ResourceLocation>>();
         var entries = readEntries(buffer, ids, effects);
-        var machine = buffer.readBoolean() ? ResourceLocation.parse(buffer.readUtf(256)) : null;
+        ResourceLocation machine = null;
+        if (buffer.readBoolean()) {
+            machine = ResourceLocation.parse(buffer.readUtf(256));
+        }
         var incompatible = readReferences(buffer, ids, rejected);
         int conflictCount = buffer.readVarInt();
         var conflicts = readIds(buffer, buffer.readableBytes());

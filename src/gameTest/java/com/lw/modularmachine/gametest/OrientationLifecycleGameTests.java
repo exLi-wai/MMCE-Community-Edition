@@ -208,7 +208,7 @@ public final class OrientationLifecycleGameTests {
         confirm(helper, controller);
         var beforeReplacement = controller.registration();
         helper.getLevel().removeBlockEntity(origin);
-        var replacement = MachineRegistries.CONTROLLER_ENTITY.get().create(origin, base);
+        var replacement = MachineRegistries.CONTROLLER.entityType().create(origin, base);
         helper.getLevel().setBlockEntity(replacement);
         replacement.onLoad();
         replacement.bindMachine(MACHINE);

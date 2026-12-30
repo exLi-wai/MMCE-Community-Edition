@@ -127,7 +127,8 @@ public final class SelectionBoxRenderer {
         if (!selected) {
             return .45F;
         }
-        return picking == PickTarget.NONE || picking == target ? 1F : .6F;
+        boolean highlighted = picking == PickTarget.NONE || picking == target;
+        return highlighted ? 1F : .6F;
     }
 
     private static void draw(PoseStack pose, VertexConsumer consumer, Box selected, float red, float green, float blue, float alpha) {

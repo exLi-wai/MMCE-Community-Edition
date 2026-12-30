@@ -150,13 +150,21 @@ public final class ControllerClientPublisher {
         if (level == null || !level.isClientSide) {
             throw new IllegalStateException("Controller visual context requires a client world");
         }
-        boolean factory = entity instanceof FactoryControllerBlockEntity;
-        ResourceLocation machine = factory ? ((FactoryControllerBlockEntity) entity)
-                .machineId() : ((MachineControllerBlockEntity) entity).machineId();
+        boolean factory;
+        ResourceLocation machine;
+        if (entity instanceof FactoryControllerBlockEntity controller) {
+            factory = true;
+            machine = controller.machineId();
+        } else {
+            factory = false;
+            machine = ((MachineControllerBlockEntity) entity).machineId();
+        }
         var state = entity.getBlockState();
         boolean formed = state.hasProperty(ControllerAppearance.FORMED) && state.getValue(ControllerAppearance.FORMED);
-        String appearance = state.hasProperty(ControllerAppearance.APPEARANCE) ? state
-                .getValue(ControllerAppearance.APPEARANCE).getSerializedName() : "unformed";
+        String appearance = "unformed";
+        if (state.hasProperty(ControllerAppearance.APPEARANCE)) {
+            appearance = state.getValue(ControllerAppearance.APPEARANCE).getSerializedName();
+        }
         return new ControllerClientEvents.Context(
                 machine,
                 level.dimension().location(),
@@ -202,7 +210,12 @@ public final class ControllerClientPublisher {
         notifyHandlers(snapshot.model(), context.machine(), listener -> listener.select(event));
         var selected = availableModel(event.getModelName());
         SELECTIONS.put(entity, new Selection(context, selected));
-        boolean changed = selected.isPresent() ? PUBLISHED_MODELS.add(entity) : PUBLISHED_MODELS.remove(entity);
+        boolean changed;
+        if (selected.isPresent()) {
+            changed = PUBLISHED_MODELS.add(entity);
+        } else {
+            changed = PUBLISHED_MODELS.remove(entity);
+        }
         if (changed) {
             requestModelUpdate(entity);
         }
@@ -267,7 +280,12 @@ public final class ControllerClientPublisher {
         if (rendered && (level == null || entity.getLevel() != level || entity.isRemoved() || !level.hasChunkAt(entity.getBlockPos()) || level.getBlockEntity(entity.getBlockPos()) != entity)) {
             rendered = false;
         }
-        boolean changed = rendered ? ACTIVE_MODELS.put(position, entity) != entity : ACTIVE_MODELS.remove(position, entity);
+        boolean changed;
+        if (rendered) {
+            changed = ACTIVE_MODELS.put(position, entity) != entity;
+        } else {
+            changed = ACTIVE_MODELS.remove(position, entity);
+        }
         if (changed) {
             requestModelUpdate(entity);
         }

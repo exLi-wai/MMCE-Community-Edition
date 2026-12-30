@@ -24,7 +24,11 @@ public final class TextureRegionElement extends UiElement {
         }
 
         public int index(long tick, UiBindingSource source) {
-            return binding == null ? Math.floorMod(tick / ticks, count) : Math.min(count - 1, (int) (source.ratio(binding) * count));
+            if (binding == null) {
+                return Math.floorMod(tick / ticks, count);
+            }
+
+            return Math.min(count - 1, (int) (source.ratio(binding) * count));
         }
     }
 

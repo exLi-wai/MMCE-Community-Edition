@@ -5,7 +5,7 @@ import com.lw.modularmachine.integration.jei.recipe.MachineRecipeJeiPage;
 import com.lw.modularmachine.machine.network.NetworkHatchRecipePlan;
 import com.lw.modularmachine.menu.network.NetworkHatchMenu;
 import com.lw.modularmachine.network.hatch.NetworkHatchPayloads;
-import com.lw.modularmachine.registry.MachineRegistries;
+import com.lw.modularmachine.registry.MachineMenu;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
@@ -59,7 +59,7 @@ public record NetworkHatchRecipeTransfer(
 
     @Override
     public Optional<MenuType<NetworkHatchMenu>> getMenuType() {
-        return Optional.of(MachineRegistries.NETWORK_HATCH_MENU.get());
+        return Optional.of(MachineMenu.NETWORK_HATCH.get());
     }
 
     @Override

@@ -59,7 +59,11 @@ public final class RangedConstructToolScreen extends StructurePreviewScreen {
     @Override
     protected int initialDynamicLength(String key, int minimum, int maximum) {
         int index = RangedSelectionClient.design().keys().indexOf(key);
-        return index < 0 ? minimum : RangedSelectionClient.design().segments().get(index).settings().maximum();
+        if (index < 0) {
+            return minimum;
+        }
+
+        return RangedSelectionClient.design().segments().get(index).settings().maximum();
     }
 
     @Override
@@ -200,7 +204,12 @@ public final class RangedConstructToolScreen extends StructurePreviewScreen {
             return;
         }
         try {
-            String baseName = append ? RangedSelectionExportFile.targetName(exportDesign.targetFile()) : RangedSelectionExportFile.baseName(exportDesign.fileName());
+            String baseName;
+            if (append) {
+                baseName = RangedSelectionExportFile.targetName(exportDesign.targetFile());
+            } else {
+                baseName = RangedSelectionExportFile.baseName(exportDesign.fileName());
+            }
             exportRequest = new ExportRequest(exportDesign, RangedSelectionClient.capture(), baseName);
             exportStatus = RangedSelectionClient.text("export_waiting");
             advanceExport();
@@ -267,8 +276,10 @@ public final class RangedConstructToolScreen extends StructurePreviewScreen {
     }
 
     private static Component exportFailure(Throwable failure) {
-        Throwable cause = failure instanceof CompletionException && failure.getCause() != null ? failure
-                .getCause() : failure;
+        Throwable cause = failure;
+        if (failure instanceof CompletionException && failure.getCause() != null) {
+            cause = failure.getCause();
+        }
         if (cause instanceof RangedSelectionExportClient.Failure rejected) {
             return rejected.message();
         }
@@ -335,7 +346,14 @@ public final class RangedConstructToolScreen extends StructurePreviewScreen {
             }
         }
         var export = exportButton();
-        String exportLabel = saving ? "export_saving" : exportRequest != null ? "export_waiting" : "export";
+        String exportLabel;
+        if (saving) {
+            exportLabel = "export_saving";
+        } else if (exportRequest != null) {
+            exportLabel = "export_waiting";
+        } else {
+            exportLabel = "export";
+        }
         drawButton(graphics, export, RangedSelectionClient.text(exportLabel), mouseX, mouseY);
         if (export.contains(mouseX, mouseY)) {
             String help = RangedSelectionClient.design().append() ? "append_help" : "export_help";

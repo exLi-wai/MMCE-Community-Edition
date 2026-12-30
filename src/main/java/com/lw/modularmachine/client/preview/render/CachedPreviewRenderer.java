@@ -143,7 +143,11 @@ public final class CachedPreviewRenderer implements PreviewRenderer {
         if (viewport.width() == 0 || viewport.height() == 0 || Minecraft.getInstance().level == null) {
             return;
         }
-        if (thumbnailId == null ? scene == null : !resolveThumbnail()) {
+        if (thumbnailId == null) {
+            if (scene == null) {
+                return;
+            }
+        } else if (!resolveThumbnail()) {
             return;
         }
         var screen = Minecraft.getInstance().screen;
@@ -185,12 +189,19 @@ public final class CachedPreviewRenderer implements PreviewRenderer {
             boolean layered = layer != ALL_LAYERS;
             graphics.pose().translate(viewport.anchorX() + camera.panX(), viewport.anchorY() + camera.panY(), 150);
             graphics.pose().scale(scale, -scale, scale);
-            graphics.pose().mulPose(
-                    new Quaternionf().rotationXYZ(
-                            (float) Math.toRadians(layered ? 90 : camera.pitch()),
-                            (float) Math.toRadians(layered ? 0 : camera.yaw()),
-                            0));
-            graphics.pose().translate(-center.x, layered ? -layer - .5D : -center.y, -center.z);
+            float pitch, yaw;
+            double centerY;
+            if (layered) {
+                pitch = 90;
+                yaw = 0;
+                centerY = -layer - .5D;
+            } else {
+                pitch = camera.pitch();
+                yaw = camera.yaw();
+                centerY = -center.y;
+            }
+            graphics.pose().mulPose(new Quaternionf().rotationXYZ((float) Math.toRadians(pitch), (float) Math.toRadians(yaw), 0));
+            graphics.pose().translate(-center.x, centerY, -center.z);
             var transform = new Matrix4f(graphics.pose().last().pose());
             inverse = new Matrix4f(transform).invert();
             clip = rectangle;

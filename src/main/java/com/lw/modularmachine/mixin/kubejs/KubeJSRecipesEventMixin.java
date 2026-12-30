@@ -39,6 +39,6 @@ public abstract class KubeJSRecipesEventMixin implements MachineItemRecipeKubeJS
         callback.setReturnValue(
                 Maps.filterValues(
                         callback.getReturnValue(),
-                        function -> !(function instanceof RecipeTypeFunction recipe) || !recipe.serializerKey.location().equals(MachineRecipeRegistries.ITEM_SERIALIZER.getId())));
+                        function -> !(function instanceof RecipeTypeFunction recipe) || !recipe.serializerKey.location().equals(MachineRecipeRegistries.ITEM_SERIALIZER.id())));
     }
 }

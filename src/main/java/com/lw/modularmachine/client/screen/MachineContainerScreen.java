@@ -137,7 +137,11 @@ public abstract class MachineContainerScreen<M extends AbstractContainerMenu & P
         try {
             syncUiSlots();
             boolean modal = root.modal();
-            super.render(graphics, modal ? -1000 : mouseX, modal ? -1000 : mouseY, partialTick);
+            if (modal) {
+                super.render(graphics, -1000, -1000, partialTick);
+            } else {
+                super.render(graphics, mouseX, mouseY, partialTick);
+            }
             // Vanilla buffers tooltip text. Finish all scrolling overlays before submitting it.
             drawLayer(UiLayer.OVERLAY, graphics, mouseX, mouseY);
             if (!modal) {

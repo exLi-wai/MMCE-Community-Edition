@@ -11,7 +11,7 @@ import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.menu.module.SlotSemantic;
 import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.hatch.PatternProviderPayloads;
-import com.lw.modularmachine.registry.MachineRegistries;
+import com.lw.modularmachine.registry.MachineMenu;
 
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
@@ -66,7 +66,7 @@ public final class PatternProviderMenu extends AbstractContainerMenu implements 
     }
 
     public PatternProviderMenu(int id, Inventory inventory, PatternProviderBlockEntity provider) {
-        this(MachineRegistries.PATTERN_PROVIDER_MENU.get(), id, inventory, provider);
+        this(MachineMenu.PATTERN_PROVIDER.get(), id, inventory, provider);
     }
 
     PatternProviderMenu(MenuType<PatternProviderMenu> menuType, int id, Inventory inventory, PatternProviderBlockEntity provider) {

@@ -14,7 +14,7 @@ import com.lw.modularmachine.menu.module.SlotSemantic;
 import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.gui.MenuModuleNetwork;
 import com.lw.modularmachine.network.gui.MenuModulePayloads;
-import com.lw.modularmachine.registry.MachineRegistries;
+import com.lw.modularmachine.registry.MachineMenu;
 
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
@@ -113,7 +113,7 @@ public final class MachineHatchMenu extends AbstractContainerMenu implements Hat
     }
 
     private MachineHatchMenu(int id, Inventory inventory, MachineHatchBlockEntity hatch, IItemHandler items, int writableSlots, HatchItemSlots combined, MachineHatchBlockEntity.ItemMenuAccess access) {
-        super(MachineRegistries.HATCH_MENU.get(), id);
+        super(MachineMenu.HATCH.get(), id);
         this.hatch = hatch;
         hatchId = BuiltInRegistries.BLOCK.getKey(hatch.getBlockState().getBlock());
         this.items = items;

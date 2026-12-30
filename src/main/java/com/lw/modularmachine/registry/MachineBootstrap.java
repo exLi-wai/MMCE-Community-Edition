@@ -26,10 +26,13 @@ import com.lw.modularmachine.network.MachinePayloadRegistration;
 import com.lw.modularmachine.network.catalog.MachineJeiPayloads;
 import com.lw.modularmachine.network.upgrade.UpgradeDescriptionPayloads;
 
+import net.minecraft.core.registries.Registries;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.registries.RegisterEvent;
 
 /**
  * Ordered common bootstrap; startup config and integrations precede content
@@ -65,7 +68,17 @@ public final class MachineBootstrap {
     private static void registerContent(IEventBus modEventBus) {
         registerExternalHatchGameTestAddon(modEventBus);
         MachineRecipeRegistries.prepareRegistration();
+        MachineDataComponents.prepareRegistration();
+        modEventBus.addListener(EventPriority.HIGHEST, MachineRegistries::registerMachines);
         MachineRegistrar.REGISTRATE.register(modEventBus);
+        modEventBus.addListener(EventPriority.LOWEST, MachineBootstrap::finishBlockEntities);
+    }
+
+    private static void finishBlockEntities(RegisterEvent event) {
+        if (event.getRegistryKey().equals(Registries.BLOCK_ENTITY_TYPE)) {
+            MachineRegistrar.REGISTRATE.verifyBindings();
+            MachineRegistries.publishHatches();
+        }
     }
 
     private static void registerExternalHatchGameTestAddon(IEventBus modEventBus) {

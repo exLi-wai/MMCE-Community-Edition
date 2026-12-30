@@ -6,7 +6,7 @@ import com.lw.modularmachine.menu.PlayerInventoryMenu;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.machine.ParallelControllerPayloads;
-import com.lw.modularmachine.registry.MachineRegistries;
+import com.lw.modularmachine.registry.MachineMenu;
 
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
@@ -28,7 +28,7 @@ public final class ParallelControllerMenu extends PlayerInventoryMenu implements
     }
 
     public ParallelControllerMenu(int id, Inventory inventory, ParallelControllerBlockEntity parallel) {
-        super(MachineRegistries.PARALLEL_CONTROLLER_MENU.get(), id, inventory, 84);
+        super(MachineMenu.PARALLEL_CONTROLLER.get(), id, inventory, 84);
         this.parallel = parallel;
         templateId = ControllerMenu.blockId(parallel);
     }

@@ -2,6 +2,7 @@ package com.lw.modularmachine.integration.mekanism;
 
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
+import com.lw.modularmachine.machine.component.ResourceHatchComponent;
 import com.lw.modularmachine.registry.MachineCapabilities;
 import com.lw.modularmachine.registry.MachineRegistries;
 
@@ -29,7 +30,7 @@ public final class MekanismIntegration {
         event.registerBlockEntity(Capabilities.HEAT, MachineRegistries.HEAT_ENTITY.get(), (hatch, side) -> hatch);
         event.registerBlockEntity(
                 Capabilities.LASER_RECEPTOR,
-                MachineRegistries.LASER_INPUT_ENTITY.get(),
+                MachineRegistries.LASER_INPUT_HATCH.entityType(),
                 (hatch, side) -> new ILaserReceptor() {
 
                     @Override
@@ -47,6 +48,6 @@ public final class MekanismIntegration {
                 Capabilities.CHEMICAL.block(),
                 ResourceType.CHEMICAL,
                 resources -> new MekanismHatchHandler(resources.chemicals()),
-                channels -> new MekanismHatchHandler(channels.stream().map(channel -> channel.chemicals()).toList()));
+                channels -> new MekanismHatchHandler(channels.stream().map(ResourceHatchComponent::chemicals).toList()));
     }
 }

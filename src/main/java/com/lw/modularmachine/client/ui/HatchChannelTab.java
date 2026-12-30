@@ -35,8 +35,14 @@ final class HatchChannelTab extends UiElement {
     static TabPaneElement mount(AbsoluteLayer panel, List<HatchChannelSpec> channels, int inventoryTop) {
         int width = panel.bounds().width() - 12;
         boolean outside = panel.bounds().y() >= RISE;
-        int y = outside ? -RISE : 4;
-        int top = outside ? 5 : y + HEIGHT + 2;
+        int y, top;
+        if (outside) {
+            y = -RISE;
+            top = 5;
+        } else {
+            y = 4;
+            top = y + HEIGHT + 2;
+        }
         var pane = panel.add(new TabPaneElement(new UiBounds(6, top, width, inventoryTop - top - 3), 0));
         int capacity = (width + 2) / PITCH;
         if (channels.size() > capacity) {
@@ -59,10 +65,18 @@ final class HatchChannelTab extends UiElement {
 
     private static void addArrow(AbsoluteLayer panel, TabPaneElement pane, int x, int y, int step, int count) {
         var area = new UiBounds(x, y, WIDTH, HEIGHT);
-        var label = Component.translatable(step < 0 ? "gui.mmcece.port_auto_io.previous" : "gui.mmcece.port_auto_io.next");
+        String arrow, key;
+        if (step < 0) {
+            arrow = "<";
+            key = "gui.mmcece.port_auto_io.previous";
+        } else {
+            arrow = ">";
+            key = "gui.mmcece.port_auto_io.next";
+        }
+        var label = Component.translatable(key);
         panel.add(new CustomDrawElement(UiLayer.OVERLAY, area, context -> {
             drawFrame(context.graphics(), false, context.hovered());
-            context.graphics().drawCenteredString(context.font(), step < 0 ? "<" : ">", WIDTH / 2, 7, 0xFFFFFFFF);
+            context.graphics().drawCenteredString(context.font(), arrow, WIDTH / 2, 7, 0xFFFFFFFF);
             if (context.hovered()) {
                 context.tooltip(List.of(label));
             }

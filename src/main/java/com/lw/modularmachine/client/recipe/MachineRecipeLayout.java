@@ -2,6 +2,8 @@ package com.lw.modularmachine.client.recipe;
 
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.recipe.ItemAmount;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
+import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
 import com.lw.modularmachine.client.recipe.RecipeDisplayDescriptor.ColumnPolicy;
 import com.lw.modularmachine.client.recipe.RecipeDisplayDescriptor.SlotPresentation;
 import com.lw.modularmachine.client.recipe.RecipeDisplayRow.ArtworkRow;
@@ -95,7 +97,10 @@ public final class MachineRecipeLayout {
         var lines = MachineRecipeDisplay.text(recipe);
         int textWidth = lines.stream().mapToInt(Minecraft.getInstance().font::width).max().orElse(0);
         width = Math.max(geometry.width(), textWidth + 4);
-        height = Math.max(18, geometry.height() + Math.max(MachineRecipeDisplay.textHeight(recipe, lines.size()), geometry.hasAdditional() ? 9 : 0));
+        int contentHeight = geometry.height();
+        int textHeight = MachineRecipeDisplay.textHeight(recipe, lines.size());
+        int detailsHeight = geometry.hasAdditional() ? 9 : 0;
+        height = Math.max(18, contentHeight + Math.max(textHeight, detailsHeight));
     }
 
     public static Map<MachineRecipe, MachineRecipeLayout> perRecipe(List<MachineRecipe> recipes) {
@@ -126,8 +131,16 @@ public final class MachineRecipeLayout {
         var result = new ArrayList<Part>();
         int nextX = 4, highest = 0, arrowX = 8;
         for (boolean input : new boolean[] { true, false }) {
-            int offset = input ? 0 : KINDS.size();
-            for (Kind kind : input ? KINDS : KINDS.reversed()) {
+            int offset;
+            List<Kind> kinds;
+            if (input) {
+                offset = 0;
+                kinds = KINDS;
+            } else {
+                offset = KINDS.size();
+                kinds = KINDS.reversed();
+            }
+            for (Kind kind : kinds) {
                 int count = counts.getInt(offset + kind.ordinal());
                 if (count == 0) {
                     continue;
@@ -189,17 +202,33 @@ public final class MachineRecipeLayout {
             }
             // Legacy fluids show tick rows first. Chemicals show batch rows first.
             case FLUID -> {
-                var tick = input ? recipe.fluidPerTickInputs() : recipe.fluidPerTickOutputs();
-                var batch = input ? recipe.fluidInputRequirements() : recipe.fluidOutputRequirements();
-                boolean perTick = index < tick.size();
-                yield new FluidRow(part, perTick ? tick.get(index) : batch.get(index - tick.size()), perTick);
+                List<FluidRequirement> tick, batch;
+                if (input) {
+                    tick = recipe.fluidPerTickInputs();
+                    batch = recipe.fluidInputRequirements();
+                } else {
+                    tick = recipe.fluidPerTickOutputs();
+                    batch = recipe.fluidOutputRequirements();
+                }
+                if (index < tick.size()) {
+                    yield new FluidRow(part, tick.get(index), true);
+                }
+                yield new FluidRow(part, batch.get(index - tick.size()), false);
             }
             case CHEMICAL -> {
                 var chemicals = recipe.chemicals();
-                var batch = input ? chemicals.inputs() : chemicals.outputs();
-                var tick = input ? chemicals.perTick() : chemicals.perTickOutputs();
-                boolean perTick = index >= batch.size();
-                yield new ChemicalRow(part, perTick ? tick.get(index - batch.size()) : batch.get(index), perTick);
+                List<ChemicalRequirement> batch, tick;
+                if (input) {
+                    batch = chemicals.inputs();
+                    tick = chemicals.perTick();
+                } else {
+                    batch = chemicals.outputs();
+                    tick = chemicals.perTickOutputs();
+                }
+                if (index >= batch.size()) {
+                    yield new ChemicalRow(part, tick.get(index - batch.size()), true);
+                }
+                yield new ChemicalRow(part, batch.get(index), false);
             }
             case ARTWORK -> new ArtworkRow(part, resources.entry(part));
         };

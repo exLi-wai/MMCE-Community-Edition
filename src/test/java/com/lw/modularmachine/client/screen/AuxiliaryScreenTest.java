@@ -30,6 +30,7 @@ import com.lw.modularmachine.menu.module.UiBindingSource;
 import com.lw.modularmachine.menu.upgrade.UpgradeBusMenu;
 import com.lw.modularmachine.network.hatch.GroupInputPayloads;
 import com.lw.modularmachine.network.upgrade.UpgradeBusPayloads;
+import com.lw.modularmachine.registry.MachineMenu;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.client.gui.GuiTextures;
 
@@ -67,7 +68,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.LoadingModList;
 import net.neoforged.neoforge.items.SlotItemHandler;
-import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -119,6 +119,7 @@ class AuxiliaryScreenTest {
         }
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+        MachineRegistries.prepareRegistration();
     }
 
     @BeforeEach
@@ -179,7 +180,7 @@ class AuxiliaryScreenTest {
         var buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {
             UpgradeBusMenu.writeOpenData(buffer, bus);
-            var menu = construct(MachineRegistries.UPGRADE_BUS_MENU, () -> new UpgradeBusMenu(1, inventory, buffer));
+            var menu = construct(MachineMenu.UPGRADE_BUS.holder(), () -> new UpgradeBusMenu(1, inventory, buffer));
             assertEquals(BLOCK, menu.templateId());
             return new UpgradeBusScreen(menu, inventory, Component.empty());
         } finally {
@@ -196,7 +197,7 @@ class AuxiliaryScreenTest {
         var buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {
             buffer.writeBlockPos(BlockPos.ZERO);
-            var menu = construct(MachineRegistries.GROUP_INPUT_MENU, () -> new GroupInputMenu(1, inventory, buffer));
+            var menu = construct(MachineMenu.GROUP_INPUT.holder(), () -> new GroupInputMenu(1, inventory, buffer));
             assertSame(hatch, menu.hatch());
             assertFalse(buffer.isReadable());
             verify(hatch, never()).hatchChannel(anyString());
@@ -209,7 +210,7 @@ class AuxiliaryScreenTest {
         var hatch = mock(HatchMenuHost.class, RETURNS_DEEP_STUBS);
         when(hatch.getBlockPos()).thenReturn(BlockPos.ZERO);
         when(hatch.inputGroup().canGroupInput()).thenReturn(true);
-        var menu = spy(construct(MachineRegistries.GROUP_INPUT_MENU, () -> new GroupInputMenu(1, inventory, hatch)));
+        var menu = spy(construct(MachineMenu.GROUP_INPUT.holder(), () -> new GroupInputMenu(1, inventory, hatch)));
         doNothing().when(menu).requestGroup(anyInt());
         doReturn(true).when(menu).stillValid(minecraft.player);
         return new GroupInputScreen(menu, inventory, Component.empty());
@@ -398,7 +399,7 @@ class AuxiliaryScreenTest {
         when(hatch.definition()).thenReturn(definition);
         when(hatch.getBlockState()).thenReturn(Blocks.STONE.defaultBlockState());
         when(hatch.getBlockPos()).thenReturn(BlockPos.ZERO);
-        var menu = construct(MachineRegistries.HATCH_MENU, () -> MachineHatchMenu.combined(1, inventory, hatch, null));
+        var menu = construct(MachineMenu.HATCH.holder(), () -> MachineHatchMenu.combined(1, inventory, hatch, null));
         var screen = new MachineHatchScreen(menu, inventory, Component.empty());
         screen.init(minecraft, 400, 300);
         var stack = new ItemStack(Items.IRON_INGOT);
@@ -875,10 +876,12 @@ class AuxiliaryScreenTest {
         String key = "block.mmcece." + id.getPath();
         var block = mock(MMBaseBlock.class);
         when(block.getDescriptionId()).thenReturn(key);
-        DeferredBlock<MMBaseBlock<?>> registered = DeferredBlock.createBlock(id);
-        set(DeferredHolder.class, registered, "holder", Holder.direct(block));
         var blocks = MachineRegistries.TICKING_RECIPE_HATCHES;
-        var previous = blocks.put(id.getPath(), registered);
+        com.lw.modularmachine.registry.MMDefinition.BlockEntry<? extends MMBaseBlock<?>, ?> definition = mock();
+        doReturn(block).when(definition).get();
+        doReturn(id).when(definition).id();
+        doReturn(true).when(definition).isBound();
+        var previous = blocks.put(id.getPath(), definition);
         try {
             var menu = legacy(kind).getMenu();
             var screen = new LegacyHatchScreen(menu, inventory, Component.translatable(key));

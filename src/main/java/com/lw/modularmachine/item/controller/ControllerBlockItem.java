@@ -33,7 +33,7 @@ public class ControllerBlockItem extends BlockItem {
         if (data != null) {
             var root = data.copyTag();
             if (FactoryPortableData.packed(root) && context.getLevel() instanceof ServerLevel server) {
-                if (!(getBlock() instanceof FactoryControllerBlock) || !BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(MachineRegistries.FACTORY_CONTROLLER_ENTITY.get()).toString()
+                if (!(getBlock() instanceof FactoryControllerBlock) || !BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(MachineRegistries.FACTORY_CONTROLLER.entityType()).toString()
                         .equals(root.getString("id"))) {
                     return null;
                 }

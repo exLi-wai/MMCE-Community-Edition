@@ -108,7 +108,7 @@ public final class ConfigurationCardPersistenceGameTests {
         stack.set(type.get(), snapshot);
         var saved = (CompoundTag) stack.save(registries);
         helper.assertValueEqual(ItemStack.parse(registries, saved).orElseThrow().get(type.get()), snapshot, "Valid card changed on load");
-        var card = saved.getCompound("components").getCompound(type.getId().toString());
+        var card = saved.getCompound("components").getCompound(type.id().toString());
         edit.accept(card.getList("entries", Tag.TAG_COMPOUND).getCompound(0).getCompound("data"));
         return ItemStack.parse(registries, saved).map(item -> item.get(type.get()));
     }

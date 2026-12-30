@@ -11,37 +11,36 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.registries.DeferredHolder;
 
 import com.mojang.serialization.Codec;
 
 public final class MachineDataComponents {
 
-    public static final DeferredHolder<DataComponentType<?>, DataComponentType<FactoryDropState>> FACTORY_DROP = component(
+    public static final MMDefinition.Entry<DataComponentType<?>, DataComponentType<FactoryDropState>> FACTORY_DROP = component(
             "factory_drop_v1", FactoryDropState.CODEC, FactoryDropState.STREAM_CODEC);
-    public static final DeferredHolder<DataComponentType<?>, DataComponentType<ConfigurationSnapshot>> CONFIGURATION_CARD = component(
+    public static final MMDefinition.Entry<DataComponentType<?>, DataComponentType<ConfigurationSnapshot>> CONFIGURATION_CARD = component(
             "configuration_card", ConfigurationTypes.CARD.codec(), ConfigurationTypes.CARD.streamCodec());
-    public static final DeferredHolder<DataComponentType<?>, DataComponentType<MachineBlueprint>> BLUEPRINT = component(
+    public static final MMDefinition.Entry<DataComponentType<?>, DataComponentType<MachineBlueprint>> BLUEPRINT = component(
             "blueprint_orientation", MachineBlueprint.CODEC, MachineBlueprint.STREAM_CODEC);
 
     /** Projector layers only; the tool does not carry a machine identity. */
-    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> PROJECTION_LAYERS = component(
+    public static final MMDefinition.Entry<DataComponentType<?>, DataComponentType<Integer>> PROJECTION_LAYERS = component(
             "projection_layers",
             Codec.intRange(0, Integer.MAX_VALUE),
             ByteBufCodecs.VAR_INT.map(MachineDataComponents::validProjectionLayers, MachineDataComponents::validProjectionLayers));
 
     /** Ranged construct tool corners; the second one is absent until both are set. */
-    public static final DeferredHolder<DataComponentType<?>, DataComponentType<BlockPos>> SELECTION_FIRST = component(
+    public static final MMDefinition.Entry<DataComponentType<?>, DataComponentType<BlockPos>> SELECTION_FIRST = component(
             "selection_first", BlockPos.CODEC, BlockPos.STREAM_CODEC);
-    public static final DeferredHolder<DataComponentType<?>, DataComponentType<BlockPos>> SELECTION_SECOND = component(
+    public static final MMDefinition.Entry<DataComponentType<?>, DataComponentType<BlockPos>> SELECTION_SECOND = component(
             "selection_second", BlockPos.CODEC, BlockPos.STREAM_CODEC);
 
     private MachineDataComponents() {}
 
-    private static <T> DeferredHolder<DataComponentType<?>, DataComponentType<T>> component(
-                                                                                            String name,
-                                                                                            Codec<T> codec,
-                                                                                            StreamCodec<? super RegistryFriendlyByteBuf, T> streamCodec) {
+    private static <T> MMDefinition.Entry<DataComponentType<?>, DataComponentType<T>> component(
+                                                                                                String name,
+                                                                                                Codec<T> codec,
+                                                                                                StreamCodec<? super RegistryFriendlyByteBuf, T> streamCodec) {
         return MachineRegistrar.REGISTRATE.<T>dataComponent(name)
                 .persistent(codec)
                 .networkSynchronized(streamCodec)
@@ -66,10 +65,10 @@ public final class MachineDataComponents {
         requireId(SELECTION_SECOND, "selection_second");
     }
 
-    private static void requireId(DeferredHolder<DataComponentType<?>, ?> holder, String path) {
+    private static void requireId(MMDefinition.Entry<DataComponentType<?>, ?> holder, String path) {
         ResourceLocation expected = ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, path);
-        if (!holder.getId().equals(expected)) {
-            throw new IllegalStateException("Unexpected data component ID " + holder.getId() + ", expected " + expected);
+        if (!holder.id().equals(expected)) {
+            throw new IllegalStateException("Unexpected data component ID " + holder.id() + ", expected " + expected);
         }
     }
 }

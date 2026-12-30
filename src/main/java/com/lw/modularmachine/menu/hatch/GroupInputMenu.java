@@ -8,7 +8,7 @@ import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.hatch.GroupInputPayloads;
-import com.lw.modularmachine.registry.MachineRegistries;
+import com.lw.modularmachine.registry.MachineMenu;
 
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -37,7 +37,7 @@ public final class GroupInputMenu extends PlayerInventoryMenu implements Auxilia
     }
 
     public GroupInputMenu(int id, Inventory inventory, HatchMenuHost hatch) {
-        super(MachineRegistries.GROUP_INPUT_MENU.get(), id, inventory, 84);
+        super(MachineMenu.GROUP_INPUT.get(), id, inventory, 84);
         this.hatch = hatch;
         this.settings = hatch.inputGroup();
         if (!settings.canGroupInput()) {

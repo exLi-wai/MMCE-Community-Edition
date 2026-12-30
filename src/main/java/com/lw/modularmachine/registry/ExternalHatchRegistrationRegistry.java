@@ -27,7 +27,7 @@ public final class ExternalHatchRegistrationRegistry {
     private boolean frozen;
 
     ExternalHatchRegistrationRegistry() {
-        this((blocks, spec) -> MachineRegistrar.externalHatch(blocks, spec, translate(spec)));
+        this((blocks, spec) -> externalHatch(blocks, spec, translate(spec)));
     }
 
     ExternalHatchRegistrationRegistry(
@@ -37,6 +37,14 @@ public final class ExternalHatchRegistrationRegistry {
 
     public static DeferredBlock<? extends Block> register(DeferredRegister.Blocks blocks, ExternalHatchSpec spec) {
         return INSTANCE.add(blocks, spec);
+    }
+
+    private static DeferredBlock<MachineHatchBlock> externalHatch(
+                                                                  DeferredRegister.Blocks blocks, ExternalHatchSpec spec, HatchDefinition definition) {
+        return MachineRegistrar.REGISTRATE.block(spec.id(), properties -> MachineHatchBlock.external(properties, definition))
+                .strength(3F, 10F)
+                .tooltips(MachineHatchBlock::registrationTooltipLines)
+                .registerInto(blocks);
     }
 
     static List<DeferredBlock<MachineHatchBlock>> freeze() {
@@ -49,7 +57,7 @@ public final class ExternalHatchRegistrationRegistry {
 
     synchronized DeferredBlock<MachineHatchBlock> add(DeferredRegister.Blocks blocks, ExternalHatchSpec spec) {
         if (frozen) {
-            throw new IllegalStateException("External port registration is closed because HATCH_ENTITY registration has started");
+            throw new IllegalStateException("External port registration is closed because HATCH_FAMILY registration has started");
         }
         if (blocks == null || spec == null) {
             throw new IllegalArgumentException("External port block register and declaration are required");

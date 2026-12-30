@@ -20,12 +20,20 @@ final class ControllerUiBindings {
             case "controller.ready" -> new UiBindingValue.BooleanValue(true);
             case "controller.formed" -> new UiBindingValue.BooleanValue("CONFIRMED".equals(status.structureState()));
             case "controller.structure_state" -> new UiBindingValue.TextValue(status.structureState());
-            case "controller.machine" -> status.machineId() == null ? UiBindingValue.EMPTY : new UiBindingValue.TextValue(status.machineId().toString());
+            case "controller.machine" -> {
+                if (status.machineId() == null) {
+                    yield UiBindingValue.EMPTY;
+                }
+                yield new UiBindingValue.TextValue(status.machineId().toString());
+            }
             case "controller.state" -> new UiBindingValue.TextValue(status.recipeStatus());
             case "controller.run_state" -> new UiBindingValue.TextValue(status.runState());
             case "controller.progress" -> new UiBindingValue.LongValue(status.progress());
             case "controller.duration" -> new UiBindingValue.LongValue(status.duration());
-            case "controller.ratio" -> new UiBindingValue.DoubleValue(status.duration() <= 0 ? 0 : (double) status.progress() / status.duration());
+            case "controller.ratio" -> {
+                double ratio = status.duration() <= 0 ? 0 : (double) status.progress() / status.duration();
+                yield new UiBindingValue.DoubleValue(ratio);
+            }
             case "controller.tick_micros" -> new UiBindingValue.LongValue(status.averageTickMicros());
             case "controller.search_micros" -> new UiBindingValue.LongValue(status.averageSearchMicros());
             case "controller.production_allowed" -> new UiBindingValue.BooleanValue(status.productionAllowed());
@@ -42,7 +50,10 @@ final class ControllerUiBindings {
             case "parallel.editable" -> new UiBindingValue.BooleanValue(status.editable());
             case "parallel.value" -> new UiBindingValue.LongValue(status.value());
             case "parallel.maximum" -> new UiBindingValue.LongValue(status.maximum());
-            case "parallel.ratio" -> new UiBindingValue.DoubleValue(status.maximum() <= 0 ? 0 : (double) status.value() / status.maximum());
+            case "parallel.ratio" -> {
+                double ratio = status.maximum() <= 0 ? 0 : (double) status.value() / status.maximum();
+                yield new UiBindingValue.DoubleValue(ratio);
+            }
             default -> UiBindingValue.EMPTY;
         };
     }

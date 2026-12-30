@@ -122,7 +122,15 @@ public final class MachineRecipeDisplay {
     }
 
     private static int energyLines(MachineRecipe recipe) {
-        return (recipe.energyPerTick() > 0 ? 2 : 0) + (recipe.energyOutputPerTick() > 0 ? 2 : 0);
+        int lines = 0;
+        if (recipe.energyPerTick() > 0) {
+            lines += 2;
+        }
+        if (recipe.energyOutputPerTick() > 0) {
+            lines += 2;
+        }
+
+        return lines;
     }
 
     public static List<Component> tooltip(MachineRecipe recipe, RecipeDisplayRow row) {
@@ -197,11 +205,11 @@ public final class MachineRecipeDisplay {
 
     private static List<Component> itemTooltip(ItemAmount amount, boolean input) {
         var result = new ArrayList<Component>();
-        result.add(
-                amount.minimumAmount() == amount.amount() ? Component
-                        .translatable("jei.mmcece.machine_item.amount", amount.amount()) :
-                        Component
-                                .translatable("jei.mmcece.machine_item.amount_range", amount.minimumAmount(), amount.amount()));
+        if (amount.minimumAmount() == amount.amount()) {
+            result.add(Component.translatable("jei.mmcece.machine_item.amount", amount.amount()));
+        } else {
+            result.add(Component.translatable("jei.mmcece.machine_item.amount_range", amount.minimumAmount(), amount.amount()));
+        }
         addChanceTooltip(result, amount.chance(), input);
         result.add(selector(amount.selector()));
         amount.matcher().ifPresent(matcher -> result.add(matcherName(matcher)));
@@ -216,9 +224,14 @@ public final class MachineRecipeDisplay {
         boolean perTick = display.perTick();
         String selector;
         if (perTick) {
-            selector = input ? row.selector(recipe.selectors().fluidPerTick()) : row.selector();
+            if (input) {
+                selector = row.selector(recipe.selectors().fluidPerTick());
+            } else {
+                selector = row.selector();
+            }
         } else {
-            selector = row.selector(input ? recipe.selectors().fluidInput() : recipe.selectors().fluidOutput());
+            var selectors = recipe.selectors();
+            selector = row.selector(input ? selectors.fluidInput() : selectors.fluidOutput());
         }
         var result = new ArrayList<Component>();
         result.add(
@@ -271,7 +284,14 @@ public final class MachineRecipeDisplay {
     }
 
     private static void groupDetails(List<Component> result, IngredientArrayData.Group group, boolean output) {
-        String key = output ? "random_output" : group.optional() ? "catalyst" : "alternatives";
+        String key;
+        if (output) {
+            key = "random_output";
+        } else if (group.optional()) {
+            key = "catalyst";
+        } else {
+            key = "alternatives";
+        }
         result.add(Component.translatable("jei.mmcece.machine_item." + key));
         int shown = Math.min(8, group.alternatives().size());
         for (int index = 0; index < shown; index++) {
@@ -281,8 +301,12 @@ public final class MachineRecipeDisplay {
                 case "fluid" -> choice.fluid().orElseThrow().getHoverName();
                 default -> ChemicalDisplay.describe(new ChemicalStackData(choice.chemical().orElseThrow(), choice.amount())).name();
             };
-            String amount = choice.minAmount() == choice.maxAmount() ? Long
-                    .toString(choice.amount()) : choice.minAmount() + ".." + choice.maxAmount();
+            String amount;
+            if (choice.minAmount() == choice.maxAmount()) {
+                amount = Long.toString(choice.amount());
+            } else {
+                amount = choice.minAmount() + ".." + choice.maxAmount();
+            }
             var line = Component.literal("  ").append(name).append(" ×" + amount);
             if (output) {
                 line.append(Component.translatable("jei.mmcece.machine_item.weight", choice.chance()));
@@ -323,7 +347,10 @@ public final class MachineRecipeDisplay {
     private static List<Component> chemicalTooltip(ChemicalRequirement row, boolean input, boolean perTick) {
         var result = new ArrayList<Component>();
         var name = ChemicalDisplay.describe(new ChemicalStackData(row.chemical(), row.amount())).name();
-        result.add(Component.literal(input ? "→ " : "← ").append(name).append(" ×" + row.amount() + (perTick ? "/t" : "")));
+        String arrow = input ? "→ " : "← ";
+        var line = Component.literal(arrow).append(name);
+        line.append(" ×" + row.amount() + (perTick ? "/t" : ""));
+        result.add(line);
         result.add(selector(row.selector()));
         addChanceTooltip(result, row.chance(), input);
 
@@ -336,7 +363,12 @@ public final class MachineRecipeDisplay {
         }
         var format = NumberFormat.getNumberInstance();
         format.setMaximumFractionDigits(2);
-        String chance = probability < .0001D ? "< 0.01%" : format.format(probability * 100) + "%";
+        String chance;
+        if (probability < .0001D) {
+            chance = "< 0.01%";
+        } else {
+            chance = format.format(probability * 100) + "%";
+        }
         String key;
         if (input) {
             key = probability == 0 ? "tooltip.machinery.chance.in.never" : "tooltip.machinery.chance.in";
@@ -367,9 +399,17 @@ public final class MachineRecipeDisplay {
             return;
         }
         String text = Screen.hasShiftDown() ? Long.toString(amount) : abbreviated(amount);
-        float scale = amount >= 1000 ? .5F : 1F;
-        int right = x + (scale == .5F ? 16 : 17);
-        int top = y + (scale == .5F ? 12 : 9);
+        float scale;
+        int right, top;
+        if (amount >= 1000) {
+            scale = .5F;
+            right = x + 16;
+            top = y + 12;
+        } else {
+            scale = 1F;
+            right = x + 17;
+            top = y + 9;
+        }
         GuiPanelDraw.quantity(graphics, font, text, right, top, scale);
     }
 

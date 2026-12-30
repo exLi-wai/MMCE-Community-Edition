@@ -37,7 +37,7 @@ public final class MeteorHatchBlockEntity extends MMBaseBlockEntity implements S
     private final Set<Runnable> readinessObservers = Collections.newSetFromMap(new WeakHashMap<>());
 
     public MeteorHatchBlockEntity(BlockPos position, BlockState state) {
-        super(MachineRegistries.METEOR_ENTITY.get(), position, state, ClientSync.VISUAL);
+        super(MachineRegistries.METEOR_OUTPUT.entityType(), position, state, ClientSync.VISUAL);
     }
 
     @Override

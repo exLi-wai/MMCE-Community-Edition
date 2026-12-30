@@ -69,7 +69,13 @@ public record SlotGrid(int x, int y, int columns, int rows) {
         }
         var content = contentBounds(index);
 
-        return localX >= content.left() && localX < content.right() && localY >= content.top() && localY < content.bottom() ? index : -1;
+        boolean insideColumn = localX >= content.left() && localX < content.right();
+        if (!insideColumn) {
+            return -1;
+        }
+        boolean insideRow = localY >= content.top() && localY < content.bottom();
+
+        return insideRow ? index : -1;
     }
 
     /** Includes both border pixels. Count is the number of populated cells in this view. */
@@ -120,7 +126,11 @@ public record SlotGrid(int x, int y, int columns, int rows) {
         }
 
         public int index(int cell) {
-            return cell < 0 || cell >= size() ? -1 : start + cell;
+            if (cell < 0 || cell >= size()) {
+                return -1;
+            }
+
+            return start + cell;
         }
     }
 }

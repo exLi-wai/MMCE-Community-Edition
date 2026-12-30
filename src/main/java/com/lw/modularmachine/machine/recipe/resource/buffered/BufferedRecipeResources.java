@@ -6,8 +6,6 @@ import com.lw.modularmachine.api.recipe.LaserRecipeData;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.registry.MachineRegistries;
 
-import net.neoforged.neoforge.registries.DeferredBlock;
-
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -21,7 +19,7 @@ public final class BufferedRecipeResources {
             LaserRecipeData::inputs);
     public static final BufferedRecipeExecution<EmberRecipeData> EMBER = new BufferedRecipeExecution<>(
             RecipeResourceDefinitions.EMBER,
-            () -> MachineRegistries.EMBER_INPUT_HATCHES.values().stream().map(DeferredBlock::get)
+            () -> MachineRegistries.EMBER_INPUT_HATCHES.values().stream().map(definition -> definition.get())
                     .collect(Collectors.toUnmodifiableSet()),
             EmberRecipeData::micros,
             EmberRecipeData::supportsMicros,

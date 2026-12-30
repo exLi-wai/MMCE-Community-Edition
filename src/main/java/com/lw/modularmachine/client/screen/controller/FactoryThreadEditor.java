@@ -111,7 +111,8 @@ final class FactoryThreadEditor extends AbstractContainerEventHandler {
                     () -> sendAction(MachinePayloads.FactoryAction.SET_LOCKED_RECIPE, null));
             buttons.addButton(8, 42, 0, 80, 18, ButtonPresets.text(() -> {
                 var current = editedThread();
-                return tr(current != null && current.enabled() ? "disable" : "enable");
+                boolean enabled = current != null && current.enabled();
+                return tr(enabled ? "disable" : "enable");
             }), () -> canEdit(editedThread()), () -> sendAction(MachinePayloads.FactoryAction.SET_ENABLED, null));
             buttons.addButton(
                     218,
@@ -227,11 +228,18 @@ final class FactoryThreadEditor extends AbstractContainerEventHandler {
 
     private void refreshRecipes() {
         var connection = minecraft.getConnection();
-        recipes = connection == null ? List.of() : connection.getRecipeManager()
-                .getAllRecipesFor(MachineRecipeRegistries.ITEM_TYPE.get()).stream()
-                .filter(
-                        holder -> holder.value().machineId().equals(editor.machine) && RecipeExecutionOptions.validRecipeId(holder.id()) && holder.value().executionOptions().accepts(editor.threadId))
-                .sorted(Comparator.comparing(holder -> holder.id().toString())).toList();
+        if (connection == null) {
+            recipes = List.of();
+        } else {
+            recipes = connection.getRecipeManager().getAllRecipesFor(MachineRecipeRegistries.ITEM_TYPE.get()).stream()
+                    .filter(holder -> {
+                        if (!holder.value().machineId().equals(editor.machine)) {
+                            return false;
+                        }
+                        return RecipeExecutionOptions.validRecipeId(holder.id()) && holder.value().executionOptions().accepts(editor.threadId);
+                    })
+                    .sorted(Comparator.comparing(holder -> holder.id().toString())).toList();
+        }
         recipeLabels = recipes.stream()
                 .collect(Collectors.toUnmodifiableMap(RecipeHolder::id, holder -> recipeLabel(holder.value())));
         recipeSearchNames = recipes.stream()
@@ -452,9 +460,14 @@ final class FactoryThreadEditor extends AbstractContainerEventHandler {
                 var label = recipeLabels.get(recipe.id());
                 var bounds = recipeRow(row);
                 boolean selected = recipe.id().equals(thread.lockedRecipe());
-                graphics.fill(bounds.left(), bounds.top(), bounds.right(), bounds.bottom(), selected ? 0xFFD4E8D0 : 0xFFD5D5D5);
-                var icon = recipe.value().outputs().isEmpty() ? ItemStack.EMPTY : recipe.value()
-                        .getResultItem(minecraft.level.registryAccess());
+                int background = selected ? 0xFFD4E8D0 : 0xFFD5D5D5;
+                graphics.fill(bounds.left(), bounds.top(), bounds.right(), bounds.bottom(), background);
+                ItemStack icon;
+                if (recipe.value().outputs().isEmpty()) {
+                    icon = ItemStack.EMPTY;
+                } else {
+                    icon = recipe.value().getResultItem(minecraft.level.registryAccess());
+                }
                 if (!icon.isEmpty()) {
                     graphics.renderItem(icon, bounds.left() + 3, bounds.top() + 3);
                 }
@@ -470,7 +483,12 @@ final class FactoryThreadEditor extends AbstractContainerEventHandler {
             var page = Component.literal((recipePage + 1) + " / " + recipePages());
             graphics.drawString(font, page, editor.left + 36, editor.top + 177, FONT_COLOR, false);
             editor.buttons.draw(graphics, font, editor.left, editor.top, mouseX, mouseY);
-            Component message = pending == null ? editorMessage : pending.message(Util.getMillis(), null);
+            Component message;
+            if (pending == null) {
+                message = editorMessage;
+            } else {
+                message = pending.message(Util.getMillis(), null);
+            }
             if (message.getString().isEmpty()) {
                 message = tr(busy(thread) ? "busy" : "hint");
             }
@@ -485,13 +503,23 @@ final class FactoryThreadEditor extends AbstractContainerEventHandler {
             if (editorHit(mouseX, mouseY, 8, UNLOCK_Y, 174, 16)) {
                 tooltip = List.of(locked);
             } else if (editorHit(mouseX, mouseY, 94, 42, 166, 18)) {
-                tooltip = List.of(
-                        tr(
-                                "parallel_current",
-                                thread.parallelIntent() == Integer.MAX_VALUE ? tr("parallel_auto") : thread.parallelIntent(),
-                                menu.status().allowance().limit(thread.parallelLimit(), thread.parallelIntent())),
-                        thread.upgradeActive() ? tr("parallel_managed", thread.parallelLimit()) : tr("parallel_unmanaged"),
-                        tr("parallel_help"));
+                Object intent;
+                if (thread.parallelIntent() == Integer.MAX_VALUE) {
+                    intent = tr("parallel_auto");
+                } else {
+                    intent = thread.parallelIntent();
+                }
+                var current = tr(
+                        "parallel_current",
+                        intent,
+                        menu.status().allowance().limit(thread.parallelLimit(), thread.parallelIntent()));
+                Component management;
+                if (thread.upgradeActive()) {
+                    management = tr("parallel_managed", thread.parallelLimit());
+                } else {
+                    management = tr("parallel_unmanaged");
+                }
+                tooltip = List.of(current, management, tr("parallel_help"));
             } else if (editorHit(mouseX, mouseY, 8, 190, 250, 11)) {
                 tooltip = List.of(message);
             }
@@ -557,7 +585,8 @@ final class FactoryThreadEditor extends AbstractContainerEventHandler {
             return true;
         }
         if (keyCode == GLFW.GLFW_KEY_TAB) {
-            setFocused(getFocused() == search && parallel.active ? parallel : search);
+            boolean focusParallel = getFocused() == search && parallel.active;
+            setFocused(focusParallel ? parallel : search);
             return true;
         }
         if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {

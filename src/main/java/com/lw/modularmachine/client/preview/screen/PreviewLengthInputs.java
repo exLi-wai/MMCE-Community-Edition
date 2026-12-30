@@ -1,6 +1,7 @@
 package com.lw.modularmachine.client.preview.screen;
 
 import com.lw.modularmachine.client.preview.model.MachinePreviewDefinition;
+import com.lw.modularmachine.client.preview.model.MachinePreviewSelection;
 
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.EditBox;
@@ -72,7 +73,11 @@ final class PreviewLengthInputs {
     int initial(String key, int minimum, int maximum) {
         var input = lengthInputs.get(key);
 
-        return input != null && input.accepted >= minimum && input.accepted <= maximum ? input.accepted : minimum;
+        if (input != null && input.accepted >= minimum && input.accepted <= maximum) {
+            return input.accepted;
+        }
+
+        return minimum;
     }
 
     private static int segmentIndex(MachinePreviewDefinition source, String key) {
@@ -88,8 +93,15 @@ final class PreviewLengthInputs {
 
     private void editLength(String key, String value) {
         var input = lengthInputs.get(key);
-        var target = preview.pendingSelection == null ? preview.selection : preview.pendingSelection;
-        var source = preview.pendingSelection == null ? preview.definition : preview.pendingDefinition;
+        MachinePreviewSelection target;
+        MachinePreviewDefinition source;
+        if (preview.pendingSelection == null) {
+            target = preview.selection;
+            source = preview.definition;
+        } else {
+            target = preview.pendingSelection;
+            source = preview.pendingDefinition;
+        }
         int index = segmentIndex(source, key);
         boolean valid = false;
         if (input != null && target != null && index >= 0 && retainedKeys.get().contains(key)) {

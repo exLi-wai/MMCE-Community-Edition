@@ -193,7 +193,7 @@ public final class MachineControllerBlockEntity extends ControllerBlockEntity im
     }
 
     public MachineControllerBlockEntity(BlockPos pos, BlockState state) {
-        super(MachineRegistries.CONTROLLER_ENTITY.get(), pos, state);
+        super(MachineRegistries.CONTROLLER.entityType(), pos, state);
     }
 
     @Override

@@ -160,7 +160,10 @@ final class PreviewDisplayState {
         }
         if (machine == null) {
             target.advance(budget, deadline);
-            return target.building() || target.failed() ? null : PreparedPreview.draft(target.layout());
+            if (target.building() || target.failed()) {
+                return null;
+            }
+            return PreparedPreview.draft(target.layout());
         }
         lengthAccepted();
         var ready = request.poll();
@@ -204,7 +207,10 @@ final class PreviewDisplayState {
         boolean publishSelection = pendingSelection != null && !pendingSelection.building() && (!pendingSelection.failed() || selection == null);
         if (publishSelection) {
             for (int i = 0; i <= pendingDefinition.segments().size(); i++) {
-                String key = i == 0 ? "" : pendingDefinition.segments().get(i - 1).id();
+                String key = "";
+                if (i != 0) {
+                    key = pendingDefinition.segments().get(i - 1).id();
+                }
                 if (!includedGroups.getOrDefault(key, true)) {
                     pendingSelection.toggleIncluded(i);
                 }

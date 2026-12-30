@@ -36,7 +36,13 @@ public final class LegacyHatchScreen extends AuxiliaryScreen<LegacyHatchMenu> {
     private final ResourceLocation blockId;
 
     public LegacyHatchScreen(LegacyHatchMenu menu, Inventory inventory, Component title) {
-        super(menu, inventory, title, menu.kind() == Kind.STARLIGHT ? STARLIGHT : TINY, 166, LegacyHatchMenu.DEFAULT_TEMPLATE);
+        super(
+                menu,
+                inventory,
+                title,
+                menu.kind() == Kind.STARLIGHT ? STARLIGHT : TINY,
+                166,
+                LegacyHatchMenu.DEFAULT_TEMPLATE);
         blockId = menu.kind().blockId(title);
         inventoryLabelY = 73;
     }
@@ -62,8 +68,18 @@ public final class LegacyHatchScreen extends AuxiliaryScreen<LegacyHatchMenu> {
             case "legacy.amount" -> new UiBindingValue.LongValue(menu.value(0));
             case "legacy.capacity" -> new UiBindingValue.LongValue(menu.value(1));
             case "legacy.ratio" -> new UiBindingValue.DoubleValue(Math.clamp(ratio(), 0, 1));
-            case "legacy.pressure" -> menu.kind() == Kind.COMPRESSED_AIR ? new UiBindingValue.DoubleValue(ratio()) : UiBindingValue.EMPTY;
-            case "legacy.sky", "legacy.unattuned", "legacy.attuned" -> menu.kind() == Kind.STARLIGHT ? new UiBindingValue.LongValue(starlight(key.substring("legacy.".length()))) : UiBindingValue.EMPTY;
+            case "legacy.pressure" -> {
+                if (menu.kind() != Kind.COMPRESSED_AIR) {
+                    yield UiBindingValue.EMPTY;
+                }
+                yield new UiBindingValue.DoubleValue(ratio());
+            }
+            case "legacy.sky", "legacy.unattuned", "legacy.attuned" -> {
+                if (menu.kind() != Kind.STARLIGHT) {
+                    yield UiBindingValue.EMPTY;
+                }
+                yield new UiBindingValue.LongValue(starlight(key.substring("legacy.".length())));
+            }
             default -> UiBindingValue.EMPTY;
         };
     }
@@ -148,7 +164,10 @@ public final class LegacyHatchScreen extends AuxiliaryScreen<LegacyHatchMenu> {
         var rule = ui.rule("gauge");
         ui.panel().add(new CustomDrawElement(rule.layerOr(UiLayer.BEHIND_SLOTS), area, c -> {
             int capacity = menu.value(1);
-            int width = capacity > 0 ? (int) ((long) area.width() * Math.min(menu.value(0), capacity) / capacity) : 0;
+            int width = 0;
+            if (capacity > 0) {
+                width = (int) ((long) area.width() * Math.min(menu.value(0), capacity) / capacity);
+            }
             c.graphics().fill(0, 0, width, area.height(), 0xFF8CA6EB);
         }).visibleWhen(rule.visible()));
         ui.panel().add(new CustomDrawElement(UiLayer.OVERLAY, area, this::stockTooltip).visibleWhen(rule.visible()));

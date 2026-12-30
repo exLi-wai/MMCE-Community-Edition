@@ -13,7 +13,7 @@ import com.lw.modularmachine.menu.hatch.GroupInputMenu;
 import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.hatch.NetworkHatchPayloads;
-import com.lw.modularmachine.registry.MachineRegistries;
+import com.lw.modularmachine.registry.MachineMenu;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -47,7 +47,7 @@ public final class NetworkHatchMenu extends PlayerInventoryMenu implements Auxil
     }
 
     public NetworkHatchMenu(int id, Inventory inventory, NetworkHatchBlockEntity hatch) {
-        this(MachineRegistries.NETWORK_HATCH_MENU.get(), id, inventory, hatch);
+        this(MachineMenu.NETWORK_HATCH.get(), id, inventory, hatch);
     }
 
     NetworkHatchMenu(MenuType<NetworkHatchMenu> menuType, int id, Inventory inventory, NetworkHatchBlockEntity hatch) {

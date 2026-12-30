@@ -26,7 +26,7 @@ public final class AuraInputHatchBlockEntity extends MMBaseBlockEntity implement
     private static final int RADIUS = 20;
 
     public AuraInputHatchBlockEntity(BlockPos position, BlockState state) {
-        super(MachineRegistries.AURA_INPUT_ENTITY.get(), position, state, ClientSync.VISUAL);
+        super(MachineRegistries.AURA_INPUT.entityType(), position, state, ClientSync.VISUAL);
         buffer = addComponent(
                 new RecipeBufferComponent(this, MachineConfig.auraInputCapacity(), "natural_aura", true, Long.MAX_VALUE, null));
     }

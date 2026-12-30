@@ -22,7 +22,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import java.util.function.Supplier;
 
 /** One typed declaration shared by the block builder and the client screen registration. */
-public final class MachineMenu<T extends AbstractContainerMenu> {
+public final class MachineMenu<T extends AbstractContainerMenu> implements MMDefinition<MenuType<?>, MenuType<T>> {
 
     public static final MachineMenu<MachineControllerMenu> CONTROLLER = new MachineMenu<>("machine_controller", MachineControllerMenu::new);
     public static final MachineMenu<FactoryControllerMenu> FACTORY_CONTROLLER = new MachineMenu<>("factory_controller", FactoryControllerMenu::new);
@@ -61,6 +61,11 @@ public final class MachineMenu<T extends AbstractContainerMenu> {
         holder = menus.register(name, factory);
     }
 
+    public boolean isEnabled() {
+        return holder != null;
+    }
+
+    @Override
     public DeferredHolder<MenuType<?>, MenuType<T>> holder() {
         if (holder == null) {
             throw new IllegalStateException("Missing registered menu holder for " + name);

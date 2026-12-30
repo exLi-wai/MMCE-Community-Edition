@@ -96,7 +96,12 @@ public final class GroupInputScreen extends AuxiliaryScreen<GroupInputMenu> {
         }));
         IntegerFields.mount(ui, font, Component.translatable("menu.mmcece.group.value"), this::canChange);
         ui.button("toggle", Component.empty(), ui.place("toggle", new UiBounds(119, 60, 50, 20)), actions.get("group.toggle"));
-        var back = ui.rule("back").bounds() == null ? new UiBounds(window.width(), 4, 40, 20) : ui.place("back", null);
+        UiBounds back;
+        if (ui.rule("back").bounds() == null) {
+            back = new UiBounds(window.width(), 4, 40, 20);
+        } else {
+            back = ui.place("back", null);
+        }
         ui.button("back", Component.translatable("gui.back"), back, actions.get("group.back"));
         if (back.x() >= window.width()) {
             var rect = back.move(window.x(), window.y()).rectangle();
@@ -132,9 +137,9 @@ public final class GroupInputScreen extends AuxiliaryScreen<GroupInputMenu> {
             input.setFocused(false);
         }
         input.setEditable(canChange());
-        toggle.setMessage(
-                Component.translatable(
-                        current != null && current.group() > 0 ? "menu.mmcece.group.disable" : "menu.mmcece.group.enable"));
+        boolean grouped = current != null && current.group() > 0;
+        String key = grouped ? "menu.mmcece.group.disable" : "menu.mmcece.group.enable";
+        toggle.setMessage(Component.translatable(key));
     }
 
     private void toggle() {

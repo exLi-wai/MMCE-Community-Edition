@@ -552,7 +552,7 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity im
     }
 
     public FactoryControllerBlockEntity(BlockPos pos, BlockState state) {
-        super(MachineRegistries.FACTORY_CONTROLLER_ENTITY.get(), pos, state);
+        super(MachineRegistries.FACTORY_CONTROLLER.entityType(), pos, state);
     }
 
     @Override

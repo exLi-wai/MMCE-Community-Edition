@@ -47,9 +47,18 @@ public abstract class LinearLayout extends UiContainer {
             breadth = Math.max(breadth, cross(size));
         }
         var requested = super.preferred();
-        int w = requested.width() == 0 ? (row ? length : breadth) + padding * 2 : requested.width();
-        int h = requested.height() == 0 ? (row ? breadth : length) + padding * 2 : requested.height();
-        return new UiBounds(requested.x(), requested.y(), w, h);
+        int contentWidth, contentHeight;
+        if (row) {
+            contentWidth = length;
+            contentHeight = breadth;
+        } else {
+            contentWidth = breadth;
+            contentHeight = length;
+        }
+        int width = requested.width() == 0 ? contentWidth + padding * 2 : requested.width();
+        int height = requested.height() == 0 ? contentHeight + padding * 2 : requested.height();
+
+        return new UiBounds(requested.x(), requested.y(), width, height);
     }
 
     @Override
@@ -71,7 +80,11 @@ public abstract class LinearLayout extends UiContainer {
                 case CENTER -> (available - breadth) / 2;
                 case END -> available - breadth;
             };
-            child.arrange(row ? new UiBounds(cursor, offset, length, breadth) : new UiBounds(offset, cursor, breadth, length));
+            if (row) {
+                child.arrange(new UiBounds(cursor, offset, length, breadth));
+            } else {
+                child.arrange(new UiBounds(offset, cursor, breadth, length));
+            }
             cursor += length + gap;
         }
         return visible;
