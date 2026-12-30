@@ -27,6 +27,7 @@ import net.neoforged.fml.loading.LoadingModList;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import net.neoforged.neoforge.items.ItemStackHandler;
+import net.neoforged.neoforge.items.SlotItemHandler;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -54,6 +55,129 @@ class HatchDefinitionAndChannelTest {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
         registries = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
+    }
+
+    @Test
+    void automaticIdsPreserveTheQuadInputDefinition() {
+        var base = HatchBuilder.create("quad_input_hatch");
+        var explicit = base.fluidInput("fluid", 100000, 100).itemInput("items", 64)
+                .chemicalInput("chemical", 100000, 100).energyInput("energy", 1000000, 100).build();
+        var automatic = base.fluidInput(100000, 100).itemInput(64)
+                .chemicalInput(100000, 100).energyInput(1000000, 100).build();
+        assertEquals(explicit, automatic);
+    }
+
+    @Test
+    void automaticIdsSeparateOutputsEvenWhenDeclaredFirst() {
+        var definition = HatchBuilder.create("mixed")
+                .itemOutput(16, 2).fluidOutput(HatchTier.FLUIDS.getFirst())
+                .chemicalOutput(4000L).energyOutput(8000L, 100L)
+                .itemInput(ITEMS.tier()).fluidInput(1000L)
+                .chemicalInput(HatchTier.CHEMICALS.getFirst()).energyInput(2000L)
+                .build();
+        assertEquals(List.of("items_output", "fluid_output", "chemical_output", "energy_output",
+                "items", "fluid", "chemical", "energy"), definition.channels().stream().map(HatchChannelSpec::id).toList());
+    }
+
+    @Test
+    void automaticIdsSkipOccupiedGroupMembersAndStayLocalToEachBranch() {
+        var base = HatchBuilder.create("branches").channel(ITEMS).itemInput("fluid_2", 1);
+        var branch = base.itemInput(4).fluidInput(1000, 2).fluidInput(2000).build();
+        assertEquals(List.of("items", "fluid_2", "items_2", "fluid_3", "fluid_3_2", "fluid"),
+                branch.channels().stream().map(HatchChannelSpec::id).toList());
+        assertEquals(2, branch.displayGroups().get("fluid_3").size());
+        assertEquals(base.itemInput("items_2", 4).build(), base.itemInput(4).build());
+        assertThrows(IllegalArgumentException.class, () -> base.itemInput("items", 4).build());
+        assertThrows(IllegalArgumentException.class, () -> base.fluidInput(1000, Integer.MAX_VALUE));
+    }
+
+    @Test
+    void numericInputsAndOutputsKeepIndependentLimitsAndStorage() {
+        var definition = HatchBuilder.create("numeric")
+                .itemInput("items", 16, 9).itemOutput("exports", 5)
+                .fluidInput("water", 32000, 2).fluidOutput("spent", 8000)
+                .chemicalInput("gas", 5000000000L).chemicalOutput("waste", 64000L, 2)
+                .energyInput("power", 1000000L, 8192L).energyOutput("send", 4000L)
+                .build();
+        var host = new MultiHost(definition);
+        attach(host);
+        assertEquals(9, host.resources("items").inventory().getSlots());
+        assertEquals(5, host.resources("exports").inventory().getSlots());
+        assertEquals(64, host.resources("exports").inventory().getSlotLimit(0));
+        assertEquals(16, host.resources("items").itemCapability().insertItem(0, new ItemStack(Items.STONE, 32), false).getCount());
+        assertEquals(8000, host.resources("spent").spec().fluidCapacity());
+        assertEquals(5000000000L, host.resources("gas").spec().chemicalCapacity());
+        assertEquals(64000L, host.resources("waste_2").spec().chemicalCapacity());
+        assertEquals(HatchKind.CHEMICAL_OUTPUT, host.resources("waste_2").kind());
+        assertEquals(1000000L, host.resources("power").spec().energyCapacity());
+        assertEquals(8192L, host.resources("power").spec().energyTransfer());
+        assertEquals(4000L, host.resources("send").spec().energyTransfer());
+        assertEquals(32000, host.resources("water").fluids().fill(new FluidStack(Fluids.WATER, 33000), FluidAction.EXECUTE));
+        assertEquals(750, host.resources("water_2").fluids().fill(new FluidStack(Fluids.LAVA, 750), FluidAction.EXECUTE));
+        var saved = host.saveWithoutMetadata(registries);
+        var restored = new MultiHost(definition);
+        restored.loadWithComponents(saved, registries);
+        assertEquals(16, restored.resources("items").inventory().getStackInSlot(0).getCount());
+        assertEquals(32000, restored.resources("water").fluidTank().getFluidAmount());
+        assertEquals(Fluids.LAVA, restored.resources("water_2").fluidTank().getFluid().getFluid());
+        assertEquals(saved, restored.saveWithoutMetadata(registries));
+    }
+
+    @Test
+    void itemMenusRespectBothTheSlotLimitAndTheItemLimit() {
+        var host = new MultiHost(HatchBuilder.create("limits").itemInput("items", 12, 2).build());
+        var slot = new SlotItemHandler(host.resources().items().menuInventory(), 0, 0, 0);
+        assertEquals(12, slot.getMaxStackSize(new ItemStack(Items.STONE)));
+        assertEquals(1, slot.getMaxStackSize(new ItemStack(Items.DIAMOND_SWORD)));
+        assertEquals(8, slot.safeInsert(new ItemStack(Items.STONE, 20)).getCount());
+        assertEquals(12, slot.getItem().getCount());
+    }
+
+    @Test
+    void displayGroupsAreExplicitAndCannotCrossResourceTypes() {
+        var base = HatchBuilder.create("rows").chemicalOutput("gas", 10, 3).chemicalOutput("gas_4", 10);
+        var groups = base.build().displayGroups();
+        assertEquals(List.of("gas", "gas_4"), List.copyOf(groups.keySet()));
+        assertEquals(List.of("gas", "gas_2", "gas_3"), groups.get("gas").stream().map(HatchChannelSpec::id).toList());
+        assertEquals(1, groups.get("gas_4").size());
+        var wrong = new HatchChannelSpec("other", ITEMS, "mmcece_other", "gas");
+        assertThrows(IllegalArgumentException.class, () -> base.channel(wrong).build());
+        var missing = new HatchChannelSpec("orphan", groups.get("gas").getFirst().spec(), "mmcece_orphan", "missing");
+        assertThrows(IllegalArgumentException.class, () -> base.channel(missing).build());
+    }
+
+    @Test
+    void energyDeclarationsRejectExtraSlotsAndExplicitGroupMembers() {
+        var base = HatchBuilder.create("power");
+        for (var kind : List.of(HatchKind.ENERGY_INPUT, HatchKind.ENERGY_OUTPUT)) {
+            var spec = new HatchSpec(kind, HatchTier.ENERGY.getFirst(), false);
+            assertEquals(base.channel("power", spec).build(), base.gaugeSlots("power", spec, 1).build());
+            assertThrows(IllegalArgumentException.class, () -> base.gaugeSlots(spec, 100));
+            assertThrows(IllegalArgumentException.class, () -> base.gaugeSlots("power", spec, 2));
+
+            var head = new HatchChannelSpec("power", spec, "mmcece_power");
+            var member = new HatchChannelSpec("power_2", spec, "mmcece_power_2", "power");
+            assertThrows(IllegalArgumentException.class, () -> new HatchDefinition("power", List.of(head, member)));
+        }
+    }
+
+    @Test
+    void numericSlotsRejectBadLimitsAndCollidingIds() {
+        var base = HatchBuilder.create("custom");
+        assertThrows(IllegalArgumentException.class, () -> base.itemInput("in", 0));
+        assertThrows(IllegalArgumentException.class, () -> base.itemInput("in", 65, 4));
+        assertThrows(IllegalArgumentException.class, () -> base.itemOutput("out", 0, 4));
+        assertThrows(IllegalArgumentException.class, () -> base.fluidInput("in", 1L + Integer.MAX_VALUE));
+        assertThrows(IllegalArgumentException.class, () -> base.chemicalOutput("out", 100, 0));
+        assertThrows(IllegalArgumentException.class, () -> base.energyOutput("out", 100, -1));
+        assertThrows(IllegalArgumentException.class, () -> base.fluidInput("in", 100, Integer.MAX_VALUE));
+        assertEquals(510, base.fluidInput("in", 10, 510).build().channels().size());
+        assertThrows(IllegalArgumentException.class, () -> base.fluidInput("in", 10, 511).build());
+        assertEquals(511, base.chemicalOutput("out", 10, 511).build().channels().size());
+        assertThrows(IllegalArgumentException.class, () -> base.chemicalOutput("out", 10, 512).build());
+        assertThrows(IllegalArgumentException.class, () -> base.chemicalInput("gas", 10, 2).itemOutput("gas_2", 1).build());
+        assertEquals(base.fluidOutput("out", 100).build(), base.fluidOutput("out", 100, 1).build());
+        assertEquals(2, base.chemicalInput("gas", HatchTier.CHEMICALS.getFirst(), 2).build().channels().size());
     }
 
     @Test

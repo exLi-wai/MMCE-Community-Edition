@@ -6,8 +6,10 @@ import com.lw.modularmachine.menu.module.UiBindingSource;
 
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.renderer.Rect2i;
+import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -39,15 +41,27 @@ public final class UiRoot {
     private final Actions actions;
     private final List<Supplier<ScreenRectangle>> extra = new ArrayList<>();
     private final List<ScreenRectangle> frameExtra = new ArrayList<>();
+    // A null owner reserves a cancelled button until its release, without retaining the old element.
     private final Map<Integer, UiElement> captured = new HashMap<>();
     private UiElement focus;
     private List<Placement> frame;
+    private List<Component> tooltip = List.of();
     private long frameId;
+    private long inputRevision;
 
     public UiRoot(AbsoluteLayer tree, UiBindingSource bindings, Actions actions) {
         this.tree = tree;
         this.bindings = bindings;
         this.actions = actions;
+    }
+
+    /** Screen-space input shield. The moving panel supplies its own exclusion, independent of the shield. */
+    public void mountModal(int width, int height, Supplier<? extends GuiEventListener> target, Consumer<UiRenderContext> draw) {
+        var screen = new UiBounds(-tree.bounds().x(), -tree.bounds().y(), width, height);
+        tree.add(new CustomDrawElement(UiLayer.OVERLAY, screen, draw, (event, source, host) -> {
+            var listener = target.get();
+            return listener != null && event.dispatchTo(listener);
+        }).visibleWhen(source -> target.get() != null).modalOnly());
     }
 
     public void exclude(Supplier<ScreenRectangle> area) {
@@ -61,6 +75,10 @@ public final class UiRoot {
         }
         UiBounds origin = tree.bounds();
         frameExtra.add(new ScreenRectangle(origin.x() + x, origin.y() + y, width, height));
+    }
+
+    public UiBindingSource bindings() {
+        return bindings;
     }
 
     public UiBounds windowBounds() {
@@ -170,12 +188,24 @@ public final class UiRoot {
         }
     }
 
+    /** The topmost hovered element wins. Draw only after all local poses and scroll clips have closed. */
+    void requestTooltip(List<Component> lines) {
+        tooltip = List.copyOf(lines);
+    }
+
     public void render(UiLayer layer, GuiGraphics graphics, Font font, int x, int y, long tick, float partialTick) {
         var modal = layer == UiLayer.OVERLAY ? topModal(layout().reversed()) : null;
-        visit(layer, p -> {
-            boolean interactive = inScope(p.element(), modal);
-            UiRenderContext.draw(this, p, graphics, font, interactive ? x : -10000, interactive ? y : -10000, tick, partialTick, bindings, actions);
-        });
+        try {
+            visit(layer, p -> {
+                boolean interactive = inScope(p.element(), modal);
+                UiRenderContext.draw(this, p, graphics, font, interactive ? x : -10000, interactive ? y : -10000, tick, partialTick, bindings, actions);
+            });
+            if (!tooltip.isEmpty()) {
+                graphics.renderComponentTooltip(font, tooltip, x, y);
+            }
+        } finally {
+            tooltip = List.of();
+        }
     }
 
     private static UiElement topModal(List<Placement> stack) {
@@ -191,11 +221,12 @@ public final class UiRoot {
         if (focus != null && inScope(focus, scope)) {
             focus(null);
         }
-        captured.values().removeIf(element -> inScope(element, scope));
+        captured.replaceAll((button, owner) -> inScope(owner, scope) ? null : owner);
     }
 
     public void clearFocus() {
         focus(null);
+        inputRevision++;
         captured.clear();
     }
 
@@ -219,13 +250,25 @@ public final class UiRoot {
         if (event.kind() == UiEvent.Kind.PRESS) {
             captured.remove(event.code());
         }
-        var capture = switch (event.kind()) {
-            case DRAG -> captured.get(event.code());
-            case RELEASE -> captured.remove(event.code());
-            default -> null;
-        };
         if (focus != null && (!inScope(focus, modal) || stack.stream().noneMatch(p -> p.element() == focus))) {
             focus(null);
+        }
+        // A captured gesture never retargets another element, including a replacement modal.
+        if ((event.kind() == UiEvent.Kind.DRAG || event.kind() == UiEvent.Kind.RELEASE) && captured.containsKey(event.code())) {
+            var capture = event.kind() == UiEvent.Kind.RELEASE ? captured.remove(event.code()) : captured.get(event.code());
+            if (capture == null) {
+                return true;
+            }
+            for (var placement : stack) {
+                if (placement.element() == capture && inScope(capture, modal)) {
+                    return deliver(placement, event, true);
+                }
+            }
+            // Keep the button reserved until release, even if its owner becomes visible again.
+            if (event.kind() == UiEvent.Kind.DRAG) {
+                captured.put(event.code(), null);
+            }
+            return true;
         }
         for (var placement : stack) {
             var element = placement.element();
@@ -236,10 +279,10 @@ public final class UiRoot {
             if (event.keyboard()) {
                 target = focus == element;
             } else {
-                target = capture != null ? capture == element : placement.hit(event);
+                target = placement.hit(event);
             }
             boolean block = element.floating() && (event.kind() == UiEvent.Kind.PRESS || event.kind() == UiEvent.Kind.SCROLL);
-            if (target && deliver(placement, event, capture != null || block)) {
+            if (target && deliver(placement, event, block)) {
                 return true;
             }
         }
@@ -253,12 +296,18 @@ public final class UiRoot {
         if (event.kind() == UiEvent.Kind.PRESS) {
             focus(null);
         }
-        return capture != null;
+        return false;
     }
 
     private boolean deliver(Placement placement, UiEvent event, boolean block) {
         var element = placement.element();
-        if (!element.input(event.local(placement.bounds()), bindings, actions) && !block) {
+        long revision = inputRevision;
+        boolean handled = element.input(event.local(placement.bounds()), bindings, actions);
+        if (revision != inputRevision) {
+            // The callback opened or closed a panel. Do not restore its old focus or capture.
+            return true;
+        }
+        if (!handled && !block) {
             return false;
         }
         if (event.kind() == UiEvent.Kind.PRESS) {

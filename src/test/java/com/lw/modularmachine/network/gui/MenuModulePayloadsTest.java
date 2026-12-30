@@ -56,11 +56,11 @@ final class MenuModulePayloadsTest {
         byte[] bytes = new byte[1024];
         state[8191] = 19;
         bytes[1023] = 42;
-        var update = roundTrip(STATE_CODEC, new ModuleStateUpdate(72, id, 11, 63, 123, true, state));
+        var update = roundTrip(STATE_CODEC, new ModuleStateUpdate(72, id, 11, ModuleDescriptor.MAX_MODULES - 1, 123, true, state));
         assertEquals(72, update.containerId());
         assertEquals(id, update.session());
         assertEquals(11, update.generation());
-        assertEquals(63, update.moduleIndex());
+        assertEquals(ModuleDescriptor.MAX_MODULES - 1, update.moduleIndex());
         assertEquals(123, update.revision());
         assertTrue(update.fullSnapshot());
         assertArrayEquals(state, update.payload());
@@ -119,12 +119,12 @@ final class MenuModulePayloadsTest {
 
     @Test
     void rejectsUnknownEnumAndOutOfRangeIndicesAndLists() {
-        header(65);
+        header(ModuleDescriptor.MAX_MODULES + 1);
         assertThrows(IllegalArgumentException.class, () -> OPEN_CODEC.decode(buffer));
         header(0);
         buffer.writeVarInt(SlotPlan.MAX_SEGMENTS + 1);
         assertThrows(IllegalArgumentException.class, () -> OPEN_CODEC.decode(buffer));
-        header(64);
+        header(ModuleDescriptor.MAX_MODULES);
         buffer.writeVarLong(0);
         assertThrows(IllegalArgumentException.class, () -> RESYNC_CODEC.decode(buffer));
         header(0);

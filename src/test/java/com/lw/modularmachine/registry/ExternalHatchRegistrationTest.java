@@ -52,7 +52,7 @@ class ExternalHatchRegistrationTest {
     @Test
     void externalModuleLimitMatchesActualMenuAtTheBoundary() {
         var channels = new ArrayList<HatchChannelDeclaration>();
-        for (int i = 0; i < 31; i++) {
+        for (int i = 0; i < ExternalHatchSpec.MAX_MODULES / 2 - 1; i++) {
             channels.add(channel("coolant_" + i, ResourceType.FLUID, HatchDirection.INPUT, "normal"));
         }
         channels.add(channel("power", ResourceType.ENERGY, HatchDirection.INPUT, "ultimate"));
@@ -158,13 +158,13 @@ class ExternalHatchRegistrationTest {
     @Test
     void declarationRejectsModuleAndContainerSlotUpperBounds() {
         var tooManyModules = new ArrayList<HatchChannelDeclaration>();
-        for (int index = 0; index < 32; index++) {
+        for (int index = 0; index < ExternalHatchSpec.MAX_MODULES / 2; index++) {
             tooManyModules.add(channel("fluid_" + index, ResourceType.FLUID, HatchDirection.INPUT, "tiny"));
         }
         var moduleFailure = assertThrows(
                 IllegalArgumentException.class,
                 () -> new ExternalHatchSpec(id("too_many_modules"), tooManyModules));
-        assertTrue(moduleFailure.getMessage().contains("65 modules"));
+        assertTrue(moduleFailure.getMessage().contains((ExternalHatchSpec.MAX_MODULES + 1) + " modules"));
 
         var tooManySlots = new ArrayList<HatchChannelDeclaration>();
         for (int index = 0; index < 32; index++) {

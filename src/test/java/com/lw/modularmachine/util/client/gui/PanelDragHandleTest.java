@@ -114,6 +114,17 @@ class PanelDragHandleTest {
         assertEquals(new ScreenRectangle(10, 20, 80, 60), panel.bounds());
     }
 
+    @Test
+    void cancellingARebuiltPanelDiscardsTheFinalMovement() {
+        assertTrue(handle.mouseClicked(17, 31, 0));
+        now += 300;
+        assertTrue(handle.mouseDragged(27, 41, 0, 10, 10));
+        handle.cancelDrag();
+        assertFalse(handle.isHeld());
+        assertFalse(handle.mouseReleased(190, 140, 0));
+        assertEquals(new ScreenRectangle(20, 30, 80, 60), panel.bounds());
+    }
+
     private static final class Panel implements DraggablePanel {
 
         private int left = 10;

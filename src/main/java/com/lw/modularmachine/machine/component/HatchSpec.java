@@ -11,11 +11,19 @@ import com.lw.modularmachine.config.MachineConfig;
  * Immutable hatch definition. Resolve configurable limits when a host or tooltip
  * needs them.
  */
-public record HatchSpec(HatchKind kind, HatchTier tier, boolean network) implements HatchFeatures {
+public record HatchSpec(HatchKind kind, HatchTier tier, boolean network, int itemSlotLimit) implements HatchFeatures {
 
     private static final int NETWORK_CAPACITY = Integer.MAX_VALUE;
 
+    public HatchSpec(HatchKind kind, HatchTier tier, boolean network) {
+        this(kind, tier, network, network ? NETWORK_CAPACITY : 64);
+    }
+
     public HatchSpec {
+        int defaultLimit = network ? NETWORK_CAPACITY : 64;
+        if (itemSlotLimit != defaultLimit && (network || kind.resource() != ResourceType.ITEM || itemSlotLimit < 1 || itemSlotLimit > 64)) {
+            throw new IllegalArgumentException("Only ordinary item slots accept a custom limit from 1 to 64");
+        }
         if (!network) {
             HatchTier.validateLimits(kind.resource(), tier.capacity(), tier.transferLimit());
         } else if (kind.resource() == ResourceType.ENERGY) {
@@ -61,6 +69,10 @@ public record HatchSpec(HatchKind kind, HatchTier tier, boolean network) impleme
         return network ? networkRows(kind.isInput()) : 1;
     }
 
+    boolean supportsTankGroup() {
+        return !network && (resource() == ResourceType.FLUID || resource() == ResourceType.CHEMICAL);
+    }
+
     public int itemSlots() {
         if (kind.resource() != ResourceType.ITEM) {
             return 0;
@@ -68,8 +80,8 @@ public record HatchSpec(HatchKind kind, HatchTier tier, boolean network) impleme
         return network ? rows() : MachineConfig.itemBusSlots(tier, kind);
     }
 
-    public int itemSlotLimit() {
-        return network ? NETWORK_CAPACITY : 64;
+    public boolean classicItemLayout(int slots, int writable) {
+        return slots == writable && slots == tier.capacity() && HatchTier.ITEMS.contains(tier);
     }
 
     public int fluidCapacity() {

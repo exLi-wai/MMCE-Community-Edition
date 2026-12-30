@@ -11,7 +11,7 @@ public interface HatchFeatures {
 
     int MAX_CHANNEL_ID_LENGTH = 64;
     int MAX_MODULE_NAME_LENGTH = 64;
-    int MAX_MODULES = 64;
+    int MAX_MODULES = 512;
     int MAX_SLOT_SEGMENTS = 128;
     int MAX_CONTAINER_SLOTS = Short.MAX_VALUE;
     int PLAYER_SLOTS = 36;

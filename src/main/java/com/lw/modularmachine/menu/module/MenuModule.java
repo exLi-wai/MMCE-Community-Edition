@@ -1,5 +1,7 @@
 package com.lw.modularmachine.menu.module;
 
+import net.minecraft.network.FriendlyByteBuf;
+
 import java.util.Objects;
 import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
@@ -7,6 +9,16 @@ import java.util.function.Supplier;
 
 /** Only immutable snapshots are encoded. The handler retains its own domain checks. */
 public final class MenuModule<S extends UiBindingSource, A> {
+
+    /** An optional compact update relative to the last successfully published revision. */
+    public interface DeltaState extends UiBindingSource {
+
+        boolean canUpdateFrom(UiBindingSource previous);
+
+        void writeDelta(FriendlyByteBuf buffer);
+
+        DeltaState readDelta(FriendlyByteBuf buffer);
+    }
 
     public record Snapshot<S extends UiBindingSource>(long revision, S value) {
 

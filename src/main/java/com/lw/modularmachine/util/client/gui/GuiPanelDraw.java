@@ -9,6 +9,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
+import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -42,6 +43,25 @@ public final class GuiPanelDraw {
 
     public static void trimmedText(GuiGraphics graphics, Font font, Component label, int x, int y, int maxWidth, int color) {
         graphics.drawString(font, font.plainSubstrByWidth(label.getString(), maxWidth), x, y, color, false);
+    }
+
+    public static void slotQuantity(GuiGraphics graphics, Font font, long count, ScreenRectangle cell) {
+        quantity(graphics, font, compact(count), cell.right(), cell.bottom() - 4, .5F);
+    }
+
+    private static String compact(long value) {
+        if (value < 1000) {
+            return Long.toString(value);
+        }
+        String[] units = { "k", "M", "G", "T", "P", "E" };
+        double scaled = value;
+        int index = -1;
+        do {
+            scaled /= 1000;
+            index++;
+        } while (scaled >= 1000 && index + 1 < units.length);
+
+        return String.format(Locale.ROOT, "%.1f%s", scaled, units[index]);
     }
 
     /** Draws a stack quantity at its right edge on the item overlay layer. */

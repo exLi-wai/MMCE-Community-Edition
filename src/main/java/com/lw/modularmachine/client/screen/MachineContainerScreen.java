@@ -1,10 +1,16 @@
 package com.lw.modularmachine.client.screen;
 
+import com.lw.modularmachine.client.ui.ContainerUiAssembler;
+import com.lw.modularmachine.client.ui.CustomDrawElement;
+import com.lw.modularmachine.client.ui.NativeWidgetElement;
 import com.lw.modularmachine.client.ui.UiBounds;
 import com.lw.modularmachine.client.ui.UiEvent;
 import com.lw.modularmachine.client.ui.UiLayer;
 import com.lw.modularmachine.client.ui.UiRoot;
 import com.lw.modularmachine.client.ui.template.UiTemplateLoader;
+import com.lw.modularmachine.menu.PlayerInventorySlots.Position;
+import com.lw.modularmachine.menu.PositionedSlotMenu;
+import com.lw.modularmachine.menu.module.UiBindingPredicate;
 import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
 
 import net.minecraft.client.gui.GuiGraphics;
@@ -16,16 +22,20 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 
 import java.util.List;
+import java.util.Map;
+import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
 
 /**
  * Shared vanilla slot rendering, template reloads and layered client input for machine containers.
  */
-public abstract class MachineContainerScreen<M extends AbstractContainerMenu> extends AbstractContainerScreen<M> {
+public abstract class MachineContainerScreen<M extends AbstractContainerMenu & PositionedSlotMenu> extends AbstractContainerScreen<M> {
 
     protected static final ResourceLocation NUMERIC_INPUT_TEXTURE = ResourceLocation
             .fromNamespaceAndPath("mmcece", "textures/gui/numeric_input.png");
     protected final ResourceLocation background;
     protected UiRoot uiRoot;
+    private List<NativeWidgetElement> widgets = List.of();
     private float uiPartialTick;
     private long uiGeneration;
     private boolean rebuilding;
@@ -44,16 +54,40 @@ public abstract class MachineContainerScreen<M extends AbstractContainerMenu> ex
     }
 
     protected final void installUi(UiRoot root, UiBounds bounds, long generation) {
+        resetInput();
+        uiRoot = root;
+        uiGeneration = generation;
+        imageWidth = bounds.width();
+        imageHeight = bounds.height();
+    }
+
+    /** Legacy wheel targets cover the screen. Overlays and modal controls retain input priority. */
+    protected final void mountWheel(ContainerUiAssembler ui, UiBindingPredicate visible, IntSupplier maximum, IntConsumer scroll) {
+        var panel = ui.panel();
+        var bounds = panel.bounds();
+        var screen = new UiBounds(-bounds.x(), -bounds.y(), width, height);
+        panel.add(new CustomDrawElement(UiLayer.BEHIND_SLOTS, screen, c -> {}, (event, source, host) -> {
+            if (event.kind() != UiEvent.Kind.SCROLL || event.dy() == 0 || maximum.getAsInt() <= 0) {
+                return false;
+            }
+            scroll.accept(event.dy() > 0 ? 1 : -1);
+            return true;
+        }).visibleWhen(visible));
+    }
+
+    /** Changing modal or layout cancels all outstanding gestures, including the initiating press. */
+    protected final void resetInput() {
         if (uiRoot != null) {
             uiRoot.clearFocus();
         }
         cancelledButtons |= pressedButtons;
         pressedButtons = handledButtons = 0;
+        setFocused(null);
         cancelSlotGesture();
-        uiRoot = root;
-        uiGeneration = generation;
-        imageWidth = bounds.width();
-        imageHeight = bounds.height();
+    }
+
+    protected final boolean gestureInProgress() {
+        return pressedButtons != 0 || isQuickCrafting;
     }
 
     protected final void cancelSlotGesture() {
@@ -73,6 +107,13 @@ public abstract class MachineContainerScreen<M extends AbstractContainerMenu> ex
             rebuildWidgets();
         } finally {
             rebuilding = false;
+        }
+    }
+
+    @Override
+    protected void setInitialFocus() {
+        if (uiRoot == null || !uiRoot.modal()) {
+            super.setInitialFocus();
         }
     }
 
@@ -97,16 +138,47 @@ public abstract class MachineContainerScreen<M extends AbstractContainerMenu> ex
             syncUiSlots();
             boolean modal = root.modal();
             super.render(graphics, modal ? -1000 : mouseX, modal ? -1000 : mouseY, partialTick);
+            // Vanilla buffers tooltip text. Finish all scrolling overlays before submitting it.
+            drawLayer(UiLayer.OVERLAY, graphics, mouseX, mouseY);
             if (!modal) {
                 renderTooltip(graphics, mouseX, mouseY);
             }
-            drawLayer(UiLayer.OVERLAY, graphics, mouseX, mouseY);
         } finally {
             root.endFrame();
         }
     }
 
-    protected void syncUiSlots() {}
+    /** Register vanilla children only after the loader has selected and validated the complete candidate. */
+    protected final void initContainer(ContainerUiAssembler ui, long generation) {
+        installUi(ui.root(), ui.panel().bounds(), generation);
+        super.init();
+        widgets = ui.widgets();
+        for (var element : widgets) {
+            addWidget(element.widget());
+        }
+        syncWidgets();
+    }
+
+    protected final void syncWidgets() {
+        for (var element : widgets) {
+            element.sync(uiRoot.windowBounds(), uiRoot.bindings());
+            var widget = element.widget();
+            if ((!widget.visible || !widget.active) && getFocused() == widget) {
+                setFocused(null);
+            }
+        }
+    }
+
+    protected void syncUiSlots() {
+        publish(uiRoot.slotPositions());
+        syncWidgets();
+    }
+
+    protected void publish(Map<Integer, Position> slots) {
+        if (menu.positionSlots(slots)) {
+            cancelSlotGesture();
+        }
+    }
 
     /** Areas occupied by floating UI elements for JEI and EMI overlays. */
     public List<Rect2i> uiExclusionAreas() {
@@ -176,7 +248,15 @@ public abstract class MachineContainerScreen<M extends AbstractContainerMenu> ex
             handledButtons |= bit;
             return true;
         }
-        return super.mouseClicked(x, y, button);
+        boolean handled = super.mouseClicked(x, y, button);
+        // Vanilla assigns focus and dragging after invoking the native button's action.
+        if ((cancelledButtons & bit) != 0) {
+            setFocused(null);
+            setDragging(false);
+            return true;
+        }
+
+        return handled;
     }
 
     @Override
@@ -220,9 +300,8 @@ public abstract class MachineContainerScreen<M extends AbstractContainerMenu> ex
 
     @Override
     public void removed() {
-        if (uiRoot != null) {
-            uiRoot.clearFocus();
-        }
+        resetInput();
+        widgets = List.of();
         super.removed();
     }
 }

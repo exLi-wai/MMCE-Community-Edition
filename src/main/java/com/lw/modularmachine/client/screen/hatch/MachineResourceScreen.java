@@ -3,6 +3,7 @@ package com.lw.modularmachine.client.screen.hatch;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.client.controller.MachineControllerStatusClient;
 import com.lw.modularmachine.client.resource.ChemicalDisplay;
+import com.lw.modularmachine.client.resource.HatchEnergyBar;
 import com.lw.modularmachine.client.ui.AbsoluteLayer;
 import com.lw.modularmachine.client.ui.CustomDrawElement;
 import com.lw.modularmachine.client.ui.HatchUiAutoAssembler;
@@ -16,13 +17,11 @@ import com.lw.modularmachine.menu.hatch.MachineResourceMenu;
 import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.machine.MachinePayloads;
 import com.lw.modularmachine.util.client.gui.GuiTextures;
-import com.lw.modularmachine.util.minecraft.energy.EnergyDisplay;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 
@@ -31,11 +30,7 @@ import java.util.Map;
 
 public final class MachineResourceScreen extends HatchAutoIoScreen<MachineResourceMenu> {
 
-    private static final GuiTextures.Atlas BAR = new GuiTextures.Atlas(
-            ResourceLocation.fromNamespaceAndPath("mmcece", "textures/gui/guibar.png"),
-            256,
-            256);
-    private static final ScreenRectangle GAUGE = new ScreenRectangle(15, 10, 20, 61);
+    private static final ScreenRectangle GAUGE = new ScreenRectangle(HatchEnergyBar.X, HatchEnergyBar.Y, HatchEnergyBar.WIDTH, HatchEnergyBar.HEIGHT);
 
     public MachineResourceScreen(MachineResourceMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -54,7 +49,7 @@ public final class MachineResourceScreen extends HatchAutoIoScreen<MachineResour
             }
             String property = key.substring(prefix.length());
             String label = property.equals("label") ? gaugeTooltip(status).getFirst().getString() : "";
-            return new HatchMenuModules.Reading(status.amount(), status.capacity(), label).get(property);
+            return new HatchMenuModules.Reading(status.amount(), status.capacity(), label, "", status.transferLimit()).get(property);
         }, singleActions(definition, gauge));
     }
 
@@ -62,8 +57,13 @@ public final class MachineResourceScreen extends HatchAutoIoScreen<MachineResour
     protected void mountLegacy(AbsoluteLayer panel) {
         var area = new UiBounds(GAUGE.left(), GAUGE.top(), GAUGE.width(), GAUGE.height());
         panel.add(new CustomDrawElement(UiLayer.BEHIND_SLOTS, area, context -> {
-            drawGaugeFill(context.graphics());
-            BAR.draw(context.graphics(), 0, 0, 176, 0, GAUGE.width(), GAUGE.height());
+            var status = menu.status();
+            if (status != null && status.kind().resource() == ResourceType.ENERGY) {
+                HatchEnergyBar.draw(context.graphics(), status.amount(), status.capacity());
+            } else {
+                drawGaugeFill(context.graphics());
+                HatchEnergyBar.ticks(context.graphics());
+            }
         }, (event, source, actions) -> event.kind() == UiEvent.Kind.PRESS && event.code() == 0 && menu.hatch().resources().spec().supportsContainer() && interact()));
         panel.add(new CustomDrawElement(UiLayer.OVERLAY, area, context -> {
             if (!isAutoIoPanelOpen() && context.hovered() && menu.status() != null) {
@@ -77,14 +77,12 @@ public final class MachineResourceScreen extends HatchAutoIoScreen<MachineResour
         if (status == null) {
             return;
         }
-        int filled = fillPixels(status.amount(), status.capacity());
+        int filled = HatchEnergyBar.fillPixels(status.amount(), status.capacity());
         if (filled == 0) {
             return;
         }
         int x = 0, y = GAUGE.height() - filled;
-        if (status.kind().resource() == ResourceType.ENERGY) {
-            BAR.draw(graphics, x, y, 196, GAUGE.height() - filled, GAUGE.width(), filled);
-        } else if (status.kind().resource() == ResourceType.CHEMICAL) {
+        if (status.kind().resource() == ResourceType.CHEMICAL) {
             if (!status.chemical().isEmpty()) {
                 ChemicalDisplay.describe(status.chemical()).draw(graphics, x, y, GAUGE.width(), filled);
             }
@@ -94,10 +92,6 @@ public final class MachineResourceScreen extends HatchAutoIoScreen<MachineResour
                 GuiTextures.fluidSprite(graphics, fluid, x, y, GAUGE.width(), filled);
             }
         }
-    }
-
-    private static int fillPixels(long amount, long capacity) {
-        return amount <= 0 || capacity <= 0 ? 0 : (int) Math.min(GAUGE.height(), Math.ceil((double) amount * GAUGE.height() / capacity));
     }
 
     private boolean interact() {
@@ -120,13 +114,7 @@ public final class MachineResourceScreen extends HatchAutoIoScreen<MachineResour
 
     private static List<Component> gaugeTooltip(MachinePayloads.ResourceHatchStatusPayload status) {
         if (status.kind().resource() == ResourceType.ENERGY) {
-            return List.of(
-                    Component.translatable(
-                            "message.mmcece.energy_port_unit",
-                            EnergyDisplay.format(status.amount()),
-                            EnergyDisplay.format(status.capacity()),
-                            EnergyDisplay.format(status.transferLimit()),
-                            EnergyDisplay.unitComponent()));
+            return HatchEnergyBar.tooltip(status.amount(), status.capacity(), status.transferLimit());
         }
         if (status.kind().resource() == ResourceType.CHEMICAL) {
             return List.of(

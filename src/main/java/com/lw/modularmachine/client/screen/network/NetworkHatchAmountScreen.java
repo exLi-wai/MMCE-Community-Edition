@@ -1,6 +1,7 @@
 package com.lw.modularmachine.client.screen.network;
 
 import com.lw.modularmachine.client.screen.IntegerFields;
+import com.lw.modularmachine.client.screen.SlotGrid;
 import com.lw.modularmachine.machine.network.NetworkHatchResource;
 import com.lw.modularmachine.menu.network.NetworkHatchMenu;
 import com.lw.modularmachine.network.hatch.NetworkHatchPayloads;
@@ -31,6 +32,7 @@ final class NetworkHatchAmountScreen extends Screen {
             ResourceLocation.fromNamespaceAndPath("ae2", "textures/guis/text_field.png"),
             128,
             128);
+    private static final SlotGrid RESOURCE = new SlotGrid(23, 53, 1, 1);
     private static final int[] STEPS = { 1, 10, 100, 1000 };
     private static final int[] MODIFIED_STEPS = { 1, 16, 32, 64 };
     private final NetworkHatchMenu menu;
@@ -63,6 +65,7 @@ final class NetworkHatchAmountScreen extends Screen {
 
     @Override
     protected void init() {
+        setDragging(false);
         left = (width - 176) / 2;
         top = (height - 107) / 2;
         String value = amount == null ? Integer.toString(initialAmount) : amount.getValue();
@@ -173,7 +176,7 @@ final class NetworkHatchAmountScreen extends Screen {
             TEXT_FIELD.draw(graphics, 49, 55, 1, fieldV, 64, 12);
             TEXT_FIELD.draw(graphics, 113, 55, 127, fieldV, 1, 12);
             graphics.drawString(font, title, 8, 6, 0x404040, false);
-            NetworkResourceDisplay.drawResource(graphics, font, resource, 1, 23, 53, false);
+            NetworkResourceDisplay.drawResource(graphics, font, resource, 1, RESOURCE.contentBounds(0), false);
         });
     }
 
@@ -185,7 +188,7 @@ final class NetworkHatchAmountScreen extends Screen {
             graphics.renderTooltip(font, Component.translatable("menu.mmcece.network.range"), mouseX, mouseY);
         } else if (back.isMouseOver(mouseX, mouseY)) {
             graphics.renderTooltip(font, back.getMessage(), mouseX, mouseY);
-        } else if (mouseX >= left + 23 && mouseX < left + 39 && mouseY >= top + 53 && mouseY < top + 69) {
+        } else if (RESOURCE.contentAt(mouseX - left, mouseY - top, 1) == 0) {
             graphics.renderTooltip(font, NetworkResourceDisplay.resourceName(resource), mouseX, mouseY);
         }
     }

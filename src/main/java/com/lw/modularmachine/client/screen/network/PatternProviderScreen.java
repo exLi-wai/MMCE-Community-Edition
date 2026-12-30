@@ -43,7 +43,9 @@ public final class PatternProviderScreen extends AuxiliaryScreen<PatternProvider
             ResourceLocation.fromNamespaceAndPath("mmcece", "textures/gui/mepatternprovider.png"), 256, 256);
     private static final UiBounds PATTERNS = new UiBounds(7, 27, 162, 72);
     private static final UiBounds CACHE = new UiBounds(180, 27, 69, 126);
-    private static final SlotGrid CACHE_SLOTS = new SlotGrid(1, 1, PatternProviderPayloads.COLUMNS, VISIBLE_ROWS);
+    private static final SlotGrid CACHE_SLOTS = SlotGrid.fromFrame(0, 0, PatternProviderPayloads.COLUMNS, VISIBLE_ROWS);
+    private static final GuiTextures.SlotFrame CACHE_FRAME = GuiTextures.SlotFrame.atlas(ATLAS, 220, 232);
+    private static final SlotGrid FLUID = new SlotGrid(0, 0, 1, 1);
     private static final UiBounds TRACK = new UiBounds(60, 1, 9, 124);
     private UiBindingPredicate cacheVisible;
     private boolean draggingScroll;
@@ -164,15 +166,15 @@ public final class PatternProviderScreen extends AuxiliaryScreen<PatternProvider
         var cells = NetworkResourceGrid.cells(area, rule.columns(), PATTERN_SLOTS);
         ui.panel().add(new CustomDrawElement(UiLayer.BEHIND_SLOTS, area, c -> {
             for (int index = 0; index < PATTERN_SLOTS; index++) {
-                var cell = cells.cellBounds(index);
+                var cell = cells.contentBounds(index);
                 NetworkHatchAmountWidgets.patternSlotBackground(c.graphics(), cell.left(), cell.top());
             }
         }, (event, source, host) -> {
             if (event.kind() != UiEvent.Kind.PRESS || event.code() != 0 || menu.status() == null) {
                 return false;
             }
-            int selected = cells.indexAt(event.x(), event.y());
-            if (selected < 0 || selected >= PATTERN_SLOTS || !menu.getCarried().isEmpty() || hasShiftDown()) {
+            int selected = cells.contentAt(event.x(), event.y(), PATTERN_SLOTS);
+            if (selected < 0 || !menu.getCarried().isEmpty() || hasShiftDown()) {
                 return false;
             }
             int filter = selected == menu.status().snapshot().selectedSlot() ? ALL_SLOTS : selected;
@@ -180,8 +182,8 @@ public final class PatternProviderScreen extends AuxiliaryScreen<PatternProvider
             return true;
         }).visibleWhen(rule.visible()));
         ui.panel().add(new CustomDrawElement(UiLayer.OVERLAY, area, c -> {
-            int index = cells.indexAt(c.mouseX(), c.mouseY());
-            if (index >= 0 && index < PATTERN_SLOTS && menu.status() != null && menu.getCarried().isEmpty() && !menu.getSlot(index).hasItem()) {
+            int index = cells.contentAt(c.mouseX(), c.mouseY(), PATTERN_SLOTS);
+            if (index >= 0 && menu.status() != null && menu.getCarried().isEmpty() && !menu.getSlot(index).hasItem()) {
                 c.tooltip(List.of(patternFilterHint(index)));
             }
         }).visibleWhen(rule.visible()));
@@ -205,18 +207,14 @@ public final class PatternProviderScreen extends AuxiliaryScreen<PatternProvider
     private void mountFluid(ContainerUiAssembler ui, Action action) {
         var area = fixed(ui, "pattern.fluid", new UiBounds(231, 171, 18, 18));
         var rule = ui.rule("pattern.fluid");
-        var contents = new UiBounds(area.x() + 1, area.y() + 1, 16, 16);
+        var frame = ui.slotFrame(NetworkHatchAmountWidgets.AE_SLOT);
+        var cell = FLUID.contentBounds(0);
+        var contents = new UiBounds(area.x() + SlotGrid.INSET, area.y() + SlotGrid.INSET, cell.width(), cell.height());
         ui.panel().add(new CustomDrawElement(rule.layerOr(UiLayer.BEHIND_SLOTS), contents, c -> {
-            if (!ui.builtIn()) {
-                if (ui.slotStyle() == null) {
-                    NetworkHatchAmountWidgets.slotBackground(c.graphics(), -1, -1);
-                } else {
-                    GuiTextures.blitNineSlice(c.graphics(), ui.slotStyle(), -1, -1, 18, 18);
-                }
-            }
+            frame.draw(c.graphics(), FLUID.frameBounds(0));
             if (menu.status() != null) {
                 var snapshot = menu.status().snapshot();
-                NetworkResourceDisplay.drawResource(c.graphics(), font, snapshot.fluid(), snapshot.fluidAmount(), 0, 0, true);
+                NetworkResourceDisplay.drawResource(c.graphics(), font, snapshot.fluid(), snapshot.fluidAmount(), cell, true);
             }
         }, (event, source, host) -> {
             if (event.kind() != UiEvent.Kind.PRESS || menu.status() == null || event.code() != 0 && event.code() != 1) {
@@ -255,7 +253,7 @@ public final class PatternProviderScreen extends AuxiliaryScreen<PatternProvider
         ui.panel().add(new CustomDrawElement(UiLayer.FOREGROUND, area, c -> {
             int index = cacheEntryAt(c);
             if (index >= 0) {
-                var cell = CACHE_SLOTS.cellBounds(index);
+                var cell = CACHE_SLOTS.contentBounds(index);
                 renderSlotHighlight(c.graphics(), cell.left(), cell.top(), 0);
             }
         }).visibleWhen(rule.visible()));
@@ -283,9 +281,9 @@ public final class PatternProviderScreen extends AuxiliaryScreen<PatternProvider
         var entries = snapshot.entries();
         for (int index = 0; index < entries.size(); index++) {
             var entry = entries.get(index);
-            var cell = CACHE_SLOTS.cellBounds(index);
-            ATLAS.draw(context.graphics(), cell.left() - 1, cell.top() - 1, 220, 232, 18, 18);
-            NetworkResourceDisplay.drawResource(context.graphics(), font, entry.resource(), entry.amount(), cell.left(), cell.top(), true);
+            var cell = CACHE_SLOTS.contentBounds(index);
+            CACHE_FRAME.draw(context.graphics(), CACHE_SLOTS.frameBounds(index));
+            NetworkResourceDisplay.drawResource(context.graphics(), font, entry.resource(), entry.amount(), cell, true);
         }
         int maxRow = maxRow();
         int thumbY = maxRow == 0 ? 0 : (int) ((long) snapshot.firstRow() * 106 / maxRow);
@@ -294,8 +292,8 @@ public final class PatternProviderScreen extends AuxiliaryScreen<PatternProvider
     }
 
     private int cacheEntryAt(UiRenderContext context) {
-        int entry = CACHE_SLOTS.indexAt(context.mouseX(), context.mouseY());
-        return menu.status() != null && entry < menu.status().snapshot().entries().size() ? entry : -1;
+        var status = menu.status();
+        return status == null ? -1 : CACHE_SLOTS.contentAt(context.mouseX(), context.mouseY(), status.snapshot().entries().size());
     }
 
     private boolean cacheInput(UiEvent event) {

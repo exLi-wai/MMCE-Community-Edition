@@ -6,8 +6,12 @@ import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.client.screen.hatch.GroupInputScreen;
 import com.lw.modularmachine.client.screen.hatch.LegacyHatchScreen;
+import com.lw.modularmachine.client.screen.hatch.MachineHatchScreen;
 import com.lw.modularmachine.client.screen.upgrade.UpgradeBusScreen;
+import com.lw.modularmachine.client.ui.ContainerUiAssembler;
+import com.lw.modularmachine.client.ui.UiBlueprint;
 import com.lw.modularmachine.client.ui.UiBounds;
+import com.lw.modularmachine.client.ui.template.UiControls.Action;
 import com.lw.modularmachine.client.ui.template.UiTemplateLoader;
 import com.lw.modularmachine.integration.emi.MachineEmiPlugin;
 import com.lw.modularmachine.integration.emi.recipe.EmiPreviewInput;
@@ -15,15 +19,19 @@ import com.lw.modularmachine.integration.jei.MachineJeiPlugin;
 import com.lw.modularmachine.integration.kubejs.gui.KubeJSGuiClientBridge;
 import com.lw.modularmachine.integration.kubejs.gui.KubeJSGuiInstaller;
 import com.lw.modularmachine.integration.pneumaticcraft.CompressedAirGauge;
+import com.lw.modularmachine.machine.component.HatchBuilder;
 import com.lw.modularmachine.menu.hatch.GroupInputMenu;
 import com.lw.modularmachine.menu.hatch.HatchMenuHost;
 import com.lw.modularmachine.menu.hatch.LegacyHatchMenu;
 import com.lw.modularmachine.menu.hatch.LegacyHatchMenu.Kind;
 import com.lw.modularmachine.menu.hatch.LegacyScreenMenuFactory;
+import com.lw.modularmachine.menu.hatch.MachineHatchMenu;
+import com.lw.modularmachine.menu.module.UiBindingSource;
 import com.lw.modularmachine.menu.upgrade.UpgradeBusMenu;
 import com.lw.modularmachine.network.hatch.GroupInputPayloads;
 import com.lw.modularmachine.network.upgrade.UpgradeBusPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
+import com.lw.modularmachine.util.client.gui.GuiTextures;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.client.KeyMapping;
@@ -33,6 +41,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
@@ -227,7 +236,7 @@ class AuxiliaryScreenTest {
         assertEquals(value, menu.value(index));
     }
 
-    private void render(AuxiliaryScreen<?> screen, int x, int y) {
+    private void render(MachineContainerScreen<?> screen, int x, int y) {
         try (var client = mockStatic(Minecraft.class, CALLS_REAL_METHODS);
                 var buffers = mockConstruction(Tesselator.class);
                 var renderer = mockStatic(RenderSystem.class)) {
@@ -352,7 +361,10 @@ class AuxiliaryScreenTest {
         assertEquals("1", binding(screen, "upgrade.scroll"));
         int x = screen.getGuiLeft() + 160;
         int y = screen.getGuiTop() + 17;
-        screen.mouseClicked(x, y + 106, 0);
+        screen.mouseClicked(x - 4, y + 106, 0);
+        assertEquals("1", binding(screen, "upgrade.scroll"));
+        screen.mouseReleased(x - 4, y + 106, 0);
+        screen.mouseClicked(x + 8, y + 106, 0);
         assertEquals("5", binding(screen, "upgrade.scroll"));
         screen.mouseDragged(x, y + 1, 0, 0, -105);
         assertEquals("0", binding(screen, "upgrade.scroll"));
@@ -377,6 +389,31 @@ class AuxiliaryScreenTest {
         menu.acceptStatus(new UpgradeBusPayloads.Status(1, BlockPos.ZERO, 2, true, List.of(), null, List.of(), 0, List.of(), 2, List.of()));
         click(screen, 195, 24, 0);
         assertEquals("0", binding(screen, "upgrade.scroll"));
+    }
+
+    @Test
+    void inventoryTooltipFollowsTheLastScrollingTankClip() throws Exception {
+        var hatch = mock(MachineHatchBlockEntity.class);
+        var definition = HatchBuilder.create("tanks").fluidInput("water", 100000, 100).build();
+        when(hatch.definition()).thenReturn(definition);
+        when(hatch.getBlockState()).thenReturn(Blocks.STONE.defaultBlockState());
+        when(hatch.getBlockPos()).thenReturn(BlockPos.ZERO);
+        var menu = construct(MachineRegistries.HATCH_MENU, () -> MachineHatchMenu.combined(1, inventory, hatch, null));
+        var screen = new MachineHatchScreen(menu, inventory, Component.empty());
+        screen.init(minecraft, 400, 300);
+        var stack = new ItemStack(Items.IRON_INGOT);
+        inventory.setItem(9, stack);
+        int x = screen.getGuiLeft() + menu.slots.getFirst().x + 4;
+        int y = screen.getGuiTop() + menu.slots.getFirst().y + 4;
+        // Avoid querying native keyboard state in the headless client.
+        try (var tooltips = mockStatic(Screen.class)) {
+            tooltips.when(() -> Screen.getTooltipFromItem(minecraft, stack)).thenReturn(List.of(stack.getHoverName()));
+            render(screen, x, y);
+        }
+        var order = inOrder(graphics);
+        order.verify(graphics, atLeastOnce()).disableScissor();
+        order.verify(graphics).renderTooltip(eq(font), anyList(), any(), same(stack), eq(x), eq(y));
+        order.verify(graphics, never()).enableScissor(anyInt(), anyInt(), anyInt(), anyInt());
     }
 
     @Test
@@ -513,6 +550,28 @@ class AuxiliaryScreenTest {
         for (var key : List.of("title", "tooltip", "value")) {
             verify(graphics).drawString(font, Component.translatable("menu.mmcece.group." + key), 0, 0, 0xFFFFFF, true);
         }
+    }
+
+    @Test
+    void namedWidgetsAreLocalToEachCandidateAndIndependentOfRegistrationOrder() {
+        var bounds = new UiBounds(0, 0, 176, 166);
+        var atlas = new GuiTextures.Atlas(BLOCK, 256, 256);
+        var first = new ContainerUiAssembler(UiBlueprint.DEFAULT, bounds, atlas, 400, 300, UiBindingSource.EMPTY);
+        var second = new ContainerUiAssembler(UiBlueprint.DEFAULT, bounds, atlas, 400, 300, UiBindingSource.EMPTY);
+        var toggle = new UiBounds(119, 60, 50, 20);
+        first.button("toggle", Component.empty(), toggle, Action.DISABLED);
+        IntegerFields.mount(first, font, Component.empty(), () -> true);
+        IntegerFields.mount(second, font, Component.empty(), () -> true);
+
+        var field = first.widget("input", EditBox.class);
+        field.setValue("57");
+        assertSame(first.widget("toggle", Button.class), first.widgets().getFirst().widget());
+        assertSame(field, first.widgets().getLast().widget());
+        assertEquals("", second.widget("input", EditBox.class).getValue());
+        assertThrows(IllegalArgumentException.class, () -> second.widget("toggle", Button.class));
+        assertThrows(IllegalArgumentException.class, () -> IntegerFields.mount(first, font, Component.empty(), () -> true));
+        assertEquals("57", first.widget("input", EditBox.class).getValue());
+        assertEquals(2, first.widgets().size());
     }
 
     @Test

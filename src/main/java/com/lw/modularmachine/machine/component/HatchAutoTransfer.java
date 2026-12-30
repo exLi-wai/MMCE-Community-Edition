@@ -26,6 +26,8 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectOpenCustomHashMap;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -86,48 +88,115 @@ public final class HatchAutoTransfer {
         this.hatch = hatch;
     }
 
-    /** One complete legacy work allowance per physical host. Only eligible channels take a turn. */
+    /** One work allowance per physical host. A hundred tanks take the same turn as one declaration. */
     public static final class Schedule {
 
-        private final List<HatchChannel> channels;
+        private final @Nullable ResourceHatchComponent single;
+        private final List<Declaration> declarations;
         private int next;
         private long lastTick = Long.MIN_VALUE;
 
         public Schedule(List<HatchChannel> channels) {
-            this.channels = List.copyOf(channels);
+            if (channels.size() == 1) {
+                single = channels.getFirst().resources();
+                declarations = List.of();
+                return;
+            }
+            single = null;
+            var groups = new LinkedHashMap<HatchConfigurationState, List<ResourceHatchComponent>>();
+            for (var channel : channels) {
+                var member = channel.resources();
+                groups.computeIfAbsent(member.configuration(), ignored -> new ArrayList<>()).add(member);
+            }
+            declarations = groups.values().stream().map(Declaration::new).toList();
         }
 
         public void tick(ServerLevel level) {
-            if (channels.size() == 1) {
-                var hatch = channels.getFirst().resources();
-                hatch.autoTransfer().tick(level, hatch.configuration().autoIoMask());
+            if (single != null) {
+                single.autoTransfer().tick(level, single.configuration().autoIoMask());
                 return;
             }
             var selected = claim(level.getGameTime());
             if (selected != null) {
-                selected.autoTransfer().tick(level, effectiveMask(selected));
+                selected.hatch().autoTransfer().tick(level, selected.mask());
             }
         }
 
+        record Turn(ResourceHatchComponent hatch, int mask) {}
+
         @Nullable
-        ResourceHatchComponent claim(long tick) {
+        Turn claim(long tick) {
             if (tick == lastTick) {
                 return null;
             }
             lastTick = tick;
-            for (int i = 0; i < channels.size(); i++) {
-                var candidate = channels.get(next).resources();
-                next = (next + 1) % channels.size();
-                if (!candidate.resourceTransactionInProgress() && effectiveMask(candidate) != 0) {
+            for (int i = 0; i < declarations.size(); i++) {
+                var candidate = declarations.get(next).claim();
+                next = (next + 1) % declarations.size();
+                if (candidate != null) {
                     return candidate;
                 }
             }
             return null;
         }
+
+        private static final class Declaration {
+
+            private final List<ResourceHatchComponent> members;
+            private final int[] nextTank;
+            private int nextFace;
+
+            private Declaration(List<ResourceHatchComponent> members) {
+                this.members = members;
+                nextTank = members.size() > 1 ? new int[FACES.length] : null;
+            }
+
+            @Nullable
+            private Turn claim() {
+                var first = members.getFirst();
+                int mask = configuredMask(first);
+                if (mask == 0) {
+                    return null;
+                }
+                if (nextTank == null) {
+                    return ready(first) ? new Turn(first, mask) : null;
+                }
+                // Each face visits every local tank, even when the face and tank counts share a divisor.
+                int face = nextFace;
+                while ((mask & (1 << face)) == 0) {
+                    face = (face + 1) % FACES.length;
+                }
+                for (int i = 0; i < members.size(); i++) {
+                    int index = nextTank[face];
+                    var member = members.get(index);
+                    nextTank[face] = (index + 1) % members.size();
+                    if (ready(member)) {
+                        nextFace = (face + 1) % FACES.length;
+                        return new Turn(member, 1 << face);
+                    }
+                }
+                return null;
+            }
+
+            private static boolean ready(ResourceHatchComponent member) {
+                if (!member.storage().available()) {
+                    return false;
+                }
+                return switch (member.kind()) {
+                    case FLUID_INPUT, CHEMICAL_INPUT -> member.displayAmount() < member.tankCapacity(0);
+                    case FLUID_OUTPUT, CHEMICAL_OUTPUT -> member.displayAmount() > 0;
+                    default -> true;
+                };
+            }
+        }
+    }
+
+    static int effectiveMask(ResourceHatchComponent hatch) {
+        return hatch.schemaSupported() ? configuredMask(hatch) : 0;
     }
 
     // Keep conflicting faces directional across ticks. Even faces pull, odd faces push.
-    static int effectiveMask(ResourceHatchComponent hatch) {
+    private static int configuredMask(ResourceHatchComponent hatch) {
         int mask = hatch.configuration().autoIoMask();
         var channels = hatch.host().hatchChannels();
         if (mask == 0 || channels.size() == 1) {
@@ -178,7 +247,7 @@ public final class HatchAutoTransfer {
             for (int n = 0; n < FACES.length; n++) {
                 int index = (first + n) % FACES.length;
                 var face = FACES[index];
-                if (!enabled(hatch, face)) {
+                if ((mask & (1 << index)) == 0) {
                     continue;
                 }
                 if (energy && energyAvailable(hatch).isZero()) {

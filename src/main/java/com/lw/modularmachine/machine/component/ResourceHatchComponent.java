@@ -47,7 +47,7 @@ public class ResourceHatchComponent implements BlockEntityComponent, HatchChanne
                                 IntFunction<ChemicalStackData> extraChemical) {}
 
     private final @Nullable NetworkAccess network;
-    private final HatchConfigurationState configuration;
+    private final @Nullable HatchConfigurationState ownedConfiguration;
     private final StorageComponent storage;
     private final HatchResourceAccess.Adapter adapter;
     private final @Nullable HatchAutoTransfer autoTransfer;
@@ -81,7 +81,7 @@ public class ResourceHatchComponent implements BlockEntityComponent, HatchChanne
             throw new IllegalArgumentException("Network access must match the port definition");
         }
         autoTransfer = network == null ? new HatchAutoTransfer(this) : null;
-        configuration = new HatchConfigurationState(this);
+        ownedConfiguration = channel.isGroupHead() ? new HatchConfigurationState(this) : null;
         var binding = new HatchStorageHost();
         var access = spec.kind().isInput() ? StorageAccess.INPUT : StorageAccess.OUTPUT;
         String storageKey = channel.storageKey();
@@ -170,10 +170,13 @@ public class ResourceHatchComponent implements BlockEntityComponent, HatchChanne
             }
             boolean previouslySupported = schemaSupported();
             var restoreGroup = host.inputGroup().prepareChannel(tag, data, spec());
-            var restoreFaces = configuration.prepareLoad(data, tag.contains(channel.storageKey(), Tag.TAG_COMPOUND));
+            // Secondary tanks restore contents only. Their old per-tank masks must never override the declaration.
+            var restoreFaces = ownedConfiguration == null ? null : ownedConfiguration.prepareLoad(data, tag.contains(channel.storageKey(), Tag.TAG_COMPOUND));
             return new PreparedLoad(() -> {
                 restoreGroup.run();
-                restoreFaces.run();
+                if (restoreFaces != null) {
+                    restoreFaces.run();
+                }
                 unsupportedData = null;
             }, () -> {
                 if (!previouslySupported) {
@@ -268,7 +271,11 @@ public class ResourceHatchComponent implements BlockEntityComponent, HatchChanne
     }
 
     public HatchConfigurationState configuration() {
-        return configuration;
+        if (ownedConfiguration != null) {
+            return ownedConfiguration;
+        }
+        // Resolve after host assembly so an explicit member may precede its declaration.
+        return host.resources(channel.displayGroupId()).configuration();
     }
 
     private <T extends StorageComponent> T requireStorage(Class<T> type) {
@@ -377,7 +384,9 @@ public class ResourceHatchComponent implements BlockEntityComponent, HatchChanne
         if (host.hatchChannels().size() == 1) {
             host.inputGroup().writeFields(data);
         }
-        configuration.save(data);
+        if (ownedConfiguration != null) {
+            ownedConfiguration.save(data);
+        }
         tag.put(channel.storageKey(), data);
     }
 
@@ -388,6 +397,10 @@ public class ResourceHatchComponent implements BlockEntityComponent, HatchChanne
 
     public long tankCapacity(int index) {
         return storage instanceof StorageGauge gauge ? gauge.capacity(index) : 0;
+    }
+
+    public boolean gaugeAvailable() {
+        return schemaSupported() && storage instanceof StorageGauge && storage.available();
     }
 
     public StorageGauge.Snapshot displayContents() {

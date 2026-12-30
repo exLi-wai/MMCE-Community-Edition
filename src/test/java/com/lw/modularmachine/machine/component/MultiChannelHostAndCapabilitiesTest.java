@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.component;
 
+import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.api.hatch.HatchTier;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
@@ -16,6 +17,8 @@ import com.lw.modularmachine.menu.hatch.GroupInputMenu;
 import com.lw.modularmachine.menu.hatch.HatchItemSlots;
 import com.lw.modularmachine.menu.hatch.HatchMenuModules;
 import com.lw.modularmachine.menu.hatch.MachineHatchMenu;
+import com.lw.modularmachine.menu.module.UiBindingValue.BooleanValue;
+import com.lw.modularmachine.menu.module.UiBindingValue.FluidValue;
 import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.appearance.MachineColorPayloads;
 import com.lw.modularmachine.network.gui.MenuModulePayloads;
@@ -27,9 +30,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.TickTask;
@@ -40,6 +46,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.DyedItemColor;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.material.Fluids;
@@ -49,6 +56,7 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidUtil;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.capability.IFluidHandlerItem;
+import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.registries.DeferredHolder;
 
@@ -73,6 +81,7 @@ class MultiChannelHostAndCapabilitiesTest {
     private static final HatchDefinition MIXED = INPUT.fluidInput("fluids", HatchTier.FLUIDS.get(2)).build();
     private static final HatchDefinition DUPLEX = INPUT.itemOutput("out", TINY).build();
     private static RegistryAccess registries;
+    private static RegistryAccess syncedRegistries;
 
     @BeforeAll
     static void bootstrap() {
@@ -82,6 +91,12 @@ class MultiChannelHostAndCapabilitiesTest {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
         registries = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
+        // Headless bootstrap skips NeoForge's registry sync flags. Keep the actual IDs and codecs.
+        var fluids = spy(BuiltInRegistries.FLUID);
+        var components = spy(BuiltInRegistries.DATA_COMPONENT_TYPE);
+        doReturn(true).when(fluids).doesSync();
+        doReturn(true).when(components).doesSync();
+        syncedRegistries = new RegistryAccess.ImmutableRegistryAccess(List.of(fluids, components));
     }
 
     private static MachineHatchBlockEntity host(HatchDefinition definition) {
@@ -89,6 +104,7 @@ class MultiChannelHostAndCapabilitiesTest {
         var level = mock(ServerLevel.class);
         var server = mock(MinecraftServer.class);
         when(level.getServer()).thenReturn(server);
+        when(level.registryAccess()).thenReturn(syncedRegistries);
         when(server.isSameThread()).thenReturn(true);
         when(level.hasChunkAt(BlockPos.ZERO)).thenReturn(true);
         when(level.getBlockEntity(BlockPos.ZERO)).thenReturn(host);
@@ -573,7 +589,7 @@ class MultiChannelHostAndCapabilitiesTest {
     private static MenuModulePayloads.ResultCode clickGroupModule(MachineHatchBlockEntity hatch, ServerPlayer viewer) {
         var plan = HatchItemSlots.capture(hatch).plan();
         var server = HatchMenuModules.combined(3, plan, hatch, viewer);
-        var client = HatchMenuModules.view(plan, hatch.definition());
+        var client = HatchMenuModules.view(plan, hatch.definition(), syncedRegistries);
         client.accept(server.open());
         server.broadcast(1, client::accept);
         var group = HatchMenuModules.descriptors(hatch.definition()).stream()
@@ -729,7 +745,7 @@ class MultiChannelHostAndCapabilitiesTest {
         var input = hatch.resources("items");
         var output = hatch.resources("out");
         for (long tick = 0; tick < 10; tick++) {
-            assertSame(tick % 2 == 0 ? input : output, schedule.claim(tick));
+            assertSame(tick % 2 == 0 ? input : output, schedule.claim(tick).hatch());
             assertNull(schedule.claim(tick));
             for (var face : Direction.values()) {
                 assertNotEquals(HatchAutoTransfer.enabled(input, face), HatchAutoTransfer.enabled(output, face));
@@ -737,8 +753,8 @@ class MultiChannelHostAndCapabilitiesTest {
         }
         assertTrue(output.configuration().setAutoIoMask(0));
         assertEquals(63, HatchAutoTransfer.effectiveMask(input));
-        assertSame(input, schedule.claim(10));
-        assertSame(input, schedule.claim(11));
+        assertSame(input, schedule.claim(10).hatch());
+        assertSame(input, schedule.claim(11).hatch());
         assertTrue(input.configuration().setAutoIoMask(0));
         assertNull(schedule.claim(12));
         assertTrue(HatchCapabilities.items(hatch).insertItem(0, new ItemStack(Items.STONE), false).isEmpty());
@@ -772,6 +788,403 @@ class MultiChannelHostAndCapabilitiesTest {
     }
 
     @Test
+    void damagedSecondaryTankOnlyDisablesItsOwnAutoIoDeclaration() {
+        var definition = HatchBuilder.create("water").fluidInput("in", 2000, 2).fluidInput("other", 2000).build();
+        var hatch = host(definition);
+        var raw = damageChannel(hatch, "in_2");
+        var settings = hatch.resources("in").configuration();
+        long revision = settings.autoIoRevision();
+        var plan = HatchItemSlots.capture(hatch).plan();
+        var server = HatchMenuModules.combined(1, plan, hatch, groupViewer(hatch));
+        var client = HatchMenuModules.view(plan, definition, syncedRegistries);
+        client.accept(server.open());
+        server.broadcast(1, client::accept);
+        assertEquals(new BooleanValue(false), client.get("io_in.editable"));
+        assertEquals(new BooleanValue(true), client.get("io_other.editable"));
+        var data = HatchMenuModules.AUTO_IO.encodeAction(HatchMenuModules.SET_FACE, new HatchMenuModules.SetFace(Direction.UP, true));
+        var io = client.descriptors().stream().filter(d -> d.instanceId().equals("io_in")).findFirst().orElseThrow();
+        var request = client.request(io.moduleIndex(), HatchMenuModules.SET_FACE, data);
+        assertEquals(MenuModulePayloads.ResultCode.REJECTED, server.apply(request, 2).code());
+        assertFalse(settings.setAutoIoEnabled(Direction.UP, true, revision));
+        assertEquals(revision, settings.autoIoRevision());
+        assertEquals(0, settings.autoIoMask());
+        assertEquals(raw, hatch.saveWithoutMetadata(registries).get("mmcece_in_2"));
+    }
+
+    @Test
+    void autoIoEditabilityFollowsTemporaryTankLocksWithoutChangingTheFaceRevision() {
+        var definition = HatchBuilder.create("water").fluidInput("in", 2000, 2).build();
+        var hatch = host(definition);
+        var plan = HatchItemSlots.capture(hatch).plan();
+        var server = HatchMenuModules.combined(1, plan, hatch, groupViewer(hatch));
+        var client = HatchMenuModules.view(plan, definition, syncedRegistries);
+        client.accept(server.open());
+        server.broadcast(1, client::accept);
+        assertEquals(new BooleanValue(true), client.get("io_in.editable"));
+        var settings = hatch.resources("in").configuration();
+        long revision = settings.autoIoRevision();
+        var second = hatch.resources("in_2");
+        try (var lease = second.fluids().acquire(second.resourceRevision(), 0)) {
+            server.broadcast(2, client::accept);
+            assertEquals(new BooleanValue(false), client.get("io_in.editable"));
+            assertFalse(settings.setAutoIoEnabled(Direction.UP, true, revision));
+            lease.resolve(false);
+        }
+        server.broadcast(3, client::accept);
+        assertEquals(new BooleanValue(true), client.get("io_in.editable"));
+        assertEquals(revision, settings.autoIoRevision());
+        assertTrue(settings.setAutoIoEnabled(Direction.UP, true, revision));
+        assertTrue(second.configuration().autoIoEnabled(Direction.UP));
+    }
+
+    @Test
+    void hundredTankInputsRoundTripTheirLastSlotsAndSharedGroup() {
+        var definition = HatchBuilder.create("quad_input_hatch")
+                .fluidInput("fluid", 100000, 100)
+                .itemInput("items", 64)
+                .chemicalInput("chemical", 100000, 100)
+                .energyInput("energy", 1000000, 100).build();
+        assertEquals(202, definition.channels().size());
+        assertEquals(List.of("fluid", "items", "chemical", "energy"), List.copyOf(definition.displayGroups().keySet()));
+        var hatch = host(definition);
+        var slots = HatchItemSlots.capture(hatch);
+        assertEquals(64, slots.count());
+        assertEquals(100000, hatch.resources("fluid_100").fluids().fill(new FluidStack(Fluids.WATER, 100000), IFluidHandler.FluidAction.EXECUTE));
+        assertTrue(hatch.inputGroup().configureInputGroup(7, 0));
+        var viewer = mock(ServerPlayer.class);
+        var level = (ServerLevel) hatch.getLevel();
+        when(viewer.level()).thenReturn(level);
+        when(viewer.mayBuild()).thenReturn(true);
+        when(level.mayInteract(viewer, BlockPos.ZERO)).thenReturn(true);
+        var server = HatchMenuModules.combined(3, slots.plan(), hatch, viewer);
+        var client = HatchMenuModules.view(slots.plan(), definition, syncedRegistries);
+        assertEquals(205, client.descriptors().size());
+        assertEquals(List.of("io_fluid", "io_items", "io_chemical"), client.descriptors().stream()
+                .map(descriptor -> descriptor.instanceId()).filter(id -> id.startsWith("io_")).toList());
+        var buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            MenuModulePayloads.OPEN_CODEC.encode(buffer, server.open());
+            client.accept(MenuModulePayloads.OPEN_CODEC.decode(buffer));
+            assertFalse(buffer.isReadable());
+        } finally {
+            buffer.release();
+        }
+        for (int tick = 1; tick <= 4; tick++) {
+            server.broadcast(tick, client::accept);
+        }
+        assertEquals(100000, client.integer("gauge_fluid_100.amount"));
+        assertEquals(0, client.integer("gauge_fluid.amount"));
+        assertEquals(100000, client.integer("gauge_chemical_100.capacity"));
+        assertEquals(1000000, client.integer("gauge_energy.capacity"));
+        assertEquals(7, client.integer("input_group.value"));
+        var data = HatchMenuModules.AUTO_IO.encodeAction(HatchMenuModules.SET_FACE, new HatchMenuModules.SetFace(Direction.UP, true));
+        assertEquals("io_chemical", client.descriptors().get(103).instanceId());
+        assertEquals(MenuModulePayloads.ResultCode.OK, server.apply(client.request(103, HatchMenuModules.SET_FACE, data), 5).code());
+        server.broadcast(6, client::accept);
+        assertEquals(2, client.integer("io_chemical.mask"));
+        assertEquals(0, client.integer("io_fluid.mask"));
+        assertEquals(63, client.integer("io_items.mask"));
+        assertSame(hatch.resources("chemical").configuration(), hatch.resources("chemical_100").configuration());
+        assertTrue(HatchAutoTransfer.enabled(hatch.resources("chemical_100"), Direction.UP));
+        assertFalse(hatch.resources("chemical_100").configuration().setAutoIoEnabled(Direction.UP, false, 0));
+        var copy = host(definition);
+        var saved = hatch.saveWithoutMetadata(registries);
+        assertEquals(2, saved.getCompound("mmcece_chemical").getInt("auto_io_faces"));
+        assertFalse(saved.getCompound("mmcece_chemical_100").contains("auto_io_faces"));
+        copy.loadWithComponents(saved, registries);
+        assertEquals(100000, copy.resources("fluid_100").displayContents().amount());
+        assertEquals(2, copy.resources("chemical_100").configuration().autoIoMask());
+        assertEquals(1, copy.resources("chemical").configuration().autoIoRevision());
+    }
+
+    @Test
+    void allFacesReachSouthAndUpWithoutWaitingForOneHundredTanks() {
+        var hatch = host(HatchBuilder.create("quad").fluidInput("water", 100000, 100)
+                .itemInput("items", 64).chemicalInput("gas", 100000, 100).energyInput("energy", 1000000, 100).build());
+        var schedule = new HatchAutoTransfer.Schedule(hatch.hatchChannels());
+        assertTrue(hatch.resources("water").configuration().setAutoIoMask(63));
+        assertTrue(hatch.resources("gas").configuration().setAutoIoMask(63));
+        var water = hatch.resources("water");
+        water.fluids().fill(new FluidStack(Fluids.WATER, 100000), IFluidHandler.FluidAction.EXECUTE);
+        try (var lease = hatch.resources("gas").chemicals().acquire(hatch.resources("gas").resourceRevision(), 0)) {
+            for (int i = 0; i < 12; i++) {
+                var fluid = schedule.claim(4L * i);
+                assertNull(schedule.claim(4L * i));
+                assertSame(hatch.resources("items"), schedule.claim(4L * i + 1).hatch());
+                var chemical = schedule.claim(4L * i + 2);
+                var energy = schedule.claim(4L * i + 3);
+                assertSame(hatch.resources("energy"), energy.hatch());
+                assertEquals(HatchConfigurationState.ALL_AUTO_IO_FACES, energy.mask());
+                int tank = 2 + i / 6;
+                assertSame(hatch.resources("water_" + tank), fluid.hatch());
+                assertSame(hatch.resources("gas_" + tank), chemical.hatch());
+                assertEquals(1 << (i % 6), fluid.mask());
+                assertEquals(fluid.mask(), chemical.mask());
+            }
+            lease.resolve(false);
+        }
+    }
+
+    @Test
+    void sharedFacesPullAndPushThroughTheSecondFluidTankAndStopTogether() {
+        var hatch = host(HatchBuilder.create("water").fluidInput("in", 2000, 2).fluidOutput("out", 2000, 2).build());
+        var level = (ServerLevel) hatch.getLevel();
+        var source = new FluidTank(4000);
+        var destination = new FluidTank(4000);
+        source.fill(new FluidStack(Fluids.WATER, 4000), IFluidHandler.FluidAction.EXECUTE);
+        when(level.hasChunkAt(BlockPos.ZERO.below())).thenReturn(true);
+        when(level.hasChunkAt(BlockPos.ZERO.above())).thenReturn(true);
+        when(level.getCapability(Capabilities.FluidHandler.BLOCK, BlockPos.ZERO.below(), Direction.UP)).thenReturn(source);
+        when(level.getCapability(Capabilities.FluidHandler.BLOCK, BlockPos.ZERO.above(), Direction.DOWN)).thenReturn(destination);
+        var lastOutput = hatch.resources("out_2");
+        try (var lease = lastOutput.fluids().acquire(lastOutput.resourceRevision(), 0)) {
+            lease.replacePrepared(new FluidStack(Fluids.LAVA, 1500));
+            lease.resolve(true);
+            lease.publish();
+        }
+        var pull = hatch.resources("in").configuration();
+        var push = hatch.resources("out").configuration();
+        assertTrue(pull.setAutoIoEnabled(Direction.DOWN, true));
+        assertTrue(push.setAutoIoEnabled(Direction.UP, true));
+        for (long tick = 1; tick <= 4; tick++) {
+            when(level.getGameTime()).thenReturn(tick);
+            hatch.serverTick();
+        }
+        assertEquals(1000, hatch.resources("in").fluidTank().getFluidAmount());
+        assertEquals(1000, hatch.resources("in_2").fluidTank().getFluidAmount());
+        assertEquals(0, lastOutput.fluidTank().getFluidAmount());
+        assertTrue(pull.setAutoIoEnabled(Direction.DOWN, false));
+        assertTrue(push.setAutoIoEnabled(Direction.UP, false));
+        for (long tick = 5; tick <= 8; tick++) {
+            when(level.getGameTime()).thenReturn(tick);
+            hatch.serverTick();
+        }
+        assertEquals(2000, source.getFluidAmount());
+        assertEquals(1500, destination.getFluidAmount());
+        assertEquals(Fluids.LAVA, destination.getFluid().getFluid());
+    }
+
+    @Test
+    void explicitTankBeforeHeadCannotOverwriteSharedFacesOnLoad() {
+        var spec = new HatchSpec(HatchKind.FLUID_INPUT, HatchTier.FLUIDS.getFirst(), false);
+        var definition = HatchBuilder.create("water")
+                .channel(new HatchChannelSpec("spare", spec, "extra", "in"))
+                .channel("in", spec, "main").build();
+        var hatch = host(definition);
+        var spare = hatch.resources("spare");
+        assertSame(hatch.resources("in").configuration(), spare.configuration());
+        assertTrue(spare.configuration().setAutoIoMask(4));
+        assertEquals(50, spare.fluids().fill(new FluidStack(Fluids.WATER, 50), IFluidHandler.FluidAction.EXECUTE));
+        var saved = hatch.saveWithoutMetadata(registries);
+        saved.getCompound("extra").putInt("auto_io_faces", 8);
+        var copy = host(definition);
+        copy.loadWithComponents(saved, registries);
+        assertEquals(4, HatchAutoTransfer.effectiveMask(copy.resources("spare")));
+        assertEquals(50, copy.resources("spare").fluidTank().getFluidAmount());
+        assertFalse(copy.saveWithoutMetadata(registries).getCompound("extra").contains("auto_io_faces"));
+        saved.getCompound("extra").putInt("schema", 99);
+        copy.loadWithComponents(saved, registries);
+        assertEquals(0, HatchAutoTransfer.effectiveMask(copy.resources("spare")));
+        assertEquals(4, HatchAutoTransfer.effectiveMask(copy.resources("in")));
+        assertEquals(saved.getCompound("extra"), copy.saveWithoutMetadata(registries).getCompound("extra"));
+    }
+
+    @Test
+    void chemicalAdapterReceivesEachTankWithTheDirectionOfItsDeclaration() {
+        var hatch = host(HatchBuilder.create("gas").chemicalInput("in", 1000, 2).chemicalOutput("out", 1000, 2).build());
+        var level = (ServerLevel) hatch.getLevel();
+        when(level.hasChunkAt(BlockPos.ZERO.below())).thenReturn(true);
+        when(level.hasChunkAt(BlockPos.ZERO.above())).thenReturn(true);
+        assertTrue(hatch.resources("in").configuration().setAutoIoEnabled(Direction.DOWN, true));
+        assertTrue(hatch.resources("out").configuration().setAutoIoEnabled(Direction.UP, true));
+        stockChemical(hatch.resources("out"));
+        stockChemical(hatch.resources("out_2"));
+        try (var platform = mockStatic(ChemicalPlatform.class)) {
+            for (long tick = 1; tick <= 4; tick++) {
+                when(level.getGameTime()).thenReturn(tick);
+                hatch.serverTick();
+            }
+            platform.verify(() -> ChemicalPlatform.transferAdjacent(level, hatch.resources("in"), BlockPos.ZERO.below(), Direction.DOWN, 0));
+            platform.verify(() -> ChemicalPlatform.transferAdjacent(level, hatch.resources("in_2"), BlockPos.ZERO.below(), Direction.DOWN, 0));
+            platform.verify(() -> ChemicalPlatform.transferAdjacent(level, hatch.resources("out"), BlockPos.ZERO.above(), Direction.UP, 0));
+            platform.verify(() -> ChemicalPlatform.transferAdjacent(level, hatch.resources("out_2"), BlockPos.ZERO.above(), Direction.UP, 0));
+            platform.verifyNoMoreInteractions();
+        }
+    }
+
+    private static void stockChemical(ResourceHatchComponent output) {
+        try (var lease = output.chemicals().acquire(output.resourceRevision(), 0)) {
+            assertTrue(lease.fillExact(new ChemicalStackData(ResourceLocation.parse("mekanism:hydrogen"), 1000)));
+            lease.resolve(true);
+            lease.publish();
+        }
+    }
+
+    @Test
+    void groupedTransfersRotateThroughTanksAndKeepSeparateDeclarationsIndependent() {
+        var definition = HatchBuilder.create("tanks").fluidInput("in", 1000, 2).fluidInput("in_3", 1000, 2)
+                .fluidOutput("out", 1000, 2).chemicalOutput("gas", 1000, 2).build();
+        var hatch = host(definition);
+        var input = hatch.resources("in");
+        var second = hatch.resources("in_2");
+        var other = hatch.resources("in_3");
+        var output = hatch.resources("out");
+        var gas = hatch.resources("gas");
+        var schedule = new HatchAutoTransfer.Schedule(hatch.hatchChannels());
+        assertTrue(input.configuration().setAutoIoMask(3));
+        assertSame(input, schedule.claim(1).hatch());
+        assertNull(schedule.claim(1));
+        assertSame(input, schedule.claim(2).hatch());
+        assertSame(second, schedule.claim(3).hatch());
+        assertEquals(0, HatchAutoTransfer.effectiveMask(other));
+        try (var lease = second.fluids().acquire(second.resourceRevision(), 0)) {
+            assertFalse(input.configuration().setAutoIoMask(0));
+            assertTrue(output.configuration().setAutoIoMask(3));
+            assertTrue(gas.configuration().setAutoIoMask(4));
+            lease.resolve(false);
+            lease.publish();
+        }
+        assertEquals(1, HatchAutoTransfer.effectiveMask(second));
+        assertEquals(2, HatchAutoTransfer.effectiveMask(hatch.resources("out_2")));
+        assertEquals(4, HatchAutoTransfer.effectiveMask(hatch.resources("gas_2")));
+        assertTrue(second.configuration().setAutoIoMask(0));
+        assertEquals(0, HatchAutoTransfer.effectiveMask(input));
+        assertEquals(3, HatchAutoTransfer.effectiveMask(output));
+        assertNull(schedule.claim(4));
+        for (var member : List.of(output, hatch.resources("out_2"))) {
+            try (var lease = member.fluids().acquire(member.resourceRevision(), 0)) {
+                lease.replacePrepared(new FluidStack(Fluids.WATER, 1000));
+                lease.resolve(true);
+                lease.publish();
+            }
+        }
+        stockChemical(gas);
+        stockChemical(hatch.resources("gas_2"));
+        assertSame(output, schedule.claim(5).hatch());
+        assertSame(gas, schedule.claim(6).hatch());
+        assertSame(output, schedule.claim(7).hatch());
+        assertSame(hatch.resources("gas_2"), schedule.claim(8).hatch());
+        assertSame(hatch.resources("out_2"), schedule.claim(9).hatch());
+    }
+
+    private static void replaceFluid(ResourceHatchComponent channel, FluidStack stack) {
+        try (var lease = channel.fluids().acquire(channel.resourceRevision(), 0)) {
+            lease.replacePrepared(stack);
+            lease.resolve(true);
+            lease.publish();
+        }
+    }
+
+    @Test
+    void oversizedFluidDisplayKeepsAmountAndRecoversOnReplacement() {
+        var hatch = host(MIXED);
+        var plan = HatchItemSlots.capture(hatch).plan();
+        var viewer = mock(ServerPlayer.class);
+        when(viewer.level()).thenReturn(hatch.getLevel());
+        var server = HatchMenuModules.combined(3, plan, hatch, viewer);
+        var client = HatchMenuModules.view(plan, MIXED, syncedRegistries);
+        client.accept(server.open());
+        var channel = hatch.resources("fluids");
+        var water = new FluidStack(Fluids.WATER, 500);
+        water.set(DataComponents.CUSTOM_NAME, Component.literal("x".repeat(9000)));
+        replaceFluid(channel, water);
+        server.broadcast(1, client::accept);
+        assertEquals(500, client.integer("gauge_fluids.amount"));
+        assertEquals("minecraft:water", client.get("gauge_fluids.resource").text());
+        assertTrue(assertInstanceOf(FluidValue.class, client.get("gauge_fluids.fluid")).value().isEmpty());
+        replaceFluid(channel, new FluidStack(Fluids.WATER, 500));
+        server.broadcast(2, client::accept);
+        assertFalse(assertInstanceOf(FluidValue.class, client.get("gauge_fluids.fluid")).value().isEmpty());
+    }
+
+    @Test
+    void combinedGaugePreservesComponentsAndResyncsMissingAmountBase() {
+        var hatch = host(MIXED);
+        var plan = HatchItemSlots.capture(hatch).plan();
+        var viewer = mock(ServerPlayer.class);
+        when(viewer.level()).thenReturn(hatch.getLevel());
+        var server = HatchMenuModules.combined(3, plan, hatch, viewer);
+        var client = HatchMenuModules.view(plan, MIXED, syncedRegistries);
+        client.accept(server.open());
+        var channel = hatch.resources("fluids");
+        var water = new FluidStack(Fluids.WATER, 500);
+        water.set(DataComponents.DYED_COLOR, new DyedItemColor(0xff0000, false));
+        assertEquals(500, channel.fluids().fill(water, IFluidHandler.FluidAction.EXECUTE));
+        server.broadcast(1, client::accept);
+        String key = "gauge_fluids.fluid";
+        var first = assertInstanceOf(FluidValue.class, client.get(key)).value();
+        assertTrue(FluidStack.isSameFluidSameComponents(water, first));
+        assertEquals(1, first.getAmount());
+        water.set(DataComponents.DYED_COLOR, new DyedItemColor(0x00ff00, false));
+        replaceFluid(channel, water.copy());
+        server.broadcast(2, update -> {
+            assertTrue(update.fullSnapshot());
+            assertNull(client.accept(update));
+        });
+        var second = assertInstanceOf(FluidValue.class, client.get(key)).value();
+        assertFalse(FluidStack.isSameFluidSameComponents(first, second));
+        assertTrue(FluidStack.isSameFluidSameComponents(water, second));
+        assertEquals(500, client.integer("gauge_fluids.amount"));
+        second.remove(DataComponents.DYED_COLOR);
+        var updates = new ArrayList<MenuModulePayloads.ModuleStateUpdate>();
+        replaceFluid(channel, water.copyWithAmount(400));
+        server.broadcast(3, updates::add);
+        assertFalse(updates.getFirst().fullSnapshot());
+        assertNull(client.accept(updates.getFirst()));
+        assertEquals(400, client.integer("gauge_fluids.amount"));
+        assertTrue(FluidStack.isSameFluidSameComponents(water, assertInstanceOf(FluidValue.class, client.get(key)).value()));
+        replaceFluid(channel, water.copyWithAmount(300));
+        server.broadcast(4, updates::add);
+        replaceFluid(channel, water.copyWithAmount(200));
+        server.broadcast(5, updates::add);
+        var request = client.accept(updates.getLast());
+        assertNotNull(request);
+        assertTrue(server.resync(request, 6));
+        server.broadcast(6, client::accept);
+        assertEquals(200, client.integer("gauge_fluids.amount"));
+        assertTrue(FluidStack.isSameFluidSameComponents(water, assertInstanceOf(FluidValue.class, client.get(key)).value()));
+        replaceFluid(channel, FluidStack.EMPTY);
+        server.broadcast(7, client::accept);
+        assertTrue(assertInstanceOf(FluidValue.class, client.get(key)).value().isEmpty());
+    }
+
+    @Test
+    void combinedGaugeTracksFluidIdentityEvenWhenAmountStaysTheSame() {
+        var hatch = host(MIXED);
+        var plan = HatchItemSlots.capture(hatch).plan();
+        var viewer = mock(ServerPlayer.class);
+        when(viewer.level()).thenReturn(hatch.getLevel());
+        var server = HatchMenuModules.combined(3, plan, hatch, viewer);
+        var client = HatchMenuModules.view(plan, MIXED, syncedRegistries);
+        client.accept(server.open());
+        assertEquals(3, client.descriptors().get(1).moduleVersion());
+        server.broadcast(1, client::accept);
+        assertEquals("", client.get("gauge_fluids.resource").text());
+        var channel = hatch.resources("fluids");
+        channel.fluids().fill(new FluidStack(Fluids.WATER, 500), IFluidHandler.FluidAction.EXECUTE);
+        server.broadcast(2, client::accept);
+        assertEquals("minecraft:water", client.get("gauge_fluids.resource").text());
+        assertEquals("fluids", client.get("gauge_fluids.label").text());
+        assertEquals(500, client.integer("gauge_fluids.amount"));
+        server.broadcast(3, update -> fail("unchanged gauge"));
+        try (var lease = channel.fluids().acquire(channel.resourceRevision(), 0)) {
+            lease.replacePrepared(new FluidStack(Fluids.LAVA, 500));
+            lease.resolve(true);
+            lease.publish();
+        }
+        server.broadcast(4, client::accept);
+        assertEquals("minecraft:lava", client.get("gauge_fluids.resource").text());
+        try (var lease = channel.fluids().acquire(channel.resourceRevision(), 0)) {
+            lease.replacePrepared(FluidStack.EMPTY);
+            lease.resolve(true);
+            lease.publish();
+        }
+        server.broadcast(5, client::accept);
+        assertEquals("", client.get("gauge_fluids.resource").text());
+        assertEquals(0, client.integer("gauge_fluids.amount"));
+    }
+
+    @Test
     void liveModulesRejectStaleFaceActionsAndNeverModifyTheOtherInput() {
         var hatch = host(MIXED);
         var viewer = mock(ServerPlayer.class);
@@ -782,7 +1195,7 @@ class MultiChannelHostAndCapabilitiesTest {
         var plan = HatchItemSlots.capture(hatch).plan();
         assertEquals(List.of("io_items", "gauge_fluids", "io_fluids", "input_group"), HatchMenuModules.descriptors(MIXED).stream().map(d -> d.instanceId()).toList());
         var server = HatchMenuModules.combined(3, plan, hatch, viewer);
-        var client = HatchMenuModules.view(plan, MIXED);
+        var client = HatchMenuModules.view(plan, MIXED, syncedRegistries);
         client.accept(server.open());
         server.broadcast(1, client::accept);
         assertEquals(1000, client.integer("gauge_fluids.capacity"));

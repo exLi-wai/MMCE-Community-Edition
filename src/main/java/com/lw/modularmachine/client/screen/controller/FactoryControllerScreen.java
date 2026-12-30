@@ -161,7 +161,7 @@ public final class FactoryControllerScreen extends ControllerScreen<FactoryContr
     }
 
     private void openEditor(FactoryStatusThread row) {
-        cancelSlotGesture();
+        resetInput();
         selectedId = row.threadId();
         selectedGeneration = menu.status().generation();
         editor.openEditor(row, leftPos, topPos);
@@ -175,15 +175,7 @@ public final class FactoryControllerScreen extends ControllerScreen<FactoryContr
         }
         var visible = ui.rule("threads").visible();
         var panel = ui.panel();
-        var bounds = panel.bounds();
-        // The legacy wheel works anywhere on the screen. Higher layers and modals still get first refusal.
-        panel.add(new CustomDrawElement(UiLayer.BEHIND_SLOTS, new UiBounds(-bounds.x(), -bounds.y(), width, height), c -> {}, (e, source, host) -> {
-            if (e.kind() == UiEvent.Kind.SCROLL && e.dy() != 0 && maxScroll() > 0) {
-                scroll(e.dy() > 0 ? 1 : -1);
-                return true;
-            }
-            return false;
-        }).visibleWhen(visible));
+        mountWheel(ui, visible, this::maxScroll, this::scroll);
         panel.add(new CustomDrawElement(UiLayer.BEHIND_SLOTS, area, c -> {
             scrollbar.range(0, maxScroll(), 1);
             drawThreadBackgrounds(c.graphics(), menu.threads(), scrollbar.current());
@@ -209,8 +201,8 @@ public final class FactoryControllerScreen extends ControllerScreen<FactoryContr
                 return true;
             }
         }
-        if ((event.kind() == UiEvent.Kind.PRESS || event.kind() == UiEvent.Kind.DRAG && event.code() == 0) && event.x() >= THREAD_WIDTH) {
-            scrollbar.range(0, maxScroll(), 1).click(event.x(), event.y());
+        if ((event.kind() == UiEvent.Kind.PRESS || event.kind() == UiEvent.Kind.DRAG && event.code() == 0) &&
+                scrollbar.range(0, maxScroll(), 1).clickTrack(event.x(), event.y())) {
             selectedId = null;
             return true;
         }
@@ -221,9 +213,8 @@ public final class FactoryControllerScreen extends ControllerScreen<FactoryContr
     void installed(ControllerUiAssembler screen) {
         editor.init(minecraft, font);
         screen.root().exclude(editor::threadEditorBounds);
-        screen.panel().add(new CustomDrawElement(UiLayer.OVERLAY, new UiBounds(-leftPos, -topPos, width, height),
-                c -> editor.renderEditor(c.graphics(), c.mouseX(), c.mouseY(), c.partialTick()),
-                (event, source, actions) -> editor.input(event)).visibleWhen(source -> editor.open()).modalOnly());
+        screen.root().mountModal(width, height, () -> editor.open() ? editor : null,
+                c -> editor.renderEditor(c.graphics(), c.mouseX(), c.mouseY(), c.partialTick()));
     }
 
     public @Nullable ScreenRectangle threadEditorBounds() {
@@ -363,8 +354,10 @@ public final class FactoryControllerScreen extends ControllerScreen<FactoryContr
         addWidget(widget);
     }
 
-    void removeEditorWidget(EditBox widget) {
-        removeWidget(widget);
+    void removeEditorFields(EditBox search, EditBox parallel) {
+        resetInput();
+        removeWidget(search);
+        removeWidget(parallel);
     }
 
     @Override

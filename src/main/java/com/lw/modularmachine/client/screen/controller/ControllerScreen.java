@@ -62,20 +62,12 @@ abstract class ControllerScreen<M extends AbstractContainerMenu & ControllerMenu
             current.controls().clear();
         }
         current = candidate;
-        installUi(current.root(), current.panel().bounds(), UiTemplateLoader.INSTANCE.generation());
-        super.init();
+        initContainer(current, UiTemplateLoader.INSTANCE.generation());
         installed(current);
         if (first) {
             refreshEvent();
         } else {
             updateControls();
-        }
-    }
-
-    @Override
-    protected void syncUiSlots() {
-        if (menu.positionSlots(uiRoot.slotPositions())) {
-            cancelSlotGesture();
         }
     }
 

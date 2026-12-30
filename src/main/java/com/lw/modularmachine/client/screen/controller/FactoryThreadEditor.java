@@ -8,7 +8,6 @@ import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import com.lw.modularmachine.client.resource.ChemicalDisplay;
 import com.lw.modularmachine.client.screen.IntegerFields;
 import com.lw.modularmachine.client.screen.controller.FactoryControllerScreen.PendingAction;
-import com.lw.modularmachine.client.ui.UiEvent;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeRegistries;
 import com.lw.modularmachine.menu.controller.FactoryControllerMenu;
@@ -26,6 +25,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.events.AbstractContainerEventHandler;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
@@ -49,7 +50,7 @@ import java.util.stream.Stream;
 import static com.lw.modularmachine.client.screen.controller.FactoryControllerScreen.parallelText;
 
 /** Modal editor instance. The menu remains the sole source for rows and edit receipts. */
-final class FactoryThreadEditor {
+final class FactoryThreadEditor extends AbstractContainerEventHandler {
 
     private final FactoryControllerScreen screen;
     private final FactoryControllerMenu menu;
@@ -183,11 +184,11 @@ final class FactoryThreadEditor {
     }
 
     private void removeEditorFields() {
-        if (search != null) {
-            screen.removeEditorWidget(search);
-        }
-        if (parallel != null) {
-            screen.removeEditorWidget(parallel);
+        if (editor != null) {
+            editor.handle.cancelDrag();
+            setFocused(null);
+            setDragging(false);
+            screen.removeEditorFields(search, parallel);
         }
     }
 
@@ -210,14 +211,10 @@ final class FactoryThreadEditor {
         editor.setPosition(
                 Math.clamp(left, 0, Math.max(0, screen.width - EDITOR_WIDTH)),
                 Math.clamp(top, 0, Math.max(0, screen.height - EDITOR_HEIGHT)));
-        screen.setFocused(null);
-        screen.setDragging(false);
     }
 
     void closeEditor() {
         removeEditorFields();
-        screen.setFocused(null);
-        screen.setDragging(false);
         search = null;
         parallel = null;
         editor = null;
@@ -507,19 +504,13 @@ final class FactoryThreadEditor {
         }
     }
 
-    boolean input(UiEvent event) {
-        return switch (event.kind()) {
-            case PRESS -> mouseClicked(event.x(), event.y(), event.code());
-            case RELEASE -> mouseReleased(event.x(), event.y(), event.code());
-            case DRAG -> mouseDragged(event.x(), event.y(), event.code(), event.dx(), event.dy());
-            case SCROLL -> mouseScrolled(event.x(), event.y(), event.dx(), event.dy());
-            case KEY_PRESS -> keyPressed(event.code(), event.scanCode(), event.modifiers());
-            case KEY_RELEASE -> true;
-            case CHAR -> charTyped((char) event.code(), event.modifiers());
-        };
+    @Override
+    public List<? extends GuiEventListener> children() {
+        return editor == null ? List.of() : List.of(editor.handle, search, parallel);
     }
 
-    private boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (editor != null) {
             if (!editor.handle.isHeld() && editorHit(mouseX, mouseY, 8, 94, 252, 73) && scrollY != 0) {
                 recipePage = Math.clamp(recipePage + (scrollY > 0 ? -1 : 1), 0, recipePages() - 1);
@@ -529,66 +520,34 @@ final class FactoryThreadEditor {
         return false;
     }
 
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (editor != null) {
-            if (!editorHit(mouseX, mouseY, 0, 0, EDITOR_WIDTH, EDITOR_HEIGHT)) {
-                if (button == 0) {
-                    closeEditor();
-                }
-                return true;
-            }
-            if (button != 0) {
-                return true;
-            }
-            if (editor.handle.mouseClicked(mouseX, mouseY, button)) {
-                screen.setFocused(null);
-            } else if (search.isMouseOver(mouseX, mouseY)) {
-                search.mouseClicked(mouseX, mouseY, button);
-                screen.setFocused(search);
-                screen.setDragging(true);
-            } else if (parallel.isMouseOver(mouseX, mouseY)) {
-                parallel.mouseClicked(mouseX, mouseY, button);
-                screen.setFocused(parallel);
-                screen.setDragging(true);
-            } else {
-                screen.setFocused(null);
-                if (editor.buttons.click(editor.left, editor.top, mouseX, mouseY)) {
-                    return true;
-                }
-                var pageRecipes = currentRecipes();
-                for (int row = 0; row < pageRecipes.size(); row++) {
-                    if (recipeRow(row).containsPoint(Mth.floor(mouseX), Mth.floor(mouseY))) {
-                        sendAction(MachinePayloads.FactoryAction.SET_LOCKED_RECIPE, pageRecipes.get(row).id());
-                        break;
-                    }
-                }
-            }
+    @Override
+    public boolean mouseClicked(double x, double y, int button) {
+        if (editor == null || button != 0) {
+            return false;
+        }
+        if (!editorHit(x, y, 0, 0, EDITOR_WIDTH, EDITOR_HEIGHT)) {
+            closeEditor();
             return true;
         }
-        return false;
-    }
-
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (editor != null) {
-            if (!editor.handle.mouseDragged(mouseX, mouseY, button, dragX, dragY) && screen.getFocused() instanceof EditBox edit) {
-                edit.mouseDragged(mouseX, mouseY, button, dragX, dragY);
-            }
+        if (super.mouseClicked(x, y, button)) {
             return true;
         }
-        return false;
-    }
-
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (editor != null) {
-            screen.setDragging(false);
-            if (!editor.handle.mouseReleased(mouseX, mouseY, button) && screen.getFocused() instanceof EditBox edit) {
-                edit.mouseReleased(mouseX, mouseY, button);
-            }
+        setFocused(null);
+        if (editor.buttons.click(editor.left, editor.top, x, y)) {
             return true;
         }
-        return false;
+        var pageRecipes = currentRecipes();
+        for (int row = 0; row < pageRecipes.size(); row++) {
+            if (recipeRow(row).containsPoint(Mth.floor(x), Mth.floor(y))) {
+                sendAction(MachinePayloads.FactoryAction.SET_LOCKED_RECIPE, pageRecipes.get(row).id());
+                break;
+            }
+        }
+
+        return true;
     }
 
+    @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (editor == null) {
             return false;
@@ -598,25 +557,17 @@ final class FactoryThreadEditor {
             return true;
         }
         if (keyCode == GLFW.GLFW_KEY_TAB) {
-            screen.setFocused(screen.getFocused() == search && parallel.active ? parallel : search);
+            setFocused(getFocused() == search && parallel.active ? parallel : search);
             return true;
         }
         if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
-            if (screen.getFocused() == parallel) {
+            if (getFocused() == parallel) {
                 sendAction(MachinePayloads.FactoryAction.SET_PARALLEL_LIMIT, null);
             } else {
                 restartSearch();
             }
             return true;
         }
-        if (screen.getFocused() instanceof EditBox edit) {
-            edit.keyPressed(keyCode, scanCode, modifiers);
-        }
-        // Do not forward inventory/hotbar shortcuts through the modal editor.
-        return true;
-    }
-
-    boolean charTyped(char codePoint, int modifiers) {
-        return screen.getFocused() instanceof EditBox edit && edit.charTyped(codePoint, modifiers);
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 }

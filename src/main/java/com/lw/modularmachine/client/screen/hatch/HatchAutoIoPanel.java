@@ -53,7 +53,7 @@ final class HatchAutoIoPanel extends Screen implements DraggablePanel {
     private final Consumer<Direction> toggle;
     private final Runnable close;
     private final List<HatchChannelSpec> channels;
-    private final Runnable channelChanged;
+    private final Runnable syncEdits;
     private final int panelWidth, panelHeight;
     private final List<PanelButton> controls = new ArrayList<>();
     private PanelDragHandle handle;
@@ -61,10 +61,10 @@ final class HatchAutoIoPanel extends Screen implements DraggablePanel {
     private int left, top;
     private boolean narrationScheduled;
 
-    HatchAutoIoPanel(Component title, @Nullable Level level, BlockPos origin, HatchAutoIoEdits edits, Consumer<Direction> toggle, Runnable close, List<HatchChannelSpec> channels, Runnable channelChanged, int anchorX, int anchorY) {
+    HatchAutoIoPanel(Component title, @Nullable Level level, BlockPos origin, HatchAutoIoEdits edits, Consumer<Direction> toggle, Runnable close, List<HatchChannelSpec> channels, Runnable syncEdits, int anchorX, int anchorY) {
         super(title);
         this.channels = channels;
-        this.channelChanged = channelChanged;
+        this.syncEdits = syncEdits;
         panelWidth = 112 + (channels.size() > PAGE_SIZE ? 2 * ARROW_SPACE : 0);
         panelHeight = 100 + (channels.size() > 1 ? TAB_HEIGHT + 4 : 0);
         this.level = level;
@@ -157,7 +157,7 @@ final class HatchAutoIoPanel extends Screen implements DraggablePanel {
     private void select(int index) {
         selected = index;
         updatePage();
-        channelChanged.run();
+        syncEdits.run();
     }
 
     private void updatePage() {
@@ -267,6 +267,28 @@ final class HatchAutoIoPanel extends Screen implements DraggablePanel {
         for (var face : faces.values()) {
             face.refresh();
         }
+    }
+
+    void cancelInput() {
+        handle.cancelDrag();
+        setDragging(false);
+        setFocused(null);
+    }
+
+    @Override
+    public boolean mouseClicked(double x, double y, int button) {
+        if (button == 0 && !bounds().containsPoint((int) Math.floor(x), (int) Math.floor(y))) {
+            onClose();
+            return true;
+        }
+        syncEdits.run();
+        return super.mouseClicked(x, y, button);
+    }
+
+    @Override
+    public boolean keyPressed(int key, int scanCode, int modifiers) {
+        syncEdits.run();
+        return super.keyPressed(key, scanCode, modifiers);
     }
 
     @Override

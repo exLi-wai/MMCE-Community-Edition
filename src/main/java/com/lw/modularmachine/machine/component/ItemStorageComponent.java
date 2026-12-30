@@ -38,7 +38,7 @@ public final class ItemStorageComponent extends StorageComponent implements Remo
 
     ItemStorageComponent(StorageHost host, String key, int slots, int slotLimit, StorageAccess access, int retainedLimit, @Nullable Runnable onTransferAvailable) {
         super(host, key, access);
-        if (slots < 1 || retainedLimit != 0 && (slotLimit != 64 || slots > retainedLimit)) {
+        if (slots < 1 || retainedLimit != 0 && (slotLimit > 64 || slots > retainedLimit)) {
             throw new IllegalArgumentException("Invalid item storage layout");
         }
         this.retainedLimit = retainedLimit;

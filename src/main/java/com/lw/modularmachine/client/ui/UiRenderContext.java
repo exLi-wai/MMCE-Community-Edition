@@ -29,7 +29,12 @@ public record UiRenderContext(UiRoot root, GuiGraphics graphics, GuiPanelDraw pa
     }
 
     public void tooltip(List<Component> lines) {
-        if (hovered() && !lines.isEmpty()) {
+        if (!hovered() || lines.isEmpty()) {
+            return;
+        }
+        if (root != null) {
+            root.requestTooltip(lines);
+        } else {
             GuiPanelDraw.at(graphics, -bounds.x(), -bounds.y(), 0, graphics.guiWidth(), graphics.guiHeight(),
                     ignored -> graphics.renderComponentTooltip(font, lines, mouseX + bounds.x(), mouseY + bounds.y()));
         }

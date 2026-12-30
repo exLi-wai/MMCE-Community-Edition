@@ -198,7 +198,7 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
     public void deserializeConfiguredSlots(HolderLookup.Provider registries, CompoundTag data, int maximumWritableSlots, int maximumSavedSlots) {
         writeAllowed();
         int savedSlots = data.getInt("Size");
-        if (slotLimit != 64 || writableSlots < 1 || writableSlots > maximumWritableSlots || maximumSavedSlots < maximumWritableSlots || !data.contains("Size", Tag.TAG_INT) || savedSlots < 1 || savedSlots > maximumSavedSlots || data.contains("BulkItems") || data.contains("Items") && !data.contains("Items", Tag.TAG_LIST)) {
+        if (bulk() || writableSlots < 1 || writableSlots > maximumWritableSlots || maximumSavedSlots < maximumWritableSlots || !data.contains("Size", Tag.TAG_INT) || savedSlots < 1 || savedSlots > maximumSavedSlots || data.contains("BulkItems") || data.contains("Items") && !data.contains("Items", Tag.TAG_LIST)) {
             throw new IllegalArgumentException("Invalid configured item bus inventory");
         }
         var raw = data.get("Items");
@@ -245,7 +245,7 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
             if (retainedLimit == 0 && data.getInt("Size") != writableSlots) {
                 throw new IllegalArgumentException("Saved item slot count differs");
             }
-            if (slotLimit == 64) {
+            if (!bulk()) {
                 staged.deserializeConfiguredSlots(registries, data, writableSlots, Math.max(writableSlots, retainedLimit));
             } else {
                 staged.deserializeNBT(registries, data);

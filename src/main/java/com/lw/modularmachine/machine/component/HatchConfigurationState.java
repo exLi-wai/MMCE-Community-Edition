@@ -5,7 +5,7 @@ import com.lw.modularmachine.api.component.ResourceType;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 
-/** Six-face automation settings for one channel. */
+/** One face mask and edit revision per declaration, shared by all its tanks. */
 public final class HatchConfigurationState {
 
     public static final int ALL_AUTO_IO_FACES = 0x3F;
@@ -70,7 +70,22 @@ public final class HatchConfigurationState {
 
     boolean canSetAutoIoMask(int mask, long expectedRevision) {
         hatch.assertMutationThread();
-        return autoIoRevision == expectedRevision && autoIoRevision < Long.MAX_VALUE && canConfigureAutoIo() && validFaces(mask) && hatch.storage().canTransfer();
+        return autoIoRevision == expectedRevision && validFaces(mask) && canEditAutoIo();
+    }
+
+    /** Server-side readiness of the shared settings, independent of the viewer's permissions. */
+    public boolean canEditAutoIo() {
+        if (!canConfigureAutoIo() || autoIoRevision == Long.MAX_VALUE || !hatch.storage().canTransfer()) {
+            return false;
+        }
+        for (var channel : hatch.host().hatchChannels()) {
+            var member = channel.resources();
+            if (member != hatch && member.configuration() == this && !member.storage().available()) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     void installAutoIoMask(int mask) {

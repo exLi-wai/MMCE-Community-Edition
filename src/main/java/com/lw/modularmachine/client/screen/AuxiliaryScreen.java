@@ -50,8 +50,8 @@ public abstract class AuxiliaryScreen<M extends AbstractContainerMenu & Auxiliar
 
     protected abstract void mount(ContainerUiAssembler ui, SlotPlan plan, Map<String, Action> actions);
 
-    protected void mountPlayerSlots(ContainerUiAssembler ui, SlotPlan plan) {
-        ui.playerSlots(plan, plan.segments().getLast().end() - 36, 8);
+    protected int extraPlayerBottomPadding() {
+        return 0;
     }
 
     protected void installed(ContainerUiAssembler ui) {}
@@ -60,29 +60,20 @@ public abstract class AuxiliaryScreen<M extends AbstractContainerMenu & Auxiliar
     protected final void init() {
         var loader = UiTemplateLoader.INSTANCE;
         var keys = new HashSet<>(controls());
-        keys.add("player.inventory");
-        keys.add("player.hotbar");
+        keys.addAll(ContainerUiAssembler.PLAYER_CONTROLS);
         var actions = actions();
         var plan = menu.slotPlan();
         var candidate = loader.assemble(targets(), UiBlueprint.DEFAULT, keys, actions, blueprint -> {
             var ui = new ContainerUiAssembler(blueprint, defaults, new GuiTextures.Atlas(background, 256, 256), width, height, this::binding);
-            mountPlayerSlots(ui, plan);
+            ui.playerSlotsAt(plan, 8, extraPlayerBottomPadding());
             mount(ui, plan, actions);
             blueprint.decorate().accept(ui.panel());
             // Nothing may move or register a widget until all overrides and decorations are valid.
             menu.positionSlots(ui.root().slotPositions());
             return ui;
         });
-        installUi(candidate.root(), candidate.panel().bounds(), loader.generation());
-        super.init();
+        initContainer(candidate, loader.generation());
         installed(candidate);
-    }
-
-    @Override
-    protected void syncUiSlots() {
-        if (menu.positionSlots(uiRoot.slotPositions())) {
-            cancelSlotGesture();
-        }
     }
 
     @Override

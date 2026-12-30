@@ -11,7 +11,7 @@ import com.lw.modularmachine.client.ui.UiRenderContext;
 import com.lw.modularmachine.client.ui.UiRoot;
 import com.lw.modularmachine.menu.module.UiBindingSource;
 import com.lw.modularmachine.menu.network.NetworkHatchMenu;
-import com.lw.modularmachine.util.client.gui.GuiTextures;
+import com.lw.modularmachine.util.client.gui.GuiTextures.SlotFrame;
 
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -27,8 +27,7 @@ final class NetworkResourceGrid extends UiElement {
     private final NetworkHatchMenu menu;
     private final SlotGrid grid;
     private final int count;
-    private final boolean frames;
-    private final GuiTextures.NineSlice style;
+    private final SlotFrame frame;
     private final BiPredicate<Integer, UiEvent> edit;
 
     NetworkResourceGrid(ContainerUiAssembler ui, String id, UiBounds fallback, NetworkHatchMenu menu, int count, BiPredicate<Integer, UiEvent> edit) {
@@ -36,8 +35,7 @@ final class NetworkResourceGrid extends UiElement {
         this.menu = menu;
         this.count = count;
         this.edit = edit;
-        frames = !ui.builtIn();
-        style = ui.slotStyle();
+        frame = ui.slotFrame(NetworkHatchAmountWidgets.AE_SLOT);
         var rule = ui.rule(id);
         grid = cells(bounds(), rule.columns(), count);
         ui.panel().add(visibleWhen(rule.visible()));
@@ -46,30 +44,24 @@ final class NetworkResourceGrid extends UiElement {
     }
 
     static SlotGrid cells(UiBounds area, int columns, int count) {
-        int width = columns == 0 ? 9 : columns;
-        int rows = Math.ceilDiv(count, width);
-        if (width * 18 > area.width() || rows * 18 > area.height()) {
-            throw new IllegalArgumentException("Network grid cannot contain all rows");
-        }
-        return new SlotGrid(1, 1, width, rows);
+        return SlotGrid.forCount(columns == 0 ? 9 : columns, count).requireFits(area.width(), area.height());
     }
 
     boolean configuration() {
         return edit != null;
     }
 
-    int indexAt(double x, double y) {
-        int index = grid.indexAt(x, y);
-        return index < count ? index : -1;
+    int contentAt(double x, double y) {
+        return grid.contentAt(x, y, count);
     }
 
     ScreenRectangle cell(int slot) {
-        return grid.cellBounds(slot);
+        return grid.contentBounds(slot);
     }
 
     @Override
     public boolean input(UiEvent event, UiBindingSource bindings, UiRoot.Actions actions) {
-        int index = indexAt(event.x(), event.y());
+        int index = contentAt(event.x(), event.y());
         return configuration() && index >= 0 && edit.test(index, event);
     }
 
@@ -77,25 +69,17 @@ final class NetworkResourceGrid extends UiElement {
     public void draw(UiRenderContext context) {
         var status = menu.status();
         for (int index = 0; index < count; index++) {
-            var cell = cell(index);
-            int x = cell.left(), y = cell.top();
-            if (frames) {
-                if (style == null) {
-                    NetworkHatchAmountWidgets.slotBackground(context.graphics(), x - 1, y - 1);
-                } else {
-                    GuiTextures.blitNineSlice(context.graphics(), style, x - 1, y - 1, 18, 18);
-                }
-            }
+            frame.draw(context.graphics(), grid.frameBounds(index));
             if (status != null) {
                 var row = status.snapshot().rows().get(index);
                 NetworkResourceDisplay.drawResource(context.graphics(), context.font(),
-                        configuration() ? row.configured() : row.buffered(), configuration() ? row.target() : row.stored(), x, y, true);
+                        configuration() ? row.configured() : row.buffered(), configuration() ? row.target() : row.stored(), cell(index), true);
             }
         }
     }
 
     private void highlight(UiRenderContext context) {
-        int index = indexAt(context.mouseX(), context.mouseY());
+        int index = contentAt(context.mouseX(), context.mouseY());
         if (index >= 0) {
             var cell = cell(index);
             AbstractContainerScreen.renderSlotHighlight(context.graphics(), cell.left(), cell.top(), 0);
@@ -103,7 +87,7 @@ final class NetworkResourceGrid extends UiElement {
     }
 
     private void tooltip(UiRenderContext context) {
-        int index = indexAt(context.mouseX(), context.mouseY());
+        int index = contentAt(context.mouseX(), context.mouseY());
         var status = menu.status();
         if (index < 0 || status == null) {
             return;

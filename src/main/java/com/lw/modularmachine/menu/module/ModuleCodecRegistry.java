@@ -2,6 +2,8 @@ package com.lw.modularmachine.menu.module;
 
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.codec.StreamDecoder;
+import net.minecraft.network.codec.StreamEncoder;
 import net.minecraft.resources.ResourceLocation;
 
 import io.netty.buffer.Unpooled;
@@ -19,6 +21,12 @@ public final class ModuleCodecRegistry {
     public static final int MAX_STATE_BYTES = 8192;
     public static final int MAX_ACTION_BYTES = 1024;
     private final Map<ResourceLocation, Type<?, ?>> types = new HashMap<>();
+
+    public ModuleCodecRegistry() {}
+
+    public ModuleCodecRegistry(ModuleCodecRegistry shared) {
+        types.putAll(shared.types);
+    }
 
     public <S extends UiBindingSource, A> Type<S, A> register(ResourceLocation id, int version,
                                                               StreamCodec<FriendlyByteBuf, S> state, Map<Integer, StreamCodec<FriendlyByteBuf, A>> actions) {
@@ -89,7 +97,23 @@ public final class ModuleCodecRegistry {
         }
     }
 
-    private static <T> byte[] encode(StreamCodec<FriendlyByteBuf, T> codec, T value, int limit) {
+    static byte[] encodeDelta(MenuModule.DeltaState state, long baseRevision) {
+        return encode((buffer, value) -> {
+            buffer.writeVarLong(baseRevision);
+            value.writeDelta(buffer);
+        }, state, MAX_STATE_BYTES);
+    }
+
+    static MenuModule.DeltaState decodeDelta(MenuModule.DeltaState state, long revision, byte[] bytes) {
+        return decode(buffer -> {
+            if (buffer.readVarLong() != revision) {
+                throw new IllegalArgumentException("Missing menu delta base");
+            }
+            return state.readDelta(buffer);
+        }, bytes, MAX_STATE_BYTES);
+    }
+
+    private static <T> byte[] encode(StreamEncoder<FriendlyByteBuf, T> codec, T value, int limit) {
         var buffer = new FriendlyByteBuf(Unpooled.buffer(32, limit));
         try {
             codec.encode(buffer, value);
@@ -101,7 +125,7 @@ public final class ModuleCodecRegistry {
         }
     }
 
-    private static <T> T decode(StreamCodec<FriendlyByteBuf, T> codec, byte[] bytes, int limit) {
+    private static <T> T decode(StreamDecoder<FriendlyByteBuf, T> codec, byte[] bytes, int limit) {
         if (bytes.length > limit) {
             throw new IllegalArgumentException("Module data too large");
         }

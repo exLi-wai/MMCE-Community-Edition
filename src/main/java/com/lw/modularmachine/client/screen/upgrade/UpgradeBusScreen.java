@@ -3,6 +3,7 @@ package com.lw.modularmachine.client.screen.upgrade;
 import com.lw.modularmachine.api.upgrade.UpgradeRatio.Display;
 import com.lw.modularmachine.client.screen.AuxiliaryScreen;
 import com.lw.modularmachine.client.screen.LegacyGuiScrollbar;
+import com.lw.modularmachine.client.screen.SlotGrid;
 import com.lw.modularmachine.client.ui.ContainerUiAssembler;
 import com.lw.modularmachine.client.ui.CustomDrawElement;
 import com.lw.modularmachine.client.ui.TextureRegionElement;
@@ -102,11 +103,14 @@ public final class UpgradeBusScreen extends AuxiliaryScreen<UpgradeBusMenu> {
 
     @Override
     protected void mount(ContainerUiAssembler ui, SlotPlan plan, Map<String, Action> actions) {
-        ui.grid("upgrade.slots", new UiBounds(7, 16, 54, Math.ceilDiv(menu.upgradeSlots(), 3) * 18), plan, 0, 3);
+        var grid = SlotGrid.forCount(3, menu.upgradeSlots());
+        var slots = new UiBounds(7, 16, grid.width(), grid.height());
+        ui.grid("upgrade.slots", slots, plan, 0, grid.columns());
         if (ui.builtIn()) {
             var atlas = new GuiTextures.Atlas(TEXTURE, 256, 256);
             for (int slot = 0; slot < menu.upgradeSlots(); slot++) {
-                var cell = new UiBounds(7 + slot % 3 * 18, 16 + slot / 3 * 18, 18, 18);
+                var frame = grid.frameBounds(slot);
+                var cell = new UiBounds(slots.x() + frame.left(), slots.y() + frame.top(), frame.width(), frame.height());
                 ui.panel().add(new TextureRegionElement(UiLayer.BEHIND_SLOTS, cell, atlas, 7, 130));
             }
         }
@@ -120,13 +124,7 @@ public final class UpgradeBusScreen extends AuxiliaryScreen<UpgradeBusMenu> {
         var rule = ui.rule("details");
         var window = ui.panel().bounds();
         var screen = new UiBounds(-window.x(), -window.y(), width, height);
-        ui.panel().add(new CustomDrawElement(UiLayer.BEHIND_SLOTS, screen, c -> {}, (event, source, host) -> {
-            if (event.kind() == UiEvent.Kind.SCROLL && event.dy() != 0 && maxScroll() > 0) {
-                scroll(event.dy() > 0 ? 1 : -1);
-                return true;
-            }
-            return false;
-        }).visibleWhen(rule.visible()));
+        mountWheel(ui, rule.visible(), this::maxScroll, this::scroll);
         ui.panel().add(new CustomDrawElement(rule.layerOr(UiLayer.FOREGROUND), details, c -> {
             // Preserve the original fractional origin after scaling, also when the template moves the text.
             c.graphics().pose().translate(-DETAILS.x(), -DETAILS.y(), 0);
@@ -139,7 +137,7 @@ public final class UpgradeBusScreen extends AuxiliaryScreen<UpgradeBusMenu> {
         ui.panel().add(new CustomDrawElement(UiLayer.BEHIND_SLOTS, screen, c -> {}, (event, source, host) -> {
             if (event.kind() == UiEvent.Kind.PRESS || event.kind() == UiEvent.Kind.DRAG && event.code() == 0) {
                 scrollbar.height(track.height()).range(0, maxScroll(), 1)
-                        .click(event.x() - window.x() - track.x(), event.y() - window.y() - track.y());
+                        .clickLegacy(event.x() - window.x() - track.x(), event.y() - window.y() - track.y());
             }
             return false;
         }).visibleWhen(ui.rule("scrollbar").visible()));

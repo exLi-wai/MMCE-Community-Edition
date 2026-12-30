@@ -1,7 +1,7 @@
 package com.lw.modularmachine.menu.hatch;
 
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
-import com.lw.modularmachine.menu.PlayerInventorySlots;
+import com.lw.modularmachine.menu.PositionedSlotMenu;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -10,20 +10,16 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.DataSlot;
 
-import java.util.Map;
-
 /**
  * One menu property carries the six faces, permission and last processed click
  * atomically.
  */
-public interface HatchAutoIoMenu {
+public interface HatchAutoIoMenu extends PositionedSlotMenu {
 
     int FIRST_FACE_BUTTON = 4096;
     int ACK_MASK = 255;
 
     ResourceLocation hatchId();
-
-    boolean positionSlots(Map<Integer, PlayerInventorySlots.Position> visible);
 
     default BlockPos hatchPosition() {
         return faceSettings().hatch.getBlockPos();
@@ -91,8 +87,10 @@ public interface HatchAutoIoMenu {
             if (!(viewer instanceof ServerPlayer player)) {
                 return clientValue;
             }
-            boolean editable = hatch.resources().configuration().canConfigureAutoIo() && hatch.mayConfigure(player);
-            return acknowledgement << 7 | (editable ? 64 : 0) | hatch.resources().configuration().autoIoMask();
+            var settings = hatch.resources().configuration();
+            boolean editable = hatch.mayConfigure(player) && settings.canEditAutoIo();
+
+            return acknowledgement << 7 | (editable ? 64 : 0) | settings.autoIoMask();
         }
 
         @Override

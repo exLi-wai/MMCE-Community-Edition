@@ -110,6 +110,12 @@ public final class PanelDragHandle implements Renderable, GuiEventListener, Narr
         return true;
     }
 
+    /** Cancel without applying a final movement to a closing or rebuilt panel. */
+    public void cancelDrag() {
+        drag = null;
+        flashUntil = 0;
+    }
+
     public boolean isHeld() {
         return drag != null;
     }

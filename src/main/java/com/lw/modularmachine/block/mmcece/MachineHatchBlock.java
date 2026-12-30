@@ -27,11 +27,16 @@ import net.minecraft.world.phys.BlockHitResult;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.function.BiConsumer;
 
 public final class MachineHatchBlock extends MMBaseBlock<MachineHatchBlockEntity> implements HatchBlock {
 
-    private static final Map<ResourceType, BiConsumer<HatchSpec, List<Component>>> TOOLTIPS = Map.of(
+    @FunctionalInterface
+    private interface ChannelTooltip {
+
+        void append(HatchSpec spec, int count, List<Component> lines);
+    }
+
+    private static final Map<ResourceType, ChannelTooltip> TOOLTIPS = Map.of(
             ResourceType.ITEM,
             MachineHatchBlock::appendItemTooltip,
             ResourceType.FLUID,
@@ -99,9 +104,9 @@ public final class MachineHatchBlock extends MMBaseBlock<MachineHatchBlockEntity
 
     public List<Component> registrationTooltipLines(ItemStack stack) {
         var tooltip = new ArrayList<Component>();
-        for (var channel : definition.channels()) {
-            var spec = channel.spec();
-            TOOLTIPS.get(spec.kind().resource()).accept(spec, tooltip);
+        for (var group : definition.displayGroups().values()) {
+            var spec = group.getFirst().spec();
+            TOOLTIPS.get(spec.kind().resource()).append(spec, group.size(), tooltip);
         }
         if (definition.supportsInputGroup()) {
             tooltip.add(Component.translatable("tooltip.mmcece.input_group").withStyle(ChatFormatting.GRAY));
@@ -109,33 +114,41 @@ public final class MachineHatchBlock extends MMBaseBlock<MachineHatchBlockEntity
         return List.copyOf(tooltip);
     }
 
-    private static void appendItemTooltip(HatchSpec spec, List<Component> tooltip) {
+    private static Object perSlot(int count, Object value) {
+        return count == 1 ? value : count + " × " + value;
+    }
+
+    private static void appendItemTooltip(HatchSpec spec, int count, List<Component> tooltip) {
         int slots = spec.itemSlots();
+        if (spec.itemSlotLimit() < 64) {
+            tooltip.add(Component.translatable("tooltip.mmcece.item_bus.limited", slots, spec.itemSlotLimit()).withStyle(ChatFormatting.GRAY));
+            return;
+        }
         tooltip.add(Component.translatable(slots == 1 ? "tooltip.mmcece.item_bus.slot" : "tooltip.mmcece.item_bus.slots", slots).withStyle(ChatFormatting.GRAY));
     }
 
-    private static void appendFluidTooltip(HatchSpec spec, List<Component> tooltip) {
-        tooltip.add(Component.translatable("tooltip.mmcece.fluid_hatch.capacity", spec.fluidCapacity()).withStyle(ChatFormatting.GRAY));
+    private static void appendFluidTooltip(HatchSpec spec, int count, List<Component> tooltip) {
+        tooltip.add(Component.translatable("tooltip.mmcece.fluid_hatch.capacity", perSlot(count, spec.fluidCapacity())).withStyle(ChatFormatting.GRAY));
     }
 
-    private static void appendEnergyTooltip(HatchSpec spec, List<Component> tooltip) {
+    private static void appendEnergyTooltip(HatchSpec spec, int count, List<Component> tooltip) {
         long capacity = spec.energyCapacity();
         long transfer = spec.energyTransfer();
         for (var unit : EnergyDisplay.hatchTooltipUnits()) {
             String suffix = unit.converted() ? "_converted" : "_unit";
             tooltip.add(Component.translatable(
                     "tooltip.mmcece.energy_hatch.capacity" + suffix,
-                    EnergyDisplay.format(capacity, unit),
+                    perSlot(count, EnergyDisplay.format(capacity, unit)),
                     unit.component()).withStyle(ChatFormatting.GRAY));
             tooltip.add(Component.translatable(
                     (spec.kind().isInput() ? "tooltip.mmcece.energy_hatch.input" : "tooltip.mmcece.energy_hatch.output") + suffix,
-                    EnergyDisplay.format(transfer, unit),
+                    perSlot(count, EnergyDisplay.format(transfer, unit)),
                     unit.component()).withStyle(ChatFormatting.GRAY));
         }
     }
 
-    private static void appendChemicalTooltip(HatchSpec spec, List<Component> tooltip) {
-        tooltip.add(Component.translatable("tooltip.mmcece.chemical_hatch.capacity", spec.chemicalCapacity()).withStyle(ChatFormatting.GRAY));
+    private static void appendChemicalTooltip(HatchSpec spec, int count, List<Component> tooltip) {
+        tooltip.add(Component.translatable("tooltip.mmcece.chemical_hatch.capacity", perSlot(count, spec.chemicalCapacity())).withStyle(ChatFormatting.GRAY));
     }
 
     @Override

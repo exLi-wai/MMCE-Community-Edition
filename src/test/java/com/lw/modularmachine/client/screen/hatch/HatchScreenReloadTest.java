@@ -21,6 +21,7 @@ import com.lw.modularmachine.network.gui.MenuModulePayloads.ModuleStateUpdate;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -189,15 +190,16 @@ class HatchScreenReloadTest {
             assertTrue(screen.mouseClicked(75, 58, 0));
             assertTrue(screen.isAutoIoPanelOpen());
             LOADER.reload(Map.of());
-            assertEquals(3, screen.autoIoExclusionAreas().size());
+            assertEquals(5, screen.autoIoExclusionAreas().size());
             assertTrue(screen.mouseReleased(75, 58, 0));
             assertTrue(screen.isAutoIoPanelOpen());
             click(screen, 190, 66);
             assertTrue(screen.isAutoIoPanelOpen());
-            click(screen, 30, 30);
+            // Only the top of the second tab is clear of the panel retained across reload.
+            click(screen, 156, 48);
         }
         assertFalse(screen.isAutoIoPanelOpen());
-        assertEquals(2, screen.autoIoExclusionAreas().size());
+        assertEquals(4, screen.autoIoExclusionAreas().size());
         assertSame(menu, screen.getMenu());
         assertEquals(176, screen.getXSize());
         assertEquals(166, screen.getYSize());
@@ -207,8 +209,7 @@ class HatchScreenReloadTest {
         assertEquals(8, slots.get(29).x);
         assertEquals(142, slots.get(29).y);
         assertSame(held, slots.get(29).getItem());
-        assertTrue(screen.mouseClicked(250, 75, 0));
-        assertTrue(screen.mouseReleased(250, 75, 0));
+        click(screen, 156, 48);
         assertEquals(-10000, slots.get(0).x);
         assertTrue(layout.active(1));
         assertSame(result, slots.get(1).getItem());
@@ -243,16 +244,56 @@ class HatchScreenReloadTest {
     }
 
     @Test
+    void fourChannelHatchUsesOneVanillaGroupButtonAcrossTabs() {
+        var definition = HatchBuilder.create("quad_input_hatch")
+                .energyInput("energy", HatchTier.ENERGY.get(2))
+                .fluidInput("fluid", HatchTier.FLUIDS.get(2))
+                .itemInput("items", HatchTier.ITEMS.get(2))
+                .chemicalInput("chemical", HatchTier.CHEMICALS.get(2))
+                .build();
+        var minecraft = mock(Minecraft.class, RETURNS_DEEP_STUBS);
+        minecraft.player = mock(LocalPlayer.class);
+        minecraft.gameMode = mock(MultiPlayerGameMode.class);
+        var screen = combinedScreen(minecraft, definition, Map.of("items", new HatchItemSlots.Size(6, 6)));
+        var view = screen.getMenu().moduleView();
+        int index = view.descriptors().getLast().moduleIndex();
+        assertEquals(HatchMenuModules.INPUT_GROUP, view.descriptors().getLast().instanceId());
+        var group = assertInstanceOf(Button.class, screen.children().getFirst());
+        assertEquals(Component.translatable("menu.mmcece.group.open"), group.getMessage());
+        assertEquals(2, screen.children().size());
+        assertFalse(group.active);
+        try (var network = mockStatic(MenuModuleNetwork.class)) {
+            click(screen, 290, 75);
+            var bytes = HatchMenuModules.GROUP.encodeState(new HatchMenuModules.Group(-1));
+            view.accept(new ModuleStateUpdate(1, SESSION, 1, index, 1, true, bytes));
+            click(screen, 182, 55);
+            assertSame(group, screen.children().getFirst());
+            assertTrue(group.active);
+            assertEquals(Component.translatable("menu.mmcece.group.open"), group.getMessage());
+            assertTrue(screen.mouseClicked(290, 75, 1));
+            assertTrue(screen.mouseReleased(290, 75, 1));
+            network.verifyNoInteractions();
+            click(screen, 290, 75);
+            network.verify(() -> MenuModuleNetwork.send(view, index, HatchMenuModules.ACTIVATE, new byte[0]));
+            when(minecraft.player.isSpectator()).thenReturn(true);
+            click(screen, 290, 75);
+            assertFalse(group.active);
+            network.verifyNoMoreInteractions();
+            verifyNoInteractions(minecraft.gameMode);
+        }
+    }
+
+    @Test
     void sharedPanelTargetsTheSelectedModuleAndKeepsItAcrossReload() {
         var definition = HatchBuilder.create("triple").itemInput("ore", HatchTier.ITEMS.getFirst())
-                .fluidOutput("water", HatchTier.FLUIDS.getFirst()).chemicalInput("gas", HatchTier.CHEMICALS.getFirst()).build();
+                .fluidOutput("water", HatchTier.FLUIDS.getFirst()).chemicalInput("gas", HatchTier.CHEMICALS.getFirst(), 2).build();
         var minecraft = mock(Minecraft.class, RETURNS_DEEP_STUBS);
         minecraft.player = mock(LocalPlayer.class);
         minecraft.gameMode = mock(MultiPlayerGameMode.class);
         var screen = combinedScreen(minecraft, definition, Map.of("ore", new HatchItemSlots.Size(1, 1)));
         var menu = screen.getMenu();
         var view = menu.moduleView();
-        assertEquals(List.of("io_ore", "gauge_water", "io_water", "gauge_gas", "io_gas", "input_group"),
+        assertEquals(List.of("io_ore", "gauge_water", "io_water", "gauge_gas", "io_gas", "gauge_gas_2", "input_group"),
                 view.descriptors().stream().map(module -> module.instanceId()).toList());
         var enabled = HatchMenuModules.AUTO_IO.encodeAction(0, new HatchMenuModules.SetFace(Direction.UP, true));
         var disabled = HatchMenuModules.AUTO_IO.encodeAction(0, new HatchMenuModules.SetFace(Direction.UP, false));
@@ -261,12 +302,12 @@ class HatchScreenReloadTest {
             assertEquals(176, screen.getXSize());
             assertEquals(166, screen.getYSize());
             var areas = screen.autoIoExclusionAreas();
-            assertEquals(2, areas.size());
-            assertTrue(areas.stream().anyMatch(area -> area.getWidth() == 44 && area.getX() == 288));
+            assertEquals(5, areas.size());
+            assertTrue(areas.stream().anyMatch(area -> area.getWidth() == 40 && area.getHeight() == 20 && area.getX() == 288));
             click(screen, 96, 74);
             assertTrue(screen.isAutoIoPanelOpen());
             assertTrue(UiBindingPredicate.flag("auto_io.open").test(screen.bindings()));
-            assertEquals(3, screen.autoIoExclusionAreas().size());
+            assertEquals(6, screen.autoIoExclusionAreas().size());
             click(screen, 168, 128);
             network.verifyNoInteractions();
             faces(screen, 0, 0, true);
@@ -298,9 +339,9 @@ class HatchScreenReloadTest {
     }
 
     @Test
-    void duplicateChannelsPageByIdAndSkipEnergy() {
+    void duplicateChannelsPageByDeclarationAndSkipExtraTanksAndEnergy() {
         var tier = HatchTier.FLUIDS.getFirst();
-        var definition = HatchBuilder.create("paged").fluidInput("water", tier).energyInput("energy", HatchTier.ENERGY.getFirst())
+        var definition = HatchBuilder.create("paged").fluidInput("water", tier, 3).energyInput("energy", HatchTier.ENERGY.getFirst())
                 .fluidInput("steam", tier).fluidOutput("other", tier).fluidOutput("waste", tier).build();
         var minecraft = mock(Minecraft.class, RETURNS_DEEP_STUBS);
         minecraft.player = mock(LocalPlayer.class);
@@ -312,18 +353,18 @@ class HatchScreenReloadTest {
         var view = screen.getMenu().moduleView();
         var enabled = HatchMenuModules.AUTO_IO.encodeAction(0, new HatchMenuModules.SetFace(Direction.UP, true));
         faces(screen, 1, 0, true);
-        faces(screen, 4, 0, true);
-        faces(screen, 8, 0, true);
+        faces(screen, 6, 0, true);
+        faces(screen, 10, 0, true);
         try (var client = mockStatic(Minecraft.class, CALLS_REAL_METHODS); var network = mockStatic(MenuModuleNetwork.class)) {
             client.when(Minecraft::getInstance).thenReturn(minecraft);
             click(screen, 185, 78);
             assertTrue(screen.isAutoIoPanelOpen());
             click(screen, 185, 104);
             click(screen, 185, 128);
-            network.verify(() -> MenuModuleNetwork.send(view, 4, 0, enabled));
+            network.verify(() -> MenuModuleNetwork.send(view, 6, 0, enabled));
             click(screen, 245, 104);
             click(screen, 185, 128);
-            network.verify(() -> MenuModuleNetwork.send(view, 8, 0, enabled));
+            network.verify(() -> MenuModuleNetwork.send(view, 10, 0, enabled));
             click(screen, 123, 102);
             click(screen, 185, 128);
             network.verify(() -> MenuModuleNetwork.send(view, 1, 0, enabled));
@@ -338,7 +379,8 @@ class HatchScreenReloadTest {
         var definition = HatchBuilder.create("power").energyInput("source", HatchTier.ENERGY.getFirst())
                 .energyOutput("sink", HatchTier.ENERGY.getFirst()).build();
         var screen = combinedScreen(mock(Minecraft.class, RETURNS_DEEP_STUBS), definition, Map.of());
-        assertTrue(screen.autoIoExclusionAreas().isEmpty());
+        assertEquals(2, screen.autoIoExclusionAreas().size());
+        assertTrue(screen.autoIoExclusionAreas().stream().allMatch(area -> area.getWidth() == 24 && area.getY() == 43));
         assertTrue(screen.children().isEmpty());
     }
 
@@ -388,5 +430,40 @@ class HatchScreenReloadTest {
         assertEquals(176, screen.getXSize());
         assertEquals(2, screen.children().size());
         assertSame(menu, screen.getMenu());
+    }
+
+    @Test
+    void autoIoRestoresTheNewGearAfterReloadAndConsumesTheClosingGesture() {
+        var definition = HatchBuilder.create("two_fluids").fluidInput("water", HatchTier.FLUIDS.getFirst())
+                .fluidOutput("steam", HatchTier.FLUIDS.getFirst()).build();
+        var minecraft = mock(Minecraft.class, RETURNS_DEEP_STUBS);
+        minecraft.player = mock(LocalPlayer.class);
+        minecraft.gameMode = mock(MultiPlayerGameMode.class);
+        var screen = combinedScreen(minecraft, definition, Map.of());
+        try (var client = mockStatic(Minecraft.class, CALLS_REAL_METHODS)) {
+            client.when(Minecraft::getInstance).thenReturn(minecraft);
+            var oldGear = screen.children().getLast();
+            click(screen, 96, 74);
+            assertTrue(screen.mouseScrolled(150, 110, 0, -1));
+            assertTrue(screen.keyReleased(GLFW.GLFW_KEY_E, 0, 0));
+            assertTrue(screen.charTyped('e', 0));
+            when(minecraft.getLastInputType().isKeyboard()).thenReturn(true);
+            assertTrue(screen.mouseClicked(212, 83, 0));
+            LOADER.reload(Map.of());
+            assertTrue(screen.mouseDragged(395, 290, 0, 183, 207));
+            assertTrue(screen.mouseReleased(395, 290, 0));
+            assertTrue(screen.isAutoIoPanelOpen());
+            assertNull(screen.getFocused());
+            var newGear = screen.children().getLast();
+            assertNotSame(oldGear, newGear);
+            assertTrue(screen.mouseClicked(96, 74, 0));
+            assertFalse(screen.isAutoIoPanelOpen());
+            assertSame(newGear, screen.getFocused());
+            assertFalse(oldGear.isFocused());
+            assertTrue(screen.mouseDragged(121, 152, 0, 25, 78));
+            assertTrue(screen.mouseReleased(121, 152, 0));
+            assertFalse(screen.isAutoIoPanelOpen());
+            verifyNoInteractions(minecraft.gameMode);
+        }
     }
 }

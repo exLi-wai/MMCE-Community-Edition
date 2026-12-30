@@ -5,6 +5,7 @@ import com.lw.modularmachine.api.hatch.HatchFeatures.Module;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.machine.component.HatchConfigurationState;
 import com.lw.modularmachine.machine.component.HatchDefinition;
+import com.lw.modularmachine.machine.component.ResourceHatchComponent;
 import com.lw.modularmachine.menu.module.MenuModule;
 import com.lw.modularmachine.menu.module.MenuModuleSession;
 import com.lw.modularmachine.menu.module.MenuModuleView;
@@ -13,17 +14,25 @@ import com.lw.modularmachine.menu.module.ModuleDescriptor;
 import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.menu.module.UiBindingSource;
 import com.lw.modularmachine.menu.module.UiBindingValue;
+import com.lw.modularmachine.menu.module.UiBindingValue.FluidValue;
 
 import net.minecraft.core.Direction;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.network.connection.ConnectionType;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /** Hatch adapter shared by the independent v1 channel and the existing face data slot. */
 public final class HatchMenuModules {
@@ -50,19 +59,66 @@ public final class HatchMenuModules {
 
     public static final int ACTIVATE = 0;
     private static final StreamCodec<FriendlyByteBuf, Boolean> CLICK = StreamCodec.of((buffer, ignored) -> {}, buffer -> true);
-    public static final ModuleCodecRegistry.Type<Reading, Boolean> GAUGE = REGISTRY.register(
-            ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "port_gauge"), 1,
-            StreamCodec.of((b, state) -> {
-                b.writeVarLong(state.amount());
-                b.writeVarLong(state.capacity());
-                b.writeUtf(state.label(), 512);
-            }, b -> new Reading(b.readVarLong(), b.readVarLong(), b.readUtf(512))), Map.of(ACTIVATE, CLICK));
+    private static final ResourceLocation GAUGE_ID = ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "port_gauge");
+    private static final int GAUGE_VERSION = 3;
+
+    private static ModuleCodecRegistry.Type<Reading, Boolean> gauge(ModuleCodecRegistry registry, RegistryAccess registries) {
+        return registry.register(GAUGE_ID, GAUGE_VERSION,
+                StreamCodec.of((b, state) -> {
+                    b.writeVarLong(state.amount());
+                    b.writeVarLong(state.capacity());
+                    b.writeUtf(state.label(), 512);
+                    b.writeUtf(state.resource(), 2048);
+                    b.writeVarLong(state.transferLimit());
+                    int start = b.writerIndex();
+                    var buffer = new RegistryFriendlyByteBuf(b, registries, ConnectionType.NEOFORGE);
+                    try {
+                        FluidStack.OPTIONAL_STREAM_CODEC.encode(buffer, state.fluid().value());
+                    } catch (IndexOutOfBoundsException oversized) {
+                        // Keep the ID and numeric readings if components exceed the bounded module buffer.
+                        b.writerIndex(start);
+                        b.writeVarInt(0);
+                    }
+                }, b -> new Reading(b.readVarLong(), b.readVarLong(), b.readUtf(512), b.readUtf(2048), b.readVarLong(),
+                        new FluidValue(FluidStack.OPTIONAL_STREAM_CODEC.decode(new RegistryFriendlyByteBuf(b, registries, ConnectionType.NEOFORGE))))),
+                Map.of(ACTIVATE, CLICK));
+    }
+
     public static final String INPUT_GROUP = "input_group";
     public static final ModuleCodecRegistry.Type<Group, Boolean> GROUP = REGISTRY.register(
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, INPUT_GROUP), 2,
             StreamCodec.of((b, state) -> b.writeVarInt(state.value()), b -> new Group(b.readVarInt())), Map.of(ACTIVATE, CLICK));
 
-    public record Reading(long amount, long capacity, String label) implements UiBindingSource {
+    public record Reading(long amount, long capacity, String label, String resource, long transferLimit, FluidValue fluid) implements MenuModule.DeltaState {
+
+        public Reading(long amount, long capacity, String label, String resource, long transferLimit) {
+            this(amount, capacity, label, resource, transferLimit, new FluidValue(FluidStack.EMPTY));
+        }
+
+        @Override
+        public boolean canUpdateFrom(UiBindingSource previous) {
+            if (!(previous instanceof Reading old) || amount <= 0 || old.amount <= 0 || amount == old.amount) {
+                return false;
+            }
+            if (capacity != old.capacity || transferLimit != old.transferLimit || !label.equals(old.label)) {
+                return false;
+            }
+            return resource.equals(old.resource) && fluid.sameFluid(old.fluid);
+        }
+
+        @Override
+        public void writeDelta(FriendlyByteBuf buffer) {
+            buffer.writeVarLong(amount);
+        }
+
+        @Override
+        public Reading readDelta(FriendlyByteBuf buffer) {
+            long updated = buffer.readVarLong();
+            if (updated <= 0 || amount <= 0) {
+                throw new IllegalArgumentException("Invalid gauge amount delta");
+            }
+            return new Reading(updated, capacity, label, resource, transferLimit, fluid);
+        }
 
         @Override
         public UiBindingValue get(String property) {
@@ -70,6 +126,9 @@ public final class HatchMenuModules {
                 case "amount" -> new UiBindingValue.LongValue(amount);
                 case "capacity" -> new UiBindingValue.LongValue(capacity);
                 case "label" -> new UiBindingValue.TextValue(label);
+                case "resource" -> new UiBindingValue.TextValue(resource);
+                case "fluid" -> fluid;
+                case "transfer_limit" -> new UiBindingValue.LongValue(transferLimit);
                 case "ratio" -> new UiBindingValue.DoubleValue(capacity <= 0 ? 0 : (double) amount / capacity);
                 default -> UiBindingValue.EMPTY;
             };
@@ -87,10 +146,10 @@ public final class HatchMenuModules {
     public static List<ModuleDescriptor> descriptors(HatchDefinition definition) {
         var modules = new ArrayList<ModuleDescriptor>();
         for (var channel : definition.channels()) {
-            for (var module : channel.spec().modules()) {
+            for (var module : channel.modules()) {
                 String name = module.instanceId(channel.id());
                 modules.add(switch (module) {
-                    case GAUGE -> GAUGE.descriptor(name, modules.size());
+                    case GAUGE -> new ModuleDescriptor(GAUGE_ID, name, modules.size(), GAUGE_VERSION);
                     case AUTO_IO -> AUTO_IO.descriptor(name, modules.size());
                 });
             }
@@ -102,11 +161,18 @@ public final class HatchMenuModules {
     }
 
     public static MenuModuleView view(SlotPlan plan, HatchDefinition definition) {
-        return new MenuModuleView(REGISTRY, descriptors(definition), plan);
+        return view(plan, definition, RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));
+    }
+
+    public static MenuModuleView view(SlotPlan plan, HatchDefinition definition, RegistryAccess registries) {
+        var registry = new ModuleCodecRegistry(REGISTRY);
+        gauge(registry, registries);
+        return new MenuModuleView(registry, descriptors(definition), plan);
     }
 
     public static MenuModuleSession combined(int container, SlotPlan plan, MachineHatchBlockEntity host, ServerPlayer viewer) {
         var modules = new ArrayList<MenuModule<?, ?>>();
+        var gauge = gauge(new ModuleCodecRegistry(), viewer.level().registryAccess());
         for (var descriptor : descriptors(host.definition())) {
             String name = descriptor.instanceId();
             int index = descriptor.moduleIndex();
@@ -123,14 +189,40 @@ public final class HatchMenuModules {
                 modules.add(faces(host, viewer, id, name, index));
             } else {
                 var target = host.resources(id);
-                modules.add(GAUGE.bind(name, index, () -> {
-                    var reading = target.schemaSupported() && !target.resourceTransactionInProgress() ? new Reading(target.displayAmount(), target.tankCapacity(0), id) : new Reading(0, 0, id);
-                    return new MenuModule.Snapshot<>(target.resourceRevision(), reading);
-                }, () -> host.menuValid(viewer, id) && !viewer.isSpectator(),
+                modules.add(gauge.bind(name, index, readings(target), () -> host.menuValid(viewer, id) && !viewer.isSpectator(),
                         (revision, click) -> revision == target.resourceRevision() && target.interact(viewer, viewer.getMainHandItem().isEmpty() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND)));
             }
         }
         return new MenuModuleSession(container, 1, modules, plan);
+    }
+
+    private static Supplier<MenuModule.Snapshot<Reading>> readings(ResourceHatchComponent target) {
+        return new Supplier<>() {
+
+            private MenuModule.Snapshot<Reading> last;
+
+            @Override
+            public MenuModule.Snapshot<Reading> get() {
+                long revision = target.resourceRevision();
+                if (!target.gaugeAvailable()) {
+                    last = null;
+                    return new MenuModule.Snapshot<>(revision, new Reading(0, 0, target.id(), "", 0));
+                }
+                if (last == null || last.revision() != revision || last.value().capacity() != target.tankCapacity(0)) {
+                    var snapshot = target.displayContents();
+                    var fluid = snapshot.fluid();
+                    String resource = "";
+                    if (!snapshot.chemical().isEmpty()) {
+                        resource = snapshot.chemical().chemical().toString();
+                    } else if (snapshot.amount() > 0 && target.spec().supportsContainer()) {
+                        resource = BuiltInRegistries.FLUID.getKey(fluid.getFluid()).toString();
+                    }
+                    var reading = new Reading(snapshot.amount(), snapshot.capacity(), target.id(), resource, snapshot.transferLimit(), new FluidValue(fluid));
+                    last = new MenuModule.Snapshot<>(revision, reading);
+                }
+                return last;
+            }
+        };
     }
 
     private HatchMenuModules() {}
@@ -166,10 +258,10 @@ public final class HatchMenuModules {
 
     private static MenuModule<Faces, SetFace> faces(HatchMenuHost host, ServerPlayer viewer, String id, String name, int index) {
         var settings = host.resources(id).configuration();
+        BooleanSupplier editable = () -> host.mayConfigure(viewer, id) && settings.canEditAutoIo();
         return AUTO_IO.bind(name, index,
-                () -> new MenuModule.Snapshot<>(settings.autoIoRevision(), new Faces(settings.autoIoMask(),
-                        settings.canConfigureAutoIo() && host.mayConfigure(viewer, id))),
-                () -> settings.canConfigureAutoIo() && host.mayConfigure(viewer, id),
+                () -> new MenuModule.Snapshot<>(settings.autoIoRevision(), new Faces(settings.autoIoMask(), editable.getAsBoolean())),
+                editable,
                 (revision, action) -> settings.setAutoIoEnabled(action.face(), action.enabled(), revision));
     }
 }

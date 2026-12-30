@@ -2,6 +2,7 @@ package com.lw.modularmachine.client.ui;
 
 import com.lw.modularmachine.api.client.gui.MachineGuiExtensions;
 import com.lw.modularmachine.api.hatch.HatchTier;
+import com.lw.modularmachine.client.resource.HatchEnergyBar;
 import com.lw.modularmachine.client.ui.HatchUiAutoAssembler.Host;
 import com.lw.modularmachine.client.ui.HatchUiAutoAssembler.Screen;
 import com.lw.modularmachine.client.ui.template.UiControls.Action;
@@ -19,18 +20,29 @@ import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.menu.module.UiBindingSource;
 import com.lw.modularmachine.menu.module.UiBindingValue;
 
+import net.minecraft.SharedConstants;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.Bootstrap;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.Container;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.neoforged.fml.loading.LoadingModList;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.Tesselator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.lwjgl.glfw.GLFW;
 import org.mockito.Mockito;
 
 import java.util.ArrayList;
@@ -407,30 +419,247 @@ class HatchTemplateHostTest {
     }
 
     @Test
+    void onlySelectedChannelBridgesTheTopBorderAndGapsDoNotSwitchPages() {
+        var definition = HatchBuilder.create("quad")
+                .energyInput("energy", HatchTier.ENERGY.get(2))
+                .fluidInput("fluid", HatchTier.FLUIDS.get(2))
+                .itemInput("items", HatchTier.ITEMS.get(2))
+                .chemicalInput("chemical", HatchTier.CHEMICALS.get(2)).build();
+        var screen = open(combined(id("quad"), definition, Map.of("items", new HatchItemSlots.Size(6, 6))));
+        var root = screen.root();
+        assertFalse(root.covers(142, 54));
+        assertFalse(root.dispatch(UiEvent.mouse(UiEvent.Kind.PRESS, 142, 54, 0, 0, 0)));
+        assertFalse(root.covers(156, 66));
+        assertTrue(root.covers(130, 66));
+        for (int i : List.of(1, 2, 3, 0)) {
+            click(screen, 18 + i * 26, -12);
+            assertEquals(i, screen.tabs().activeIndex());
+            assertEquals(i == 2, screen.positions().containsKey(0));
+            var tanks = root.layout().stream().filter(p -> p.element() instanceof HatchTankSlot).toList();
+            if (i == 1 || i == 3) {
+                assertEquals(1, tanks.size());
+                assertEquals(new UiBounds(191, 100, 18, 18), tanks.getFirst().bounds());
+                var graphics = mock(GuiGraphics.class);
+                var tank = tanks.getFirst();
+                tank.element().draw(new UiRenderContext(graphics, null, null, tank.bounds(), -1, -1, 0, 0, UiBindingSource.EMPTY, null));
+                verify(graphics).fill(1, 1, 17, 17, 0x38000000);
+            } else {
+                assertTrue(tanks.isEmpty());
+            }
+            var tabs = root.layout().stream().filter(p -> p.element() instanceof HatchChannelTab).toList();
+            assertEquals(4, tabs.size());
+            for (int j = 0; j < tabs.size(); j++) {
+                assertEquals(new UiBounds(118 + 26 * j, 43, 24, i == j ? 27 : 22), tabs.get(j).bounds());
+            }
+        }
+        assertTrue(sent.isEmpty());
+    }
+
+    @Test
+    void scrollingTankTooltipsDrawAfterTheGridReleasesItsClip() {
+        if (LoadingModList.get() == null) {
+            LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
+        }
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        var definition = HatchBuilder.create("large").fluidInput("fluid", 100000, 100)
+                .itemInput("items", 64).chemicalInput("chemical", 100000, 100).build();
+        var screen = open(combined(id("large"), definition, Map.of("items", new HatchItemSlots.Size(64, 64))));
+        var root = screen.root();
+        var graphics = mock(GuiGraphics.class);
+        var font = mock(Font.class);
+        when(graphics.pose()).thenReturn(new PoseStack());
+        try (var buffers = Mockito.mockConstruction(Tesselator.class); var renderer = Mockito.mockStatic(RenderSystem.class)) {
+            renderer.when(RenderSystem::getShaderColor).thenReturn(new float[] { 1, 1, 1, 1 });
+            for (String type : List.of("fluid", "chemical")) {
+                screen.tabs().select(type.equals("fluid") ? 0 : 2);
+                wheel(screen, 40, 20, -1);
+                var tanks = root.layout().stream().filter(p -> p.element() instanceof HatchTankSlot).toList();
+                assertEquals(32, tanks.size());
+                var first = tanks.getFirst();
+                int x = first.bounds().x() + 9;
+                int y = first.bounds().y() + 9;
+                values.put("gauge_" + type + "_9.capacity", new UiBindingValue.LongValue(100000));
+                var lines = List.<Component>of(Component.translatable("message.mmcece." + type + "_empty"),
+                        Component.translatable("message.mmcece." + type + "_port", 0L, 100000L));
+                Mockito.clearInvocations(graphics);
+                root.render(UiLayer.OVERLAY, graphics, font, x, y, 0, 0);
+                var order = Mockito.inOrder(graphics);
+                order.verify(graphics, Mockito.calls(tanks.size())).disableScissor();
+                order.verify(graphics).renderComponentTooltip(font, lines, x, y);
+                Mockito.clearInvocations(graphics);
+                root.render(UiLayer.OVERLAY, graphics, font, first.clip().x() + first.clip().width(), y, 0, 0);
+                verify(graphics, Mockito.never()).renderComponentTooltip(any(), any(), Mockito.anyInt(), Mockito.anyInt());
+            }
+        }
+    }
+
+    @Test
+    void channelIconsUseGameModelsWhenMekanismIsAbsent() {
+        if (LoadingModList.get() == null) {
+            LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
+        }
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        var definition = IN.fluidInput("fluid", HatchTier.FLUIDS.getFirst())
+                .chemicalInput("chemical", HatchTier.CHEMICALS.getFirst()).build();
+        var screen = open(combined(id("icons"), definition, Map.of("in", new HatchItemSlots.Size(1, 1))));
+        var graphics = mock(GuiGraphics.class);
+        for (var p : screen.root().layout()) {
+            if (p.element() instanceof HatchChannelTab tab) {
+                tab.draw(new UiRenderContext(graphics, null, null, p.bounds(), -1, -1, 0, 0, UiBindingSource.EMPTY, null));
+            }
+        }
+        var icons = org.mockito.ArgumentCaptor.forClass(ItemStack.class);
+        verify(graphics, Mockito.times(3)).renderItem(icons.capture(), eq(4), Mockito.anyInt());
+        assertEquals(List.of(Items.CHEST, Items.BUCKET, Items.CAULDRON), icons.getAllValues().stream().map(ItemStack::getItem).toList());
+    }
+
+    @Test
+    void energyTabsAlignWithTheOrdinaryHatchGauge() {
+        var definition = HatchBuilder.create("power_tabs").energyInput("source", HatchTier.ENERGY.getFirst())
+                .energyOutput("sink", HatchTier.ENERGY.getFirst()).build();
+        var screen = open(combined(id("power_tabs"), definition, Map.of()));
+        var panel = screen.panel().bounds();
+        var expected = new UiBounds(panel.x() + 15, panel.y() + 10, 20, 61);
+        for (int page = 0; page < 2; page++) {
+            screen.tabs().select(page);
+            assertTrue(screen.root().layout().stream()
+                    .anyMatch(p -> p.element() instanceof CustomDrawElement && p.bounds().equals(expected)));
+        }
+    }
+
+    @Test
+    void ordinaryAndCombinedEnergyBarsUseTheSameFillAndTickRegions() {
+        var bar = ResourceLocation.parse("mmcece:textures/gui/guibar.png");
+        var graphics = mock(GuiGraphics.class);
+        HatchEnergyBar.draw(graphics, 0, 100);
+        verify(graphics).blit(bar, -1, -1, 14, 9, 22, 63, 256, 256);
+        verify(graphics).blit(bar, 0, 0, 176, 0, 20, 61, 256, 256);
+        Mockito.verifyNoMoreInteractions(graphics);
+        HatchEnergyBar.draw(graphics, 1L << 35, 1L << 36);
+        verify(graphics).blit(bar, 0, 30, 196, 30, 20, 31, 256, 256);
+        HatchEnergyBar.draw(graphics, 100, 100);
+        verify(graphics).blit(bar, 0, 0, 196, 0, 20, 61, 256, 256);
+        assertEquals(1, HatchEnergyBar.fillPixels(1, Long.MAX_VALUE));
+        assertEquals(0, HatchEnergyBar.fillPixels(100, 0));
+    }
+
+    @Test
+    void energyTabSamplesTheHatchAtlasAndOnlyClosesItsBorderWhenInactive() {
+        var definition = HatchBuilder.create("power").energyInput("source", HatchTier.ENERGY.getFirst())
+                .energyOutput("sink", HatchTier.ENERGY.getFirst()).build();
+        var screen = open(combined(id("power"), definition, Map.of()));
+        var graphics = mock(GuiGraphics.class);
+        var frame = ResourceLocation.parse("mmcece:textures/gui/inventory_ludicrous.png");
+        var energy = ResourceLocation.parse("mmcece:textures/gui/guibar.png");
+        for (var p : screen.root().layout()) {
+            if (p.element() instanceof HatchChannelTab tab) {
+                tab.draw(new UiRenderContext(graphics, null, null, p.bounds(), -1, -1, 0, 0, UiBindingSource.EMPTY, null));
+            }
+        }
+        verify(graphics).blit(frame, 1, 24, 1, 4, 11, 3, 256, 256);
+        verify(graphics).blit(frame, 12, 24, 164, 4, 11, 3, 256, 256);
+        verify(graphics).blit(frame, 0, 17, 0, 161, 12, 5, 256, 256);
+        verify(graphics).blit(frame, 12, 17, 164, 161, 12, 5, 256, 256);
+        verify(graphics).blit(energy, 8, 8, 202, 49, 8, 12, 256, 256);
+        verify(graphics).blit(energy, 8, 6, 202, 49, 8, 12, 256, 256);
+    }
+
+    private Screen pagedChannels() {
+        var builder = HatchBuilder.create("many");
+        for (int i = 0; i < 7; i++) {
+            builder = builder.energyInput("power_" + i, HatchTier.ENERGY.getFirst());
+        }
+
+        return open(combined(id("many"), builder.build(), Map.of()));
+    }
+
+    @Test
+    void channelArrowsFollowSelectionAndHideUnusedButtonsOnTheLastPage() {
+        var screen = pagedChannels();
+        assertEquals(6, screen.root().exclusionAreas().size());
+        click(screen, 148, -12);
+        assertEquals(4, screen.tabs().activeIndex());
+        assertEquals(5, screen.root().exclusionAreas().size());
+        assertFalse(screen.root().covers(208, 55));
+        click(screen, 70, -12);
+        assertEquals(6, screen.tabs().activeIndex());
+        click(screen, 122, -12);
+        assertEquals(0, screen.tabs().activeIndex());
+        screen.tabs().select(5);
+        assertTrue(screen.root().covers(156, 66));
+    }
+
+    @Test
+    void focusedChannelArrowsPassKeyboardEventsToTheContainer() {
+        var screen = pagedChannels();
+        var root = screen.root();
+        for (int arrow : List.of(148, 122)) {
+            click(screen, arrow, -12);
+            assertFalse(root.dispatch(UiEvent.key(UiEvent.Kind.KEY_PRESS, GLFW.GLFW_KEY_ESCAPE, 0, 0)));
+            assertFalse(root.dispatch(UiEvent.key(UiEvent.Kind.KEY_PRESS, GLFW.GLFW_KEY_E, 0, 0)));
+            assertFalse(root.dispatch(UiEvent.key(UiEvent.Kind.KEY_RELEASE, GLFW.GLFW_KEY_E, 0, 0)));
+            assertFalse(root.dispatch(UiEvent.key(UiEvent.Kind.CHAR, 'e', 0, 0)));
+        }
+    }
+
+    @Test
+    void channelArrowsPassSlotDragsAndReleasesToTheContainer() {
+        var screen = pagedChannels();
+        var root = screen.root();
+        var panel = screen.panel().bounds();
+        var slot = screen.positions().get(0);
+        int x = panel.x() + 148;
+        int y = panel.y() - 12;
+        int startX = panel.x() + slot.x() + 8;
+        int startY = panel.y() + slot.y() + 8;
+        assertFalse(root.dispatch(UiEvent.mouse(UiEvent.Kind.PRESS, startX, startY, 0, 0, 0)));
+        assertFalse(root.dispatch(UiEvent.mouse(UiEvent.Kind.DRAG, x, y, 0, x - startX, y - startY)));
+        assertFalse(root.dispatch(UiEvent.mouse(UiEvent.Kind.RELEASE, x, y, 0, 0, 0)));
+        assertEquals(0, screen.tabs().activeIndex());
+    }
+
+    @Test
+    void floatingLayerShieldsRightClicksAndScrollsWithoutActivatingTheArrow() {
+        var screen = pagedChannels();
+        var root = screen.root();
+        var panel = screen.panel().bounds();
+        int x = panel.x() + 148;
+        int y = panel.y() - 12;
+        var arrow = root.layout().stream().filter(p -> p.element().floating() && p.bounds().contains(x, y)).findFirst().orElseThrow();
+        for (var event : List.of(UiEvent.mouse(UiEvent.Kind.PRESS, x, y, 1, 0, 0), UiEvent.mouse(UiEvent.Kind.SCROLL, x, y, 0, 0, 1))) {
+            assertFalse(arrow.element().input(event.local(arrow.bounds()), root.bindings(), (index, action, bytes) -> fail()));
+            assertTrue(root.dispatch(event));
+        }
+        assertEquals(0, screen.tabs().activeIndex());
+    }
+
+    @Test
     void tabsShareHatchGroupAndRestoreScrolledSlotsIncludingChemicalPage() {
         var definition = IN.itemOutput("out", HatchTier.ITEMS.getFirst()).chemicalInput("gas", HatchTier.CHEMICALS.getFirst()).build();
         var screen = open(combined(id("multi_hatch"), definition, BOTH));
         assertEquals(new UiBounds(6, 5, 208, 109), screen.tabs().bounds());
         wheel(screen, 20, 30, -1);
         var before = screen.positions();
-        assertEquals(new Position(15, 25), before.get(6));
+        assertEquals(new Position(15, 9), before.get(6));
         assertTrue(screen.root().covers(311, 56));
-        click(screen, 76, 10);
+        click(screen, 44, -12);
         assertTrue(screen.root().covers(311, 56));
         values.put("input_group.value", new UiBindingValue.LongValue(-1));
         click(screen, 225, 10);
         assertFalse(screen.root().covers(47, 58));
         assertFalse(screen.positions().containsKey(6));
-        assertEquals(new Position(21, 28), screen.positions().get(40));
-        click(screen, 185, 10);
+        assertEquals(new Position(21, 12), screen.positions().get(40));
+        click(screen, 70, -12);
         assertEquals(36, screen.positions().size());
         assertFalse(screen.root().covers(47, 58));
         assertTrue(screen.root().covers(311, 56));
         click(screen, 225, 10);
         values.put("gauge_gas.capacity", new UiBindingValue.LongValue(10));
-        click(screen, 150, 35);
+        click(screen, 150, 20);
         assertEquals(List.of("input_group", "input_group", "gauge_gas"), sent);
-        click(screen, 10, 10);
+        click(screen, 18, -12);
         assertEquals(before, screen.positions());
     }
 
@@ -518,7 +747,7 @@ class HatchTemplateHostTest {
         var next = assembler.assemble(host, 400, 300, views::publish);
         assertEquals(-10000, views.slots.get(40).x);
         assertFalse(views.layout.active(40));
-        click(next, 180, 8);
+        click(next, 44, -12);
         views.publish(next);
         assertTrue(views.layout.active(40));
         assertFalse(views.layout.active(0));

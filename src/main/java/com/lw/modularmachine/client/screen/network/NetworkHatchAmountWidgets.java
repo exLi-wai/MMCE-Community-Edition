@@ -2,6 +2,7 @@ package com.lw.modularmachine.client.screen.network;
 
 import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
 import com.lw.modularmachine.util.client.gui.GuiTextures.Atlas;
+import com.lw.modularmachine.util.client.gui.GuiTextures.SlotFrame;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -33,10 +34,7 @@ final class NetworkHatchAmountWidgets {
 
     private NetworkHatchAmountWidgets() {}
 
-    /** AE2's standard 18x18 slot frame. */
-    static void slotBackground(GuiGraphics graphics, int x, int y) {
-        ICONS.draw(graphics, x, y, 192, 192, 18, 18);
-    }
+    static final SlotFrame AE_SLOT = SlotFrame.atlas(ICONS, 192, 192);
 
     /**
      * Blank-pattern outline drawn as the background of every provider pattern slot.

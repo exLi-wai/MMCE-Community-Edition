@@ -29,6 +29,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -399,6 +400,48 @@ class ControllerScreenTest {
     }
 
     @Test
+    void factoryScrollbarUsesTheWholeDrawnTrackAndExcludesOutsidePixels() throws Exception {
+        var screen = factory();
+        screen.init(minecraft, 400, 300);
+        int x = screen.getGuiLeft() + 8 + 86;
+        int y = screen.getGuiTop() + 8;
+        assertTrue(screen.mouseClicked(x, y + 196, 0));
+        assertEquals("line_2", screen.binding("factory.thread.id").text());
+        assertTrue(screen.mouseDragged(x + 12, y + 1, 0, 12, -195));
+        assertEquals("line_2", screen.binding("factory.thread.id").text());
+        assertTrue(screen.mouseDragged(x + 11, y, 0, -1, -1));
+        assertEquals("line_0", screen.binding("factory.thread.id").text());
+        assertTrue(screen.mouseDragged(x + 1, y + 197, 0, -10, 197));
+        assertEquals("line_0", screen.binding("factory.thread.id").text());
+        assertTrue(screen.mouseReleased(x + 1, y + 197, 0));
+    }
+
+    @Test
+    void parallelDraftSurvivesRebuildAndDisabledInputLosesScreenFocus() throws Exception {
+        var screen = parallel();
+        screen.init(minecraft, 400, 300);
+        var original = (EditBox) screen.children().getFirst();
+        original.setValue("39");
+        LOADER.reload(Map.of(ParallelControllerMenu.DEFAULT_TEMPLATE, """
+                {"rules":[{"id":"input","x":75,"y":48,"width":95,"height":10}]}
+                """));
+        screen.containerTick();
+        assertEquals(7, screen.children().size());
+        var field = (EditBox) screen.children().getFirst();
+        assertNotSame(original, field);
+        assertEquals("39", field.getValue());
+        assertEquals(screen.getGuiLeft() + 75, field.getX());
+        screen.setFocused(field);
+        assertTrue(field.isFocused());
+        when(screen.getMenu().status()).thenReturn(status(false));
+        screen.containerTick();
+        assertFalse(field.active);
+        assertFalse(field.isFocused());
+        assertNull(screen.getFocused());
+        verify(screen.getMenu(), never()).requestValue(anyInt());
+    }
+
+    @Test
     void factorySelectionScrollModalAndModuleAuthorizationSurviveReload() throws Exception {
         var screen = factory();
         var menu = screen.getMenu();
@@ -579,5 +622,45 @@ class ControllerScreenTest {
                 ControllerClientPublisher.invalidate();
             }
         }
+    }
+
+    @Test
+    void editorOwnsKeyboardAndDragUntilReloadOrOutsideClose() throws Exception {
+        var screen = factory();
+        screen.init(minecraft, 400, 300);
+        int x = screen.getGuiLeft() + 10;
+        int y = screen.getGuiTop() + 44;
+        assertTrue(screen.mouseClicked(x, y, 0));
+        assertTrue(screen.mouseReleased(x, y, 0));
+        assertTrue(screen.keyPressed(GLFW.GLFW_KEY_TAB, 0, 0));
+        var search = (EditBox) screen.children().getFirst();
+        assertTrue(search.isFocused());
+        assertTrue(screen.charTyped('q', 0));
+        assertTrue(screen.keyReleased(GLFW.GLFW_KEY_Q, 0, 0));
+        assertEquals("q", search.getValue());
+        try (var client = mockStatic(Minecraft.class, CALLS_REAL_METHODS); var keys = mockStatic(Screen.class)) {
+            client.when(Minecraft::getInstance).thenReturn(minecraft);
+            assertTrue(screen.mouseClicked(search.getX() + 5, search.getY() + 5, 0));
+        }
+        LOADER.reload(Map.of());
+        assertTrue(screen.mouseDragged(391, 291, 0, 300, 170));
+        assertTrue(screen.mouseReleased(391, 291, 0));
+        assertFalse(search.isFocused());
+        assertNotSame(search, screen.children().getFirst());
+        assertEquals("q", ((EditBox) screen.children().getFirst()).getValue());
+        assertTrue(screen.keyPressed(GLFW.GLFW_KEY_TAB, 0, 0));
+        assertTrue(screen.keyPressed(GLFW.GLFW_KEY_TAB, 0, 0));
+        var parallel = (EditBox) screen.children().getLast();
+        assertTrue(parallel.isFocused());
+        parallel.setValue("37");
+        assertTrue(screen.keyPressed(GLFW.GLFW_KEY_KP_ENTER, 0, 0));
+        verify(screen.getMenu()).sendThreadAction("line_1", MachinePayloads.FactoryAction.SET_PARALLEL_LIMIT, null, 37);
+        assertTrue(screen.mouseClicked(398, 299, 0));
+        assertNull(screen.threadEditorBounds());
+        assertFalse(parallel.isFocused());
+        assertTrue(screen.mouseDragged(x, y, 0, -300, -200));
+        assertTrue(screen.mouseReleased(x, y, 0));
+        assertNull(screen.threadEditorBounds());
+        assertTrue(screen.children().isEmpty());
     }
 }

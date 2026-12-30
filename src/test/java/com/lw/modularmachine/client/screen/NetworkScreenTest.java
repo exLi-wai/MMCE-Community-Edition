@@ -7,7 +7,10 @@ import com.lw.modularmachine.blockentity.ae2.NetworkHatchBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.client.screen.network.NetworkHatchScreen;
 import com.lw.modularmachine.client.screen.network.PatternProviderScreen;
+import com.lw.modularmachine.client.ui.NativeWidgetElement;
 import com.lw.modularmachine.client.ui.UiBounds;
+import com.lw.modularmachine.client.ui.UiLayer;
+import com.lw.modularmachine.client.ui.UiRoot;
 import com.lw.modularmachine.client.ui.template.UiTemplateLoader;
 import com.lw.modularmachine.integration.emi.MachineEmiPlugin;
 import com.lw.modularmachine.integration.emi.recipe.EmiPreviewInput;
@@ -52,6 +55,7 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
@@ -323,6 +327,30 @@ class NetworkScreenTest {
         render(screen, 0, 0);
         String texture = input ? "interface" : "me_output";
         verify(graphics).blit(ResourceLocation.parse("mmcece:textures/gui/" + texture + ".png"), 0, 0, 0, 0, 176, height, 256, 256);
+    }
+
+    @Test
+    void amountGearsRespectSharedTemplateLayerAndDropFocusWhenHidden() throws Exception {
+        String template = """
+                {"rules":[{"id":"network.amount","layer":"FOREGROUND","visible_when":{"key":"network.editable","op":"flag"}}]}
+                """;
+        LOADER.reload(Map.of(NetworkHatchMenu.DEFAULT_TEMPLATE, template));
+        var screen = hatch(HatchKind.ITEM_INPUT);
+        status(screen, 1, true, true, 6);
+        screen.tick();
+        var gear = (Button) screen.children().get(2);
+        assertTrue(gear.visible);
+        assertFalse(((Button) screen.children().getFirst()).visible);
+        UiRoot tree = screen.uiRoot;
+        assertTrue(tree.layout().stream().anyMatch(p -> p.element() instanceof NativeWidgetElement nativeWidget && nativeWidget.widget() == gear && p.element().layer() == UiLayer.FOREGROUND));
+        screen.setFocused(gear);
+        assertTrue(gear.isFocused());
+        status(screen, 2, false, true, 6);
+        screen.tick();
+        assertFalse(gear.visible);
+        assertFalse(gear.isFocused());
+        assertNull(screen.getFocused());
+        verify(screen.getMenu(), never()).request(any(), anyInt(), anyInt());
     }
 
     @Test
@@ -829,5 +857,139 @@ class NetworkScreenTest {
         assertEquals(-1, screen.ghostSlotAt(269, 144));
         click(screen, 181, 117, 1);
         verify(screen.getMenu()).request(Operation.CLEAR, 8, 0);
+    }
+
+    @Test
+    void builtInNetworkFramesArePrepaintedAndTemplateFramesFollowTheIconGrid() throws Exception {
+        var atlas = ResourceLocation.parse("ae2:textures/guis/states.png");
+        var screen = hatch(HatchKind.ITEM_INPUT);
+        status(screen, 1, true, true, 6);
+        render(screen, 0, 0);
+        verify(graphics, never()).blit(eq(atlas), anyInt(), anyInt(), eq(192F), eq(192F), eq(18), eq(18), eq(256), eq(256));
+        clearInvocations(graphics);
+        String template = """
+                {"window":{"width":260,"height":246},"rules":[
+                 {"id":"network.ghost","x":10,"y":56,"width":72,"height":54,"columns":4},
+                 {"id":"network.buffer","x":10,"y":114,"width":162,"height":18}]}
+                """;
+        LOADER.reload(Map.of(BLOCK, template));
+        render(screen, 0, 0);
+        assertEquals(new Bounds(81, 120, 16, 16), bounds(screen.ghostArea(8)));
+        assertEquals(8, screen.ghostSlotAt(81, 120));
+        assertEquals(-1, screen.ghostSlotAt(99, 120));
+        verify(graphics).blit(atlas, 0, 36, 192, 192, 18, 18, 256, 256);
+        verify(graphics, never()).blit(atlas, 18, 36, 192, 192, 18, 18, 256, 256);
+        verify(graphics, times(2)).renderItem(any(), eq(37), eq(1));
+        assertEquals(36, screen.getMenu().slots.size());
+    }
+
+    @Test
+    void providerFluidUsesAeOrNineSliceWhileCacheKeepsItsAtlasRegion() throws Exception {
+        var screen = provider();
+        status(screen, 1, true, 3);
+        var atlas = ResourceLocation.parse("ae2:textures/guis/states.png");
+        var cache = ResourceLocation.parse("mmcece:textures/gui/mepatternprovider.png");
+        LOADER.reload(Map.of(BLOCK, PROVIDER));
+        render(screen, 0, 0);
+        verify(graphics).blit(atlas, -1, -1, 192, 192, 18, 18, 256, 256);
+        verify(graphics).blit(cache, 0, 0, 220, 232, 18, 18, 256, 256);
+        clearInvocations(graphics);
+        var themed = PROVIDER.replace("\"background\"", "\"slot\"");
+        LOADER.reload(Map.of(BLOCK, themed));
+        render(screen, 0, 0);
+        verify(graphics, never()).blit(atlas, -1, -1, 192, 192, 18, 18, 256, 256);
+        var plate = ResourceLocation.parse("test:textures/plate.png");
+        verify(graphics).blit(plate, -1, -1, 3, 3, 0, 0, 3, 3, 256, 256);
+        verify(graphics).blit(plate, 14, 14, 3, 3, 15, 15, 3, 3, 256, 256);
+        verify(graphics).blit(cache, 0, 0, 220, 232, 18, 18, 256, 256);
+    }
+
+    @Test
+    void pickerUsesWholeFramesCancelsStalePressAndSubmitsLastPageOnlyOnce() throws Exception {
+        var screen = hatch(HatchKind.ITEM_INPUT);
+        status(screen, 1, true, true, 6);
+        var menu = screen.getMenu();
+        // The footer reduces this viewport to five rows of nine choices once it needs a second page.
+        var choices = new ArrayList<NetworkHatchResource>(Collections.nCopies(54, item()));
+        var apple = new NetworkHatchResource.Item(new ItemStack(Items.APPLE));
+        choices.add(apple);
+        try (var client = mockStatic(Minecraft.class, CALLS_REAL_METHODS)) {
+            client.when(Minecraft::getInstance).thenReturn(minecraft);
+            screen.chooseGhost(2, choices, SESSION, 6);
+            var area = screen.uiExclusionAreas().getLast();
+            int x = area.getX() + 4;
+            int y = area.getY() + 24;
+            assertTrue(screen.mouseClicked(x, y, 0));
+            assertTrue(screen.mouseScrolled(x, y, 0, -1));
+            assertTrue(screen.mouseReleased(x, y, 0));
+            assertTrue(screen.hasGhostPicker());
+            // 55 choices force pagination. The second page has one complete row and one last cell.
+            y += 18;
+            screen.renderGhostPicker(graphics, x, y);
+            verify(graphics).blit(ResourceLocation.parse("ae2:textures/guis/states.png"), 4, 24, 192, 192, 18, 18, 256, 256);
+            verify(graphics).fill(5, 43, 21, 59, 200, 0x80FFFFFF);
+            verify(graphics, never()).blit(ResourceLocation.parse("ae2:textures/guis/states.png"), 22, 42, 192, 192, 18, 18, 256, 256);
+            assertTrue(screen.mouseClicked(x + 18, y, 0));
+            assertTrue(screen.mouseReleased(x + 18, y, 0));
+            assertTrue(screen.mouseClicked(x, y, 0));
+            assertTrue(screen.mouseDragged(-5, -5, 0, -5 - x, -5 - y));
+            assertTrue(screen.mouseReleased(-5, -5, 0));
+            verify(menu, never()).requestGhost(anyInt(), any(), any(), anyLong());
+            assertTrue(screen.mouseClicked(x, y, 0));
+            assertTrue(screen.mouseReleased(x + 17.99, y + 17.99, 0));
+            assertFalse(screen.hasGhostPicker());
+            verify(menu).requestGhost(2, apple, SESSION, 6);
+            verify(menu, times(1)).requestGhost(anyInt(), any(), any(), anyLong());
+            verify(menu, never()).request(any(), anyInt(), anyInt());
+        }
+    }
+
+    @Test
+    void closingPickerBeforeReleaseCannotTargetANewModalOrAContainerSlot() throws Exception {
+        var screen = hatch(HatchKind.ITEM_INPUT);
+        status(screen, 1, true, true, 6);
+        var choices = List.<NetworkHatchResource>of(item(), new NetworkHatchResource.Item(new ItemStack(Items.APPLE)));
+        try (var client = mockStatic(Minecraft.class, CALLS_REAL_METHODS); var keys = mockStatic(Screen.class)) {
+            client.when(Minecraft::getInstance).thenReturn(minecraft);
+            screen.chooseGhost(2, choices, SESSION, 6);
+            assertTrue(screen.mouseClicked(157, 101, 1));
+            assertTrue(screen.keyPressed(GLFW.GLFW_KEY_ESCAPE, 0, 0));
+            assertFalse(screen.hasGhostPicker());
+            assertTrue(screen.mouseScrolled(157, 101, 0, 1));
+            assertTrue(screen.mouseDragged(121, 172, 1, -36, 71));
+            assertTrue(screen.mouseReleased(121, 172, 1));
+            assertTrue(screen.charTyped('9', 0));
+            assertTrue(screen.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0));
+            assertTrue(screen.canAcceptGhosts());
+            verify(screen.getMenu()).request(Operation.SET_AMOUNT, 2, 9);
+            verify(screen.getMenu(), times(1)).request(any(), anyInt(), anyInt());
+            verify(screen.getMenu(), never()).requestGhost(anyInt(), any(), any(), anyLong());
+            verifyNoInteractions(minecraft.gameMode);
+        }
+    }
+
+    @Test
+    void vanillaQuickCraftStillVisitsBothPhysicalSlotsAndReloadCancelsTheNextGesture() throws Exception {
+        var screen = hatch(HatchKind.ITEM_INPUT);
+        var menu = screen.getMenu();
+        menu.setCarried(new ItemStack(Items.APPLE, 4));
+        var first = menu.getSlot(0);
+        var second = menu.getSlot(1);
+        int x = screen.getGuiLeft() + first.x + 4;
+        int y = screen.getGuiTop() + first.y + 4;
+        int next = screen.getGuiLeft() + second.x + 4;
+        assertTrue(screen.mouseClicked(x, y, 0));
+        assertTrue(screen.mouseDragged(x, y, 0, 1, 0));
+        assertTrue(screen.mouseDragged(next, y, 0, next - x, 0));
+        assertTrue(screen.mouseReleased(next, y, 0));
+        verify(minecraft.gameMode).handleInventoryMouseClick(menu.containerId, first.index, 1, ClickType.QUICK_CRAFT, minecraft.player);
+        verify(minecraft.gameMode).handleInventoryMouseClick(menu.containerId, second.index, 1, ClickType.QUICK_CRAFT, minecraft.player);
+        verify(minecraft.gameMode, times(4)).handleInventoryMouseClick(anyInt(), anyInt(), anyInt(), eq(ClickType.QUICK_CRAFT), same(minecraft.player));
+        clearInvocations(minecraft.gameMode);
+        assertTrue(screen.mouseClicked(next, y, 0));
+        assertTrue(screen.mouseDragged(x, y, 0, x - next, 0));
+        LOADER.reload(Map.of());
+        assertTrue(screen.mouseReleased(x, y, 0));
+        verifyNoInteractions(minecraft.gameMode);
     }
 }

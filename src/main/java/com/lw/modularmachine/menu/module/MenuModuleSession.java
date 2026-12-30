@@ -128,12 +128,20 @@ public final class MenuModuleSession {
         if (snapshot.equals(sent[index])) {
             return true;
         }
-        byte[] bytes = module.encode(snapshot);
+        var previous = sent[index];
+        byte[] bytes;
+        boolean full = true;
+        if (previous != null && snapshot.value() instanceof MenuModule.DeltaState delta && delta.canUpdateFrom(previous.value())) {
+            bytes = ModuleCodecRegistry.encodeDelta(delta, previous.revision());
+            full = false;
+        } else {
+            bytes = module.encode(snapshot);
+        }
         if (bytes.length + HEADER_ALLOWANCE > remaining) {
             return false;
         }
         remaining -= bytes.length + HEADER_ALLOWANCE;
-        send.accept(new ModuleStateUpdate(open.containerId(), open.session(), open.generation(), index, snapshot.revision(), true, bytes));
+        send.accept(new ModuleStateUpdate(open.containerId(), open.session(), open.generation(), index, snapshot.revision(), full, bytes));
         sent[index] = snapshot;
         return true;
     }

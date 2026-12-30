@@ -71,17 +71,18 @@ final class MenuModuleSessionTest {
     @Test
     void typeVersionInstanceAndIndexAreIndependentAndBounded() {
         var list = new ArrayList<MenuModule<?, ?>>();
-        for (int i = 0; i < 64; i++) {
+        for (int i = 0; i < ModuleDescriptor.MAX_MODULES; i++) {
             list.add(module(i));
         }
         var open = new MenuModuleSession(1, 0, list, PLAN).open();
-        assertEquals(new ModuleDescriptor(TYPE, "items63", 63, 2), open.modules().getLast());
+        int last = ModuleDescriptor.MAX_MODULES - 1;
+        assertEquals(new ModuleDescriptor(TYPE, "items" + last, last, 2), open.modules().getLast());
         assertSame(counter, codecs.require(open.modules().getFirst()));
         list.add(module(0));
         assertThrows(IllegalArgumentException.class, () -> new MenuModuleSession(1, 0, list, PLAN));
-        assertEquals(64, open.modules().size());
+        assertEquals(ModuleDescriptor.MAX_MODULES, open.modules().size());
         assertThrows(UnsupportedOperationException.class, () -> open.modules().clear());
-        assertThrows(IllegalArgumentException.class, () -> module(64));
+        assertThrows(IllegalArgumentException.class, () -> module(ModuleDescriptor.MAX_MODULES));
         assertThrows(IllegalArgumentException.class, () -> new MenuModuleSession(1, 0, List.of(module(1)), PLAN));
         assertThrows(IllegalArgumentException.class, () -> ModuleDescriptor.validate(List.of(counter.descriptor("main", 0), counter.descriptor("main", 1))));
         assertThrows(IllegalArgumentException.class, () -> counter.descriptor("items.slot", 0));

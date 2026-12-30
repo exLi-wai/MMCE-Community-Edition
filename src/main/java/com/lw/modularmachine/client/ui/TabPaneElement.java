@@ -16,10 +16,14 @@ public final class TabPaneElement extends UiContainer {
 
     public TabPaneElement(UiBounds bounds, int bar) {
         super(UiLayer.FOREGROUND, bounds, false);
-        if (bar <= 0 || bar >= bounds.height() || bounds.width() <= 0) {
+        if (bar < 0 || bar >= bounds.height() || bounds.width() <= 0) {
             throw new IllegalArgumentException("Invalid tab header");
         }
         this.bar = bar;
+    }
+
+    int activeIndex() {
+        return active;
     }
 
     public AbsoluteLayer page(String label) {
@@ -37,7 +41,7 @@ public final class TabPaneElement extends UiContainer {
 
     @Override
     boolean paintsContainer() {
-        return true;
+        return bar > 0;
     }
 
     @Override

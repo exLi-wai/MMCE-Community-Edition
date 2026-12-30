@@ -54,9 +54,10 @@ class HatchDeclarationTest {
         assertThrows(IllegalArgumentException.class, () -> new HatchSpec(HatchKind.ITEM_INPUT, new HatchTier("large", 1025, 0), false));
         assertThrows(IllegalArgumentException.class, () -> new HatchSpec(HatchKind.FLUID_OUTPUT, new HatchTier("large", 1L + Integer.MAX_VALUE, 0), false));
         assertThrows(IllegalArgumentException.class, () -> HatchBuilder.create("name").channel("a".repeat(59), fluid).build());
-        var channels = IntStream.range(0, 32).mapToObj(i -> new HatchChannelSpec("water_" + i, fluid, "tank_" + i)).toList();
+        int limit = HatchFeatures.MAX_MODULES / 2 - 1;
+        var channels = IntStream.range(0, limit + 1).mapToObj(i -> new HatchChannelSpec("water_" + i, fluid, "tank_" + i)).toList();
         assertThrows(IllegalArgumentException.class, () -> new HatchDefinition("too_many", channels));
-        assertEquals(31, new HatchDefinition("allowed", channels.subList(0, 31)).channels().size());
+        assertEquals(limit, new HatchDefinition("allowed", channels.subList(0, limit)).channels().size());
     }
 
     @Test

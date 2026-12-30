@@ -7,7 +7,9 @@ import com.lw.modularmachine.network.gui.MenuModulePayloads.ModuleResyncRequest;
 import com.lw.modularmachine.network.gui.MenuModulePayloads.ModuleStateUpdate;
 
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * A menu-local replica. Only a matching open can establish identity and only state can advance the displayed revision.
@@ -15,6 +17,7 @@ import java.util.List;
 public final class MenuModuleView implements UiBindingSource {
 
     private final List<ModuleDescriptor> descriptors;
+    private final Map<String, Integer> indices = new HashMap<>();
     private final SlotPlan slots;
     private final ModuleCodecRegistry.Type<?, ?>[] types;
     private final UiBindingSource[] states;
@@ -26,6 +29,9 @@ public final class MenuModuleView implements UiBindingSource {
 
     public MenuModuleView(ModuleCodecRegistry registry, List<ModuleDescriptor> descriptors, SlotPlan slots) {
         this.descriptors = ModuleDescriptor.validate(descriptors);
+        for (var descriptor : this.descriptors) {
+            indices.put(descriptor.instanceId(), descriptor.moduleIndex());
+        }
         this.slots = slots;
         types = this.descriptors.stream().map(registry::require).toArray(ModuleCodecRegistry.Type[]::new);
         states = new UiBindingSource[types.length];
@@ -54,13 +60,23 @@ public final class MenuModuleView implements UiBindingSource {
         if (message.revision() < revisions[index]) {
             return null;
         }
-        // v1 codecs describe whole values. Never install an unrecognized delta as a snapshot.
-        if (!message.fullSnapshot()) {
-            return new ModuleResyncRequest(open.containerId(), open.session(), open.generation(), index, Math.max(0, revisions[index]));
+        if (message.fullSnapshot()) {
+            states[index] = types[index].decodeState(message.payload());
+        } else if (states[index] instanceof MenuModule.DeltaState state) {
+            try {
+                states[index] = ModuleCodecRegistry.decodeDelta(state, revisions[index], message.payload());
+            } catch (RuntimeException malformed) {
+                return resync(index);
+            }
+        } else {
+            return resync(index);
         }
-        states[index] = types[index].decodeState(message.payload());
         revisions[index] = message.revision();
         return null;
+    }
+
+    private ModuleResyncRequest resync(int index) {
+        return new ModuleResyncRequest(open.containerId(), open.session(), open.generation(), index, Math.max(0, revisions[index]));
     }
 
     public ModuleActionRequest request(int index, int actionId, byte[] bytes) {
@@ -89,11 +105,9 @@ public final class MenuModuleView implements UiBindingSource {
     public UiBindingValue get(String key) {
         int split = key.indexOf('.');
         if (split > 0) {
-            String instance = key.substring(0, split);
-            for (var descriptor : descriptors) {
-                if (descriptor.instanceId().equals(instance)) {
-                    return states[descriptor.moduleIndex()].get(key.substring(split + 1));
-                }
+            var index = indices.get(key.substring(0, split));
+            if (index != null) {
+                return states[index].get(key.substring(split + 1));
             }
         }
         return UiBindingValue.EMPTY;

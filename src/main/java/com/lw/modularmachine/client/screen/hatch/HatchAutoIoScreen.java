@@ -8,14 +8,13 @@ import com.lw.modularmachine.client.ui.CustomDrawElement;
 import com.lw.modularmachine.client.ui.HatchUiActions;
 import com.lw.modularmachine.client.ui.HatchUiAutoAssembler;
 import com.lw.modularmachine.client.ui.UiBounds;
+import com.lw.modularmachine.client.ui.UiEvent;
 import com.lw.modularmachine.client.ui.UiLayer;
 import com.lw.modularmachine.client.ui.template.UiControls.Action;
 import com.lw.modularmachine.machine.component.HatchChannelSpec;
 import com.lw.modularmachine.machine.component.HatchDefinition;
-import com.lw.modularmachine.menu.PlayerInventorySlots.Position;
 import com.lw.modularmachine.menu.hatch.HatchAutoIoMenu;
 import com.lw.modularmachine.menu.hatch.HatchMenuModules;
-import com.lw.modularmachine.menu.module.UiBindingPredicate;
 import com.lw.modularmachine.menu.module.UiBindingValue;
 import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
 
@@ -33,7 +32,6 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
-import java.util.Map;
 
 /** Hosts face configuration inside the hatch's open container. */
 abstract class HatchAutoIoScreen<M extends AbstractContainerMenu & HatchAutoIoMenu> extends MachineContainerScreen<M> {
@@ -43,12 +41,9 @@ abstract class HatchAutoIoScreen<M extends AbstractContainerMenu & HatchAutoIoMe
     private @Nullable Button settings;
     private @Nullable HatchAutoIoPanel panel;
     private final HatchAutoIoEdits edits = new HatchAutoIoEdits();
-    private int capturedButtons;
-    private int pressedButtons;
     private @Nullable Button group;
     private HatchUiAutoAssembler.Host currentHost;
     private List<HatchChannelSpec> ioChannels = List.of();
-    private HatchUiAutoAssembler.Screen assembled;
 
     HatchAutoIoScreen(M menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -60,15 +55,15 @@ abstract class HatchAutoIoScreen<M extends AbstractContainerMenu & HatchAutoIoMe
 
     @Override
     protected final void init() {
-        capturedButtons |= pressedButtons;
-        pressedButtons = 0;
+        if (panel != null) {
+            panel.cancelInput();
+        }
         currentHost = host();
         var definition = currentHost.definition();
         ioChannels = definition.hasSingleChannel() ? List.of() : definition.channels().stream()
-                .filter(channel -> channel.spec().supportsAutoIoSettings()).toList();
-        assembled = HatchUiAutoAssembler.DEFAULT.assemble(currentHost, width, height, this::mount);
-        installUi(assembled.root(), assembled.panel().bounds(), assembled.generation());
-        super.init();
+                .filter(HatchChannelSpec::supportsAutoIoSettings).toList();
+        var assembled = HatchUiAutoAssembler.DEFAULT.assemble(currentHost, width, height, this::mount);
+        initContainer(assembled.ui(), assembled.generation());
         if (group != null) {
             addRenderableWidget(group);
         }
@@ -91,32 +86,33 @@ abstract class HatchAutoIoScreen<M extends AbstractContainerMenu & HatchAutoIoMe
         }
         var entry = menu.canGroupInput() ? InputGroupWidgets.entry(menu.containerId, bounds.x() + bounds.width(), bounds.y() + 4) : null;
         var gear = currentHost.actions().buttons().containsKey("auto_io.open") ? settingsButton(bounds.x(), bounds.y()) : null;
-        if (entry != null) {
-            candidate.root().exclude(() -> entry.visible ? entry.getRectangle() : null);
-        }
+        mountEntry(candidate, entry);
+        mountEntry(candidate, gear);
         if (gear != null) {
-            candidate.root().exclude(() -> gear.visible ? gear.getRectangle() : null);
             candidate.root().exclude(() -> panel == null ? null : panel.bounds());
-            screen.add(new CustomDrawElement(UiLayer.OVERLAY, new UiBounds(-bounds.x(), -bounds.y(), width, height),
-                    context -> renderPanel(context.graphics(), context.mouseX(), context.mouseY(), context.partialTick()))
-                    .visibleWhen(UiBindingPredicate.flag("auto_io.open")).modalOnly());
+            candidate.root().mountModal(width, height, () -> panel,
+                    context -> renderPanel(context.graphics(), context.mouseX(), context.mouseY(), context.partialTick()));
         }
         publish(candidate.positions());
         group = entry;
         settings = gear;
     }
 
-    @Override
-    protected final void syncUiSlots() {
-        if (assembled != null) {
-            publish(assembled.positions());
+    private void mountEntry(HatchUiAutoAssembler.Screen candidate, @Nullable Button button) {
+        if (button == null) {
+            return;
         }
-    }
-
-    protected void publish(Map<Integer, Position> slots) {
-        if (menu.positionSlots(slots)) {
-            cancelSlotGesture();
-        }
+        var window = candidate.panel().bounds();
+        var area = new UiBounds(button.getX() - window.x(), button.getY() - window.y(), button.getWidth(), button.getHeight());
+        // Vanilla renders and narrates the entry. Shield non-left clicks from the container too.
+        candidate.root().exclude(() -> button.visible ? button.getRectangle() : null);
+        candidate.panel().add(new CustomDrawElement(UiLayer.OVERLAY, area, c -> {}, (event, source, host) -> {
+            if (event.kind() != UiEvent.Kind.PRESS) {
+                return false;
+            }
+            button.mouseClicked(event.x() + button.getX(), event.y() + button.getY(), event.code());
+            return true;
+        }).visibleWhen(source -> button.visible));
     }
 
     protected final boolean mayAct() {
@@ -190,8 +186,7 @@ abstract class HatchAutoIoScreen<M extends AbstractContainerMenu & HatchAutoIoMe
         if (panel != null || settings == null) {
             return;
         }
-        cancelSlotGesture();
-        setFocused(null);
+        resetInput();
         panel = new HatchAutoIoPanel(
                 settings.getMessage(),
                 minecraft.level,
@@ -208,9 +203,9 @@ abstract class HatchAutoIoScreen<M extends AbstractContainerMenu & HatchAutoIoMe
     }
 
     private void closePanel() {
+        panel.cancelInput();
         panel = null;
-        uiRoot.clearFocus();
-        setDragging(false);
+        resetInput();
         setFocused(settings);
     }
 
@@ -275,79 +270,18 @@ abstract class HatchAutoIoScreen<M extends AbstractContainerMenu & HatchAutoIoMe
     }
 
     @Override
-    public boolean mouseClicked(double x, double y, int button) {
-        refreshLayout();
-        capturedButtons &= ~(1 << button);
-        pressedButtons |= 1 << button;
-        if (panel == null) {
-            var widget = settings != null && settings.isMouseOver(x, y) ? settings : group;
-            if (widget == null || !widget.isMouseOver(x, y)) {
-                return super.mouseClicked(x, y, button);
-            }
-            capturedButtons |= 1 << button;
-            widget.mouseClicked(x, y, button);
-            return true;
-        }
-        capturedButtons |= 1 << button;
-        if (button == 0 && !panel.bounds().containsPoint((int) Math.floor(x), (int) Math.floor(y))) {
-            closePanel();
-        } else {
-            syncEdits();
-            panel.mouseClicked(x, y, button);
-        }
-        return true;
-    }
-
-    @Override
-    public boolean mouseReleased(double x, double y, int button) {
-        refreshLayout();
-        pressedButtons &= ~(1 << button);
-        boolean captured = (capturedButtons & (1 << button)) != 0;
-        capturedButtons &= ~(1 << button);
-        if (panel != null) {
-            panel.mouseReleased(x, y, button);
-            return true;
-        }
-        return captured || super.mouseReleased(x, y, button);
-    }
-
-    @Override
-    public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
-        refreshLayout();
-        if (panel != null) {
-            panel.mouseDragged(x, y, button, dx, dy);
-            return true;
-        }
-        return (capturedButtons & (1 << button)) != 0 || super.mouseDragged(x, y, button, dx, dy);
-    }
-
-    @Override
     public boolean mouseScrolled(double x, double y, double dx, double dy) {
         refreshLayout();
-        return panel != null || pressedButtons != 0 || isQuickCrafting || super.mouseScrolled(x, y, dx, dy);
+        return panel == null && gestureInProgress() || super.mouseScrolled(x, y, dx, dy);
     }
 
     @Override
-    public boolean keyPressed(int key, int scanCode, int modifiers) {
-        refreshLayout();
+    public void removed() {
         if (panel != null) {
-            syncEdits();
-            panel.keyPressed(key, scanCode, modifiers);
-            return true;
+            panel.cancelInput();
+            panel = null;
         }
-        return super.keyPressed(key, scanCode, modifiers);
-    }
-
-    @Override
-    public boolean keyReleased(int key, int scanCode, int modifiers) {
-        refreshLayout();
-        return panel != null || super.keyReleased(key, scanCode, modifiers);
-    }
-
-    @Override
-    public boolean charTyped(char value, int modifiers) {
-        refreshLayout();
-        return panel != null || super.charTyped(value, modifiers);
+        super.removed();
     }
 
     @Override

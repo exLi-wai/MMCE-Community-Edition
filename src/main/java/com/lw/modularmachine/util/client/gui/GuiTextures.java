@@ -2,6 +2,7 @@ package com.lw.modularmachine.util.client.gui;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
@@ -36,6 +37,35 @@ public final class GuiTextures {
 
         public void draw(GuiGraphics graphics, int x, int y, int u, int v, int regionWidth, int regionHeight) {
             GuiPanelDraw.region(graphics, texture, x, y, u, v, regionWidth, regionHeight, width, height);
+        }
+    }
+
+    /** Select once at assembly. Coordinates always describe the outer frame, including its border. */
+    @FunctionalInterface
+    public interface SlotFrame {
+
+        SlotFrame PREPAINTED = (graphics, frame) -> {};
+        SlotFrame VANILLA = (graphics, frame) -> {
+            int x = frame.left(), y = frame.top(), right = frame.right(), bottom = frame.bottom();
+            graphics.fill(x, y, right, bottom, 0xFFFFFFFF);
+            graphics.fill(x, y, right - 1, bottom - 1, 0xFF373737);
+            graphics.fill(x + 1, y + 1, right - 1, bottom - 1, 0xFF8B8B8B);
+        };
+
+        void draw(GuiGraphics graphics, ScreenRectangle frame);
+
+        static SlotFrame atlas(Atlas atlas, int u, int v) {
+            return (graphics, frame) -> atlas.draw(graphics, frame.left(), frame.top(), u, v, frame.width(), frame.height());
+        }
+
+        static SlotFrame select(boolean prepainted, NineSlice style, SlotFrame fallback) {
+            if (prepainted) {
+                return PREPAINTED;
+            }
+            if (style == null) {
+                return fallback;
+            }
+            return (graphics, frame) -> blitNineSlice(graphics, style, frame.left(), frame.top(), frame.width(), frame.height());
         }
     }
 

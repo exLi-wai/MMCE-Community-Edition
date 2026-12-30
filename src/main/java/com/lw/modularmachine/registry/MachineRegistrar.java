@@ -27,6 +27,7 @@ import com.lw.modularmachine.item.controller.DedicatedControllerItem;
 import com.lw.modularmachine.machine.component.EmberHatchTier;
 import com.lw.modularmachine.machine.component.HatchBlockVariants;
 import com.lw.modularmachine.machine.component.HatchBuilder;
+import com.lw.modularmachine.machine.component.HatchChannelBuilder;
 import com.lw.modularmachine.machine.component.HatchChannelSpec;
 import com.lw.modularmachine.machine.component.HatchDefinition;
 import com.lw.modularmachine.machine.component.HatchKind;
@@ -61,6 +62,7 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
@@ -94,6 +96,7 @@ public final class MachineRegistrar {
     private final DeferredRegister<MenuType<?>> menus = DeferredRegister.create(Registries.MENU, ModularMachine.MODID);
     private final DeferredRegister<DataComponentType<?>> dataComponents = DeferredRegister.create(Registries.DATA_COMPONENT_TYPE, ModularMachine.MODID);
     private final DeferredRegister<CreativeModeTab> tabs = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ModularMachine.MODID);
+    private final BlockDropResources dropResources = new BlockDropResources();
     private final MachineBlockCatalog catalog = new MachineBlockCatalog();
     private final MachineLanguageCatalog languages = new MachineLanguageCatalog();
     private final List<MachineMenu<?>> registeredMenus = new ArrayList<>();
@@ -367,6 +370,20 @@ public final class MachineRegistrar {
                 }
             });
         }
+        if (!FMLEnvironment.production) {
+            REGISTRATE.hatch("quad_input_hatch")
+                    .requires(Mods.MEKANISM)
+                    .fluidInput(100000, 100)
+                    .itemInput(64)
+                    .chemicalInput(100000, 100)
+                    .energyInput(1000000, 100)
+                    .aliases(false)
+                    .creative(CreativeSection.RESOURCE_HATCHES)
+                    .group(MachineRegistries.HATCHES)
+                    .simpleItem()
+                    .tooltips(MachineHatchBlock::registrationTooltipLines)
+                    .register();
+        }
         for (HatchKind kind : HatchKind.values()) {
             HatchBlockVariants.forKind(kind).network().ifPresent(location -> {
                 String id = location.getPath();
@@ -450,6 +467,7 @@ public final class MachineRegistrar {
         MachineDataComponents.prepareRegistration();
         registriesRegistered = true;
         bus.addListener(EventPriority.HIGHEST, this::registerMachines);
+        bus.addListener(dropResources::register);
         blocks.register(bus);
         items.register(bus);
         blockEntities.register(bus);
@@ -614,6 +632,8 @@ public final class MachineRegistrar {
         private Consumer<Item.Properties> blockItemProperties = ignored -> {};
         private boolean customBlockItemProperties;
         private boolean registerItem;
+        private boolean hatchTools;
+        private BlockDropResources.Drop drop;
         private @Nullable DeferredItem<? extends Item> itemHolder;
         private EntitySpec<?> entity;
         private final Map<String, MachineMenu<?>> menus = new LinkedHashMap<>();
@@ -761,6 +781,30 @@ public final class MachineRegistrar {
             return this;
         }
 
+        public BlockBuilder<B> dropsSelf() {
+            ensureOpen();
+            drop = BlockDropResources.SELF;
+            return this;
+        }
+
+        public BlockBuilder<B> drops(Supplier<? extends Item> item) {
+            ensureOpen();
+            drop = BlockDropResources.item(item);
+            return this;
+        }
+
+        public BlockBuilder<B> noDrops() {
+            ensureOpen();
+            drop = BlockDropResources.NONE;
+            return this;
+        }
+
+        public BlockBuilder<B> lootTable(ResourceLocation table) {
+            ensureOpen();
+            drop = BlockDropResources.table(table);
+            return this;
+        }
+
         public BlockBuilder<B> simpleItem() {
             ensureOpen();
             registerItem = true;
@@ -841,10 +885,16 @@ public final class MachineRegistrar {
             if (dependency != null) {
                 return null;
             }
+            if (drop == BlockDropResources.SELF && !registerItem) {
+                throw new IllegalStateException("Self-drop requires a block item for " + id);
+            }
             language.commit(registrate.languages);
             var holder = registrate.blocks.register(name, id -> {
                 return createBlock(registrate.properties().strength(3F, 10F), id);
             });
+            if (drop != null) {
+                registrate.dropResources.declare(id, drop, hatchTools);
+            }
             if (creative != null) {
                 registrate.catalog.declare(creative, holder);
             }
@@ -906,13 +956,16 @@ public final class MachineRegistrar {
         }
 
         private void requireExternalAdapterOwnership() {
-            if (creative != null || group != null || registerItem || entity != null || !menus.isEmpty() || rendererKey != null) {
+            if (drop != null || creative != null || group != null || registerItem || entity != null || !menus.isEmpty() || rendererKey != null) {
                 throw new IllegalStateException("External block " + id + " has related registrations owned by its registry adapter");
             }
         }
 
         private B createBlock(BlockBehaviour.Properties blockProperties, ResourceLocation blockId) {
             properties.accept(blockProperties);
+            if (drop == BlockDropResources.NONE) {
+                blockProperties.noLootTable();
+            }
             B block = factory.apply(blockProperties);
             if (!tooltips.isEmpty()) {
                 if (!(block instanceof MMBaseBlock<?> baseBlock)) {
@@ -964,7 +1017,7 @@ public final class MachineRegistrar {
     }
 
     /** Fluent declaration for one ordinary single- or multi-channel hatch. */
-    public static final class HatchRegistrationBuilder {
+    public static final class HatchRegistrationBuilder implements HatchChannelBuilder<HatchRegistrationBuilder> {
 
         private final BlockBuilder<MachineHatchBlock> block;
         private HatchBuilder channels;
@@ -974,6 +1027,13 @@ public final class MachineRegistrar {
         private HatchRegistrationBuilder(MachineRegistrar registrate, String name) {
             channels = HatchBuilder.create(name);
             block = registrate.block(name, properties -> MachineHatchBlock.registered(properties, channels.build(), aliasesEnabled));
+            block.hatchTools = true;
+            block.dropsSelf();
+        }
+
+        @Override
+        public String nextChannelId(HatchKind kind, int slots) {
+            return channels.nextChannelId(kind, slots);
         }
 
         public HatchRegistrationBuilder channel(String id, HatchKind kind, HatchTier tier) {
@@ -982,6 +1042,7 @@ public final class MachineRegistrar {
             return this;
         }
 
+        @Override
         public HatchRegistrationBuilder channel(String id, HatchSpec spec) {
             ensureOpen();
             channels = channels.channel(id, spec);
@@ -994,36 +1055,11 @@ public final class MachineRegistrar {
             return this;
         }
 
-        public HatchRegistrationBuilder itemInput(String id, HatchTier tier) {
-            return channel(id, HatchKind.ITEM_INPUT, tier);
-        }
-
-        public HatchRegistrationBuilder itemOutput(String id, HatchTier tier) {
-            return channel(id, HatchKind.ITEM_OUTPUT, tier);
-        }
-
-        public HatchRegistrationBuilder fluidInput(String id, HatchTier tier) {
-            return channel(id, HatchKind.FLUID_INPUT, tier);
-        }
-
-        public HatchRegistrationBuilder fluidOutput(String id, HatchTier tier) {
-            return channel(id, HatchKind.FLUID_OUTPUT, tier);
-        }
-
-        public HatchRegistrationBuilder energyInput(String id, HatchTier tier) {
-            return channel(id, HatchKind.ENERGY_INPUT, tier);
-        }
-
-        public HatchRegistrationBuilder energyOutput(String id, HatchTier tier) {
-            return channel(id, HatchKind.ENERGY_OUTPUT, tier);
-        }
-
-        public HatchRegistrationBuilder chemicalInput(String id, HatchTier tier) {
-            return channel(id, HatchKind.CHEMICAL_INPUT, tier);
-        }
-
-        public HatchRegistrationBuilder chemicalOutput(String id, HatchTier tier) {
-            return channel(id, HatchKind.CHEMICAL_OUTPUT, tier);
+        @Override
+        public HatchRegistrationBuilder gaugeSlots(String id, HatchSpec spec, int slots) {
+            ensureOpen();
+            channels = channels.gaugeSlots(id, spec, slots);
+            return this;
         }
 
         public HatchRegistrationBuilder uiTemplate(@Nullable ResourceLocation uiTemplate) {
@@ -1048,6 +1084,30 @@ public final class MachineRegistrar {
         public HatchRegistrationBuilder requires(Mods... dependencies) {
             ensureOpen();
             block.requires(dependencies);
+            return this;
+        }
+
+        public HatchRegistrationBuilder dropsSelf() {
+            ensureOpen();
+            block.dropsSelf();
+            return this;
+        }
+
+        public HatchRegistrationBuilder drops(Supplier<? extends Item> item) {
+            ensureOpen();
+            block.drops(item);
+            return this;
+        }
+
+        public HatchRegistrationBuilder noDrops() {
+            ensureOpen();
+            block.noDrops();
+            return this;
+        }
+
+        public HatchRegistrationBuilder lootTable(ResourceLocation table) {
+            ensureOpen();
+            block.lootTable(table);
             return this;
         }
 

@@ -7,6 +7,7 @@ public enum Mods {
     AE2("ae2"),
     APPMEK("appmek"),
     MEKANISM("mekanism"),
+    JADE("jade"),
     GRAND_POWER("grandpower"),
     FLUX_NETWORKS("fluxnetworks"),
     EMBERS("embers"),

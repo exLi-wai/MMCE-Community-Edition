@@ -7,6 +7,7 @@ import com.lw.modularmachine.menu.module.UiBindingSource;
 import com.lw.modularmachine.menu.module.UiBindingValue;
 import com.lw.modularmachine.util.client.gui.GuiTextures;
 
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.resources.ResourceLocation;
 
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.lw.modularmachine.client.ui.UiLayer.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 final class UiRootAndPrimitivesTest {
 
@@ -186,7 +188,7 @@ final class UiRootAndPrimitivesTest {
     void scrollingWindowMatchesLegacyMaskAndThumbAtEveryRow() {
         var grid = new SlotGrid(17, 8, 8, 4);
         for (int cell = 0; cell < 32; cell++) {
-            var bounds = grid.cellBounds(cell);
+            var bounds = grid.contentBounds(cell);
             assertEquals(16 + 18 * (cell % 8), bounds.left() - 1);
             assertEquals(7 + 18 * (cell / 8), bounds.top() - 1);
             assertEquals(18, bounds.width() + 2);
@@ -197,5 +199,63 @@ final class UiRootAndPrimitivesTest {
                 assertEquals((70 - height) * row / (rows - 4), LegacyGuiScrollbar.thumbOffset(row, rows - 4, 70, height));
             }
         }
+    }
+
+    @Test
+    void modalForwardsScreenCoordinatesAndEveryInputExactlyOnceEvenWhenNativeReturnsFalse() {
+        tree.add(element(OVERLAY, true));
+        var target = mock(GuiEventListener.class);
+        root.mountModal(320, 240, () -> target, c -> {});
+        assertTrue(root.dispatch(UiEvent.mouse(UiEvent.Kind.PRESS, 32.5, 41.25, 1, 0, 0)));
+        assertTrue(root.dispatch(UiEvent.mouse(UiEvent.Kind.DRAG, -5, 241, 1, -37.5, 199.75)));
+        assertTrue(root.dispatch(UiEvent.mouse(UiEvent.Kind.RELEASE, -5, 241, 1, 0, 0)));
+        assertTrue(root.dispatch(UiEvent.mouse(UiEvent.Kind.SCROLL, 31, 42, 0, -2, 3)));
+        assertTrue(root.dispatch(UiEvent.key(UiEvent.Kind.KEY_PRESS, 65, 30, 2)));
+        assertTrue(root.dispatch(UiEvent.key(UiEvent.Kind.KEY_RELEASE, 65, 30, 2)));
+        assertTrue(root.dispatch(UiEvent.key(UiEvent.Kind.CHAR, '林', 0, 1)));
+        verify(target).mouseClicked(32.5, 41.25, 1);
+        verify(target).mouseDragged(-5, 241, 1, -37.5, 199.75);
+        verify(target).mouseReleased(-5, 241, 1);
+        verify(target).mouseScrolled(31, 42, -2, 3);
+        verify(target).keyPressed(65, 30, 2);
+        verify(target).keyReleased(65, 30, 2);
+        verify(target).charTyped('林', 1);
+        verifyNoMoreInteractions(target);
+        assertTrue(received.isEmpty());
+    }
+
+    @Test
+    void openingAModalDuringPressCannotRefocusTheOpenerOrForwardItsRelease() {
+        var open = new AtomicBoolean();
+        var modal = mock(GuiEventListener.class);
+        tree.add(new CustomDrawElement(FOREGROUND, AREA, c -> {}, (event, source, host) -> {
+            received.add(event);
+            open.set(true);
+            return true;
+        }));
+        root.mountModal(320, 240, () -> open.get() ? modal : null, c -> {});
+        assertTrue(mouse(UiEvent.Kind.PRESS, 32, 41));
+        assertTrue(mouse(UiEvent.Kind.DRAG, 5, 5));
+        assertTrue(mouse(UiEvent.Kind.RELEASE, 32, 41));
+        verifyNoInteractions(modal);
+        open.set(false);
+        assertFalse(root.dispatch(UiEvent.key(UiEvent.Kind.KEY_PRESS, 65, 30, 2)));
+        assertEquals(1, received.size());
+    }
+
+    @Test
+    void hiddenCaptureCannotResumeOrReleaseOntoAnotherElement() {
+        tree.add(element(FOREGROUND, true));
+        tree.add(element(OVERLAY, true).visibleWhen(UiBindingPredicate.flag("open")));
+        assertTrue(mouse(UiEvent.Kind.PRESS, 31, 41));
+        shown.set(false);
+        assertTrue(mouse(UiEvent.Kind.DRAG, 31, 41));
+        shown.set(true);
+        assertTrue(mouse(UiEvent.Kind.DRAG, 31, 41));
+        assertTrue(mouse(UiEvent.Kind.RELEASE, 31, 41));
+        assertEquals(List.of(3), actions);
+        assertTrue(mouse(UiEvent.Kind.PRESS, 31, 41));
+        assertTrue(mouse(UiEvent.Kind.RELEASE, 31, 41));
+        assertEquals(List.of(3, 3, 3), actions);
     }
 }

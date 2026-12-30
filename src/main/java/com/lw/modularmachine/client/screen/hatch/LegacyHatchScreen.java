@@ -1,6 +1,7 @@
 package com.lw.modularmachine.client.screen.hatch;
 
 import com.lw.modularmachine.client.screen.AuxiliaryScreen;
+import com.lw.modularmachine.client.screen.SlotGrid;
 import com.lw.modularmachine.client.ui.ContainerUiAssembler;
 import com.lw.modularmachine.client.ui.CustomDrawElement;
 import com.lw.modularmachine.client.ui.UiBounds;
@@ -14,6 +15,7 @@ import com.lw.modularmachine.menu.hatch.LegacyHatchMenu.Kind;
 import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.menu.module.UiBindingValue;
 import com.lw.modularmachine.util.Mods;
+import com.lw.modularmachine.util.client.gui.GuiTextures.SlotFrame;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -79,7 +81,9 @@ public final class LegacyHatchScreen extends AuxiliaryScreen<LegacyHatchMenu> {
         });
         var kind = menu.kind();
         if (kind.machineSlots() > 0) {
-            ui.grid("legacy.slots", new UiBounds(kind.slotX(0) - 1, kind.slotY() - 1, kind.machineSlots() * 18, 18), plan, 0, kind.machineSlots());
+            var slots = new SlotGrid(kind.slotX(0), kind.slotY(), kind.machineSlots(), 1);
+            var first = slots.frameBounds(0);
+            ui.grid("legacy.slots", new UiBounds(first.left(), first.top(), slots.width(), slots.height()), plan, 0, slots.columns());
         }
         switch (kind) {
             case LIFE_ESSENCE -> {
@@ -98,16 +102,14 @@ public final class LegacyHatchScreen extends AuxiliaryScreen<LegacyHatchMenu> {
     private void mountAir(ContainerUiAssembler ui) {
         if (ui.builtIn()) {
             // Cover the single pre-painted orb slot of inventory_tiny before drawing the four original frames.
-            ui.panel().add(new CustomDrawElement(UiLayer.BEHIND_SLOTS, new UiBounds(7, 18, 162, 55), c -> {
+            var cover = new UiBounds(7, 18, 162, 55);
+            var kind = Kind.COMPRESSED_AIR;
+            var slots = new SlotGrid(kind.slotX(0) - cover.x(), kind.slotY() - cover.y(), kind.machineSlots(), 1);
+            ui.panel().add(new CustomDrawElement(UiLayer.BEHIND_SLOTS, cover, c -> {
                 var graphics = c.graphics();
-                graphics.fill(0, 0, 162, 55, 0xFFC6C6C6);
-                for (int index = 0; index < Kind.COMPRESSED_AIR.machineSlots(); index++) {
-                    int x = Kind.COMPRESSED_AIR.slotX(index) - 8;
-                    int y = Kind.COMPRESSED_AIR.slotY() - 19;
-                    graphics.fill(x, y, x + 18, y + 18, 0xFFFFFFFF);
-                    graphics.fill(x, y, x + 17, y + 17, 0xFF8B8B8B);
-                    graphics.fill(x, y, x + 17, y + 1, 0xFF373737);
-                    graphics.fill(x, y, x + 1, y + 17, 0xFF373737);
+                graphics.fill(0, 0, cover.width(), cover.height(), 0xFFC6C6C6);
+                for (int index = 0; index < slots.capacity(); index++) {
+                    SlotFrame.VANILLA.draw(graphics, slots.frameBounds(index));
                 }
             }));
         }

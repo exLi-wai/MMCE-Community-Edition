@@ -16,7 +16,11 @@ public interface UiBindingSource {
     }
 
     default int integer(String key) {
-        return get(key) instanceof UiBindingValue.LongValue n ? Math.toIntExact(n.value()) : 0;
+        return Math.toIntExact(longValue(key));
+    }
+
+    default long longValue(String key) {
+        return get(key) instanceof UiBindingValue.LongValue n ? n.value() : 0;
     }
 
     default double ratio(String key) {

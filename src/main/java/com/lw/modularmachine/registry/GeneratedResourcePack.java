@@ -1,4 +1,6 @@
-package com.lw.modularmachine.machine.controller.registration;
+package com.lw.modularmachine.registry;
+
+import com.lw.modularmachine.util.json.JsonIO;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.AbstractPackResources;
@@ -7,44 +9,67 @@ import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.resources.IoSupplier;
 
+import com.google.gson.JsonObject;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 
-/** A single open view of the dedicated controller and blueprint resources. */
-final class DedicatedControllerPack extends AbstractPackResources {
+/** A single open view of generated startup resources. */
+public final class GeneratedResourcePack extends AbstractPackResources {
+
+    private static JsonObject metadata(String description) {
+        var metadata = new JsonObject();
+        var pack = new JsonObject();
+        pack.addProperty("pack_format", 34);
+        var supported = new JsonObject();
+        supported.addProperty("min_inclusive", 34);
+        supported.addProperty("max_inclusive", 48);
+        pack.add("supported_formats", supported);
+        pack.addProperty("description", description);
+        metadata.add("pack", pack);
+
+        return metadata;
+    }
+
+    public static IoSupplier<InputStream> encode(JsonObject value) {
+        byte[] bytes = JsonIO.pretty(value).getBytes(StandardCharsets.UTF_8);
+
+        return () -> new ByteArrayInputStream(bytes);
+    }
 
     private final Snapshot snapshot;
 
-    private DedicatedControllerPack(PackLocationInfo location, Snapshot snapshot) {
+    private GeneratedResourcePack(PackLocationInfo location, Snapshot snapshot) {
         super(location);
         this.snapshot = snapshot;
     }
 
     /** Both repositories reuse this startup snapshot across reloads. */
-    static final class Snapshot implements Pack.ResourcesSupplier {
+    public static final class Snapshot implements Pack.ResourcesSupplier {
 
         private final IoSupplier<InputStream> metadata;
         private final Map<PackType, Index> indexes;
 
-        Snapshot(IoSupplier<InputStream> metadata, Map<ResourceLocation, IoSupplier<InputStream>> assets, Map<ResourceLocation, IoSupplier<InputStream>> data) {
-            this.metadata = metadata;
+        public Snapshot(String description, Map<ResourceLocation, IoSupplier<InputStream>> assets, Map<ResourceLocation, IoSupplier<InputStream>> data) {
+            this.metadata = encode(metadata(description));
             indexes = Map.of(PackType.CLIENT_RESOURCES, new Index(assets), PackType.SERVER_DATA, new Index(data));
         }
 
         @Override
-        public DedicatedControllerPack openPrimary(PackLocationInfo location) {
-            return new DedicatedControllerPack(location, this);
+        public GeneratedResourcePack openPrimary(PackLocationInfo location) {
+            return new GeneratedResourcePack(location, this);
         }
 
         @Override
-        public DedicatedControllerPack openFull(PackLocationInfo location, Pack.Metadata metadata) {
-            return new DedicatedControllerPack(location, this);
+        public GeneratedResourcePack openFull(PackLocationInfo location, Pack.Metadata metadata) {
+            return new GeneratedResourcePack(location, this);
         }
     }
 

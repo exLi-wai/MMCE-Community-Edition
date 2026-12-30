@@ -3,8 +3,6 @@ package com.lw.modularmachine.client.screen.network;
 import com.lw.modularmachine.client.screen.AuxiliaryScreen;
 import com.lw.modularmachine.client.screen.InputGroupWidgets;
 import com.lw.modularmachine.client.ui.ContainerUiAssembler;
-import com.lw.modularmachine.client.ui.CustomDrawElement;
-import com.lw.modularmachine.client.ui.NativeWidgetElement;
 import com.lw.modularmachine.client.ui.UiBounds;
 import com.lw.modularmachine.client.ui.UiEvent;
 import com.lw.modularmachine.client.ui.UiLayer;
@@ -25,8 +23,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 
-import org.lwjgl.glfw.GLFW;
-
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -42,8 +38,6 @@ public final class NetworkHatchScreen extends AuxiliaryScreen<NetworkHatchMenu> 
     private final boolean input;
     private final boolean group;
     private final int rows;
-    private List<NativeWidgetElement> widgets = List.of();
-    private UiBounds panel;
     private NetworkResourceGrid ghosts;
     private UiBindingPredicate ghostVisible;
     private NetworkHatchAmountScreen amountScreen;
@@ -126,11 +120,9 @@ public final class NetworkHatchScreen extends AuxiliaryScreen<NetworkHatchMenu> 
     }
 
     @Override
-    protected void mountPlayerSlots(ContainerUiAssembler ui, SlotPlan plan) {
+    protected int extraPlayerBottomPadding() {
         // The input atlas leaves two more pixels below the hotbar than the output atlas.
-        int y = ui.panel().bounds().height() - (input ? 85 : 83);
-        ui.grid("player.inventory", new UiBounds(7, y, 162, 54), plan, 0, 9);
-        ui.grid("player.hotbar", new UiBounds(7, y + 58, 162, 18), plan, 27, 9);
+        return input ? 2 : 0;
     }
 
     @Override
@@ -151,7 +143,7 @@ public final class NetworkHatchScreen extends AuxiliaryScreen<NetworkHatchMenu> 
             var area = rule.bounds() == null ? new UiBounds(window.width(), 4, 40, 20) : ui.reserve("group", null);
             var button = InputGroupWidgets.entry(menu.containerId, 0, 0);
             button.setSize(area.width(), area.height());
-            ui.panel().add(new NativeWidgetElement(rule.layerOr(UiLayer.BEHIND_SLOTS), area, button, () -> true).visibleWhen(rule.visible()));
+            ui.widget("group", area, button, () -> true);
             if (area.x() >= window.width()) {
                 var rect = area.move(window.x(), window.y()).rectangle();
                 ui.root().exclude(() -> rule.visible().test(this::binding) ? rect : null);
@@ -165,9 +157,7 @@ public final class NetworkHatchScreen extends AuxiliaryScreen<NetworkHatchMenu> 
             }
         });
         // EMI paints its picker in Render.Post above the viewer. This shield owns both modal input paths.
-        var screen = new UiBounds(-window.x(), -window.y(), width, height);
-        ui.panel().add(new CustomDrawElement(UiLayer.OVERLAY, screen, c -> {}, (event, source, host) -> modalInput(event))
-                .visibleWhen(source -> amountScreen != null || ghostPicker != null).modalOnly());
+        ui.root().mountModal(width, height, () -> ghostPicker != null ? ghostPicker : amountScreen, c -> {});
         ui.root().exclude(() -> ghostPicker == null ? null : ghostPicker.bounds());
     }
 
@@ -181,46 +171,24 @@ public final class NetworkHatchScreen extends AuxiliaryScreen<NetworkHatchMenu> 
         for (int index = 0; index < rows; index++) {
             int slot = index;
             var action = actions.get("network.amount_" + slot);
-            var cell = cells.cellBounds(slot);
-            var bounds = new UiBounds(area.x() + cell.left(), area.y() + cell.top(), 16, 16);
+            var cell = cells.contentBounds(slot);
+            var bounds = new UiBounds(area.x() + cell.left(), area.y() + cell.top(), cell.width(), cell.height());
             var gear = NetworkHatchAmountWidgets.gear(0, 0, action::invoke);
-            ui.panel().add(new NativeWidgetElement(rule.layerOr(UiLayer.BEHIND_SLOTS), bounds, gear, action.enabled())
-                    .visibleWhen(source -> configured(slot) && ghostRule.visible().test(source) && rule.visible().test(source)));
+            ui.widget("network.amount_" + slot, rule, bounds, gear, action.enabled(),
+                    source -> configured(slot) && ghostRule.visible().test(source));
         }
     }
 
     @Override
     protected void installed(ContainerUiAssembler ui) {
         closeGhostPicker();
-        panel = ui.panel().bounds();
         ghosts = ui.panel().children().stream().filter(NetworkResourceGrid.class::isInstance).map(NetworkResourceGrid.class::cast)
                 .filter(NetworkResourceGrid::configuration).findFirst().orElse(null);
         ghostVisible = ui.rule("network.ghost").visible();
-        widgets = ui.panel().children().stream().filter(NativeWidgetElement.class::isInstance).map(NativeWidgetElement.class::cast).toList();
-        for (var widget : widgets) {
-            addWidget(widget.widget());
-        }
-        syncWidgets();
         if (amountScreen != null) {
             amountScreen.init(minecraft, width, height);
             amountScreen.tick();
         }
-    }
-
-    private void syncWidgets() {
-        for (var element : widgets) {
-            element.sync(panel, this::binding);
-            var widget = element.widget();
-            if ((!widget.visible || !widget.active) && getFocused() == widget) {
-                setFocused(null);
-            }
-        }
-    }
-
-    @Override
-    protected void syncUiSlots() {
-        super.syncUiSlots();
-        syncWidgets();
     }
 
     @Override
@@ -236,8 +204,8 @@ public final class NetworkHatchScreen extends AuxiliaryScreen<NetworkHatchMenu> 
 
     private void openAmount(int slot) {
         if (editable() && configured(slot) && amountScreen == null && ghostPicker == null) {
-            cancelSlotGesture();
-            amountScreen = new NetworkHatchAmountScreen(menu, slot, () -> amountScreen = null);
+            resetInput();
+            amountScreen = new NetworkHatchAmountScreen(menu, slot, this::closeAmount);
             amountScreen.init(minecraft, width, height);
         }
     }
@@ -291,7 +259,7 @@ public final class NetworkHatchScreen extends AuxiliaryScreen<NetworkHatchMenu> 
         if (!hasGhostGrid() || ghostPicker != null) {
             return -1;
         }
-        return ghosts.indexAt(mouseX - leftPos - ghosts.bounds().x(), mouseY - topPos - ghosts.bounds().y());
+        return ghosts.contentAt(mouseX - leftPos - ghosts.bounds().x(), mouseY - topPos - ghosts.bounds().y());
     }
 
     public void acceptGhost(int slot, NetworkHatchResource resource, UUID session, long revision) {
@@ -311,7 +279,7 @@ public final class NetworkHatchScreen extends AuxiliaryScreen<NetworkHatchMenu> 
         if (candidates.size() == 1) {
             acceptGhost(slot, candidates.getFirst(), session, revision);
         } else {
-            cancelSlotGesture();
+            resetInput();
             ghostPicker = new NetworkHatchGhostPicker(this, slot, candidates, session, revision);
         }
     }
@@ -330,14 +298,27 @@ public final class NetworkHatchScreen extends AuxiliaryScreen<NetworkHatchMenu> 
         }
     }
 
+    private void closeAmount() {
+        amountScreen.setFocused(null);
+        amountScreen.setDragging(false);
+        amountScreen = null;
+        resetInput();
+    }
+
     void closeGhostPicker() {
-        ghostPicker = null;
+        if (ghostPicker != null) {
+            ghostPicker.cancelInput();
+            ghostPicker = null;
+            resetInput();
+        }
     }
 
     @Override
     public void removed() {
         closeGhostPicker();
-        amountScreen = null;
+        if (amountScreen != null) {
+            closeAmount();
+        }
         super.removed();
     }
 
@@ -350,36 +331,6 @@ public final class NetworkHatchScreen extends AuxiliaryScreen<NetworkHatchMenu> 
         } else {
             super.onClose();
         }
-    }
-
-    private boolean modalInput(UiEvent event) {
-        double x = event.x(), y = event.y();
-        int code = event.code();
-        if (ghostPicker != null) {
-            switch (event.kind()) {
-                case PRESS -> ghostPicker.mouseClicked(x, y, code);
-                case RELEASE -> ghostPicker.mouseReleased(x, y, code);
-                case DRAG -> ghostPicker.mouseDragged(x, y, code, event.dx(), event.dy());
-                case SCROLL -> ghostPicker.mouseScrolled(x, y, event.dx(), event.dy());
-                case KEY_PRESS -> {
-                    if (code == GLFW.GLFW_KEY_ESCAPE) {
-                        closeGhostPicker();
-                    }
-                }
-                default -> {}
-            }
-        } else if (amountScreen != null) {
-            switch (event.kind()) {
-                case PRESS -> amountScreen.mouseClicked(x, y, code);
-                case RELEASE -> amountScreen.mouseReleased(x, y, code);
-                case DRAG -> amountScreen.mouseDragged(x, y, code, event.dx(), event.dy());
-                case SCROLL -> amountScreen.mouseScrolled(x, y, event.dx(), event.dy());
-                case KEY_PRESS -> amountScreen.keyPressed(code, event.scanCode(), event.modifiers());
-                case KEY_RELEASE -> amountScreen.keyReleased(code, event.scanCode(), event.modifiers());
-                case CHAR -> amountScreen.charTyped((char) code, event.modifiers());
-            }
-        }
-        return true;
     }
 
     @Override

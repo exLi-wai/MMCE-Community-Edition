@@ -6,6 +6,7 @@ import com.lw.modularmachine.machine.appearance.ControllerAppearanceState;
 import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog.Appearance;
 import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog.Entry;
 import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog.Machine;
+import com.lw.modularmachine.registry.GeneratedResourcePack;
 import com.lw.modularmachine.util.json.JsonIO;
 
 import net.minecraft.network.chat.Component;
@@ -20,15 +21,15 @@ import net.neoforged.neoforge.event.AddPackFindersEvent;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+
+import static com.lw.modularmachine.registry.GeneratedResourcePack.encode;
 
 /**
  * Internal generator for registered-controller resources; user resource packs
@@ -36,7 +37,7 @@ import java.util.Optional;
  */
 public final class DedicatedControllerResources {
 
-    private static DedicatedControllerPack.Snapshot snapshot;
+    private static GeneratedResourcePack.Snapshot snapshot;
 
     private DedicatedControllerResources() {}
 
@@ -65,7 +66,7 @@ public final class DedicatedControllerResources {
         event.addRepositorySource(consumer -> consumer.accept(pack));
     }
 
-    private static DedicatedControllerPack.Snapshot generate(List<Machine> machines, List<Entry> entries) {
+    private static GeneratedResourcePack.Snapshot generate(List<Machine> machines, List<Entry> entries) {
         var assets = new LinkedHashMap<ResourceLocation, IoSupplier<InputStream>>();
         var data = new LinkedHashMap<ResourceLocation, IoSupplier<InputStream>>();
         var blueprint = encode(blueprintModel());
@@ -128,25 +129,11 @@ public final class DedicatedControllerResources {
         assets.put(resource("lang/en_us.json"), translations);
         assets.put(resource("lang/zh_cn.json"), translations);
 
-        return new DedicatedControllerPack.Snapshot(encode(metadata()), assets, data);
+        return new GeneratedResourcePack.Snapshot("MMCE startup dedicated controller resources", assets, data);
     }
 
     private static ResourceLocation resource(String path) {
         return ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, path);
-    }
-
-    private static JsonObject metadata() {
-        var metadata = new JsonObject();
-        var pack = new JsonObject();
-        pack.addProperty("pack_format", 34);
-        var supported = new JsonObject();
-        supported.addProperty("min_inclusive", 34);
-        supported.addProperty("max_inclusive", 48);
-        pack.add("supported_formats", supported);
-        pack.addProperty("description", "MMCE startup dedicated controller resources");
-        metadata.add("pack", pack);
-
-        return metadata;
     }
 
     private static JsonObject blueprintModel() {
@@ -251,11 +238,5 @@ public final class DedicatedControllerResources {
                 }
             }
         }
-    }
-
-    private static IoSupplier<InputStream> encode(JsonObject value) {
-        byte[] bytes = JsonIO.pretty(value).getBytes(StandardCharsets.UTF_8);
-
-        return () -> new ByteArrayInputStream(bytes);
     }
 }

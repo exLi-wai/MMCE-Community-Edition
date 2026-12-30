@@ -77,11 +77,10 @@ public final class MachineHatchScreen extends HatchAutoIoScreen<MachineHatchMenu
             return;
         }
         panel.add(new CustomDrawElement(UiLayer.BEHIND_SLOTS, new UiBounds(0, 0, panel.bounds().width(), panel.bounds().height()), context -> {
-            int first = context.bindings().integer("port.scroll_row") * MachineHatchMenu.GRID_COLUMNS;
-            int slots = context.bindings().integer("port.slots");
-            for (int cell = Math.max(0, slots - first); cell < MachineHatchMenu.VISIBLE_SLOTS; cell++) {
-                var area = GRID.cellBounds(cell);
-                context.graphics().fill(area.left() - 1, area.top() - 1, area.right() + 1, area.bottom() + 1, 0xFFC6C6C6);
+            var visible = GRID.fromRow(context.bindings().integer("port.scroll_row"), context.bindings().integer("port.slots"));
+            for (int cell = visible.size(); cell < GRID.capacity(); cell++) {
+                var area = GRID.frameBounds(cell);
+                context.graphics().fill(area.left(), area.top(), area.right(), area.bottom(), 0xFFC6C6C6);
             }
         }));
         if (menu.maximumScrollRow() > 0) {

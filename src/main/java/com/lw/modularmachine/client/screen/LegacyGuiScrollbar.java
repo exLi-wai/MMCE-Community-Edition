@@ -1,5 +1,6 @@
 package com.lw.modularmachine.client.screen;
 
+import com.lw.modularmachine.client.ui.UiBounds;
 import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
 
 import net.minecraft.client.gui.GuiGraphics;
@@ -61,16 +62,26 @@ public final class LegacyGuiScrollbar {
         clamp();
     }
 
-    public void click(double mouseX, double mouseY) {
-        if (maximum == minimum || !contains(mouseX, mouseY)) {
+    /** The upgrade bus retains the original inclusive right and bottom edges. */
+    public void clickLegacy(double mouseX, double mouseY) {
+        if (maximum == minimum || mouseX <= x || mouseX > x + width || mouseY <= y || mouseY > y + height) {
             return;
         }
-        current = minimum + (int) (((mouseY - y) * 2 * (maximum - minimum) / height + 1) / 2);
-        clamp();
+        select(mouseY);
     }
 
-    private boolean contains(double mouseX, double mouseY) {
-        return mouseX > x && mouseX <= x + width && mouseY > y && mouseY <= y + height;
+    /** UI tree lists use half-open hit bounds even when dragging with the pointer captured. */
+    public boolean clickTrack(double mouseX, double mouseY) {
+        if (!new UiBounds(x, y, width, height).contains(mouseX, mouseY)) {
+            return false;
+        }
+        select(mouseY);
+        return true;
+    }
+
+    private void select(double mouseY) {
+        current = minimum + (int) (((mouseY - y) * 2 * (maximum - minimum) / height + 1) / 2);
+        clamp();
     }
 
     private void clamp() {

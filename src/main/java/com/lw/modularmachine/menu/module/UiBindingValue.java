@@ -1,5 +1,7 @@
 package com.lw.modularmachine.menu.module;
 
+import net.neoforged.neoforge.fluids.FluidStack;
+
 import java.util.Objects;
 
 /** The complete set of values that may cross a UI binding. */
@@ -25,6 +27,22 @@ public sealed interface UiBindingValue {
         }
     }
 
+    record FluidValue(FluidStack value) implements UiBindingValue {
+
+        public FluidValue {
+            value = value.copyWithAmount(1);
+        }
+
+        @Override
+        public FluidStack value() {
+            return value.copy();
+        }
+
+        public boolean sameFluid(FluidValue other) {
+            return !value.isEmpty() && FluidStack.isSameFluidSameComponents(value, other.value);
+        }
+    }
+
     enum EmptyValue implements UiBindingValue {
         INSTANCE
     }
@@ -45,6 +63,7 @@ public sealed interface UiBindingValue {
             case DoubleValue n -> Double.toString(n.value());
             case BooleanValue b -> Boolean.toString(b.value());
             case TextValue t -> t.value();
+            case FluidValue ignored -> "";
             case EmptyValue ignored -> "";
         };
     }

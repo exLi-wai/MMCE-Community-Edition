@@ -49,8 +49,7 @@ public final class ControllerUiAssembler extends ContainerUiAssembler {
         var loader = UiTemplateLoader.INSTANCE;
         var targets = loader.targets(menu.templateId(), layout.fallback);
         var keys = new HashSet<>(overrides);
-        keys.add("player.inventory");
-        keys.add("player.hotbar");
+        keys.addAll(PLAYER_CONTROLS);
         if (layout.blueprintX != 0) {
             keys.add("blueprint");
         }
@@ -68,7 +67,7 @@ public final class ControllerUiAssembler extends ContainerUiAssembler {
     private ControllerUiAssembler(Layout layout, int width, int height, UiBindingSource bindings, UiBlueprint blueprint) {
         super(blueprint, layout.window, layout.atlas, width, height, bindings);
         var plan = layout.blueprintX == 0 ? PlayerInventorySlots.PLAYER_ONLY : FactoryMenuModules.SLOTS;
-        playerSlots(plan, 0, layout.playerX);
+        playerSlotsAt(plan, layout.playerX, 0);
         if (layout.blueprintX != 0) {
             grid("blueprint", new UiBounds(layout.blueprintX - 1, 7, 18, 18), plan, 36, 1);
         }

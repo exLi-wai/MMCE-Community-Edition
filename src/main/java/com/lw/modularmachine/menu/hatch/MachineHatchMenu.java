@@ -105,7 +105,7 @@ public final class MachineHatchMenu extends AbstractContainerMenu implements Hat
     }
 
     private MachineHatchMenu(int id, Inventory inventory, OpenData data) {
-        this(id, inventory, data.hatch(), data.combined() == null ? clientInventory(data.slots(), data.writableSlots()) : null, data.writableSlots(), data.combined(), null);
+        this(id, inventory, data.hatch(), data.combined() == null ? clientInventory(data.slots(), data.writableSlots(), data.hatch().resources().spec().itemSlotLimit()) : null, data.writableSlots(), data.combined(), null);
     }
 
     public MachineHatchMenu(int id, Inventory inventory, MachineHatchBlockEntity hatch, MenuInventory items) {
@@ -127,14 +127,14 @@ public final class MachineHatchMenu extends AbstractContainerMenu implements Hat
             hatchSlots = items.getSlots();
             slotPlan = SlotPlan.itemHatch(hatchSlots, writableSlots, inputHatch());
             moduleView = clientSide ? HatchMenuModules.view(slotPlan) : null;
-            legacyLayout = hatchSlots == writableSlots && hatchSlots == hatch.resources().tier().capacity();
+            legacyLayout = hatch.resources().spec().classicItemLayout(hatchSlots, writableSlots);
         } else {
             hatchSlots = combined.count();
             slotPlan = combined.plan();
-            moduleView = clientSide ? HatchMenuModules.view(slotPlan, hatch.definition()) : null;
+            moduleView = clientSide ? HatchMenuModules.view(slotPlan, hatch.definition(), viewer.level().registryAccess()) : null;
             legacyLayout = false;
             combined.channels().forEach((name, segment) -> {
-                var handler = clientSide ? clientInventory(segment.end() - segment.start(), segment.writableEnd() - segment.start()) : hatch.resources(name).menuInventory(access);
+                var handler = clientSide ? clientInventory(segment.end() - segment.start(), segment.writableEnd() - segment.start(), hatch.resources(name).spec().itemSlotLimit()) : hatch.resources(name).menuInventory(access);
                 handlers.put(segment, handler);
             });
         }
@@ -144,7 +144,7 @@ public final class MachineHatchMenu extends AbstractContainerMenu implements Hat
         PlayerInventorySlots.add(inventory, this::addSlot, 8, 84, 142);
     }
 
-    private static ItemStackHandler clientInventory(int slots, int writableSlots) {
+    private static ItemStackHandler clientInventory(int slots, int writableSlots, int limit) {
         return new ItemStackHandler(slots) {
 
             @Override
@@ -154,7 +154,7 @@ public final class MachineHatchMenu extends AbstractContainerMenu implements Hat
 
             @Override
             public int getSlotLimit(int slot) {
-                return slot < writableSlots ? 64 : getStackInSlot(slot).getCount();
+                return slot < writableSlots ? limit : getStackInSlot(slot).getCount();
             }
         };
     }

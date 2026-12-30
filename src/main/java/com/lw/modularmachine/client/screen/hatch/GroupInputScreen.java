@@ -4,7 +4,6 @@ import com.lw.modularmachine.client.screen.AuxiliaryScreen;
 import com.lw.modularmachine.client.screen.IntegerFields;
 import com.lw.modularmachine.client.ui.ContainerUiAssembler;
 import com.lw.modularmachine.client.ui.CustomDrawElement;
-import com.lw.modularmachine.client.ui.NativeWidgetElement;
 import com.lw.modularmachine.client.ui.UiBounds;
 import com.lw.modularmachine.client.ui.UiEvent;
 import com.lw.modularmachine.client.ui.UiLayer;
@@ -21,7 +20,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -31,8 +29,6 @@ public final class GroupInputScreen extends AuxiliaryScreen<GroupInputMenu> {
     private EditBox input;
     private Button toggle;
     private GroupInputPayloads.Status displayed;
-    private List<NativeWidgetElement> widgets = List.of();
-    private UiBounds panel;
 
     public GroupInputScreen(GroupInputMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title, NUMERIC_INPUT_TEXTURE, 166, GroupInputMenu.DEFAULT_TEMPLATE);
@@ -74,10 +70,7 @@ public final class GroupInputScreen extends AuxiliaryScreen<GroupInputMenu> {
         actions.put("group.toggle", new Action(this::editable, this::toggle));
         actions.put("group.submit", new Action(this::canChange, this::submit));
         actions.put("group.clear", new Action(this::canChange, () -> menu.requestGroup(InputGroup.SHARED)));
-        for (int step : new int[] { 1, 10, 100 }) {
-            actions.put("group.delta_+" + step, new Action(this::canChange, () -> change(step)));
-            actions.put("group.delta_-" + step, new Action(this::canChange, () -> change(-step)));
-        }
+        IntegerFields.registerSteps(actions, "group", this::canChange, this::change);
         actions.put("group.back", new Action(() -> minecraft != null && minecraft.gameMode != null,
                 () -> minecraft.gameMode.handleInventoryButtonClick(menu.containerId, 0)));
         return actions;
@@ -101,13 +94,10 @@ public final class GroupInputScreen extends AuxiliaryScreen<GroupInputMenu> {
             }
             return false;
         }));
-        var area = ui.place("input", new UiBounds(73, 48, 95, 10));
-        var field = IntegerFields.create(font, 0, 0, area.width(), area.height(), Component.translatable("menu.mmcece.group.value"));
-        var rule = ui.rule("input");
-        ui.panel().add(new NativeWidgetElement(rule.layerOr(UiLayer.BEHIND_SLOTS), area, field, this::canChange).visibleWhen(rule.visible()));
-        button(ui, "toggle", Component.empty(), ui.place("toggle", new UiBounds(119, 60, 50, 20)), actions.get("group.toggle"));
+        IntegerFields.mount(ui, font, Component.translatable("menu.mmcece.group.value"), this::canChange);
+        ui.button("toggle", Component.empty(), ui.place("toggle", new UiBounds(119, 60, 50, 20)), actions.get("group.toggle"));
         var back = ui.rule("back").bounds() == null ? new UiBounds(window.width(), 4, 40, 20) : ui.place("back", null);
-        button(ui, "back", Component.translatable("gui.back"), back, actions.get("group.back"));
+        ui.button("back", Component.translatable("gui.back"), back, actions.get("group.back"));
         if (back.x() >= window.width()) {
             var rect = back.move(window.x(), window.y()).rectangle();
             ui.root().exclude(() -> ui.rule("back").visible().test(this::binding) ? rect : null);
@@ -121,25 +111,10 @@ public final class GroupInputScreen extends AuxiliaryScreen<GroupInputMenu> {
         ui.draw(id, original, UiLayer.FOREGROUND, c -> drawSettingLabel(c.graphics(), 0, 0, "menu.mmcece.group." + id));
     }
 
-    private void button(ContainerUiAssembler ui, String id, Component label, UiBounds area, Action action) {
-        var rule = ui.rule(id);
-        var button = Button.builder(label, ignored -> action.invoke()).bounds(0, 0, area.width(), area.height()).build();
-        ui.panel().add(new NativeWidgetElement(rule.layerOr(UiLayer.BEHIND_SLOTS), area, button, action.enabled()).visibleWhen(rule.visible()));
-    }
-
     @Override
     protected void installed(ContainerUiAssembler ui) {
-        panel = ui.panel().bounds();
-        widgets = ui.panel().children().stream().filter(NativeWidgetElement.class::isInstance).map(NativeWidgetElement.class::cast).toList();
-        for (var widget : widgets) {
-            addWidget(widget.widget());
-        }
-        var field = (EditBox) widgets.getFirst().widget();
-        if (input != null && displayed == menu.status()) {
-            field.setValue(input.getValue());
-        }
-        input = field;
-        toggle = (Button) widgets.get(1).widget();
+        input = IntegerFields.installed(ui, input, displayed == menu.status());
+        toggle = ui.widget("toggle", Button.class);
         syncStatus();
     }
 
@@ -157,12 +132,6 @@ public final class GroupInputScreen extends AuxiliaryScreen<GroupInputMenu> {
             input.setFocused(false);
         }
         input.setEditable(canChange());
-        for (var widget : widgets) {
-            widget.sync(panel, this::binding);
-            if ((!widget.widget().visible || !widget.widget().active) && getFocused() == widget.widget()) {
-                setFocused(null);
-            }
-        }
         toggle.setMessage(
                 Component.translatable(
                         current != null && current.group() > 0 ? "menu.mmcece.group.disable" : "menu.mmcece.group.enable"));
@@ -191,6 +160,7 @@ public final class GroupInputScreen extends AuxiliaryScreen<GroupInputMenu> {
     @Override
     public boolean keyPressed(int key, int scanCode, int modifiers) {
         refreshLayout();
+        syncWidgets();
         syncStatus();
         return IntegerFields
                 .keyPressed(input, key, scanCode, modifiers, this::submit, () -> super.keyPressed(key, scanCode, modifiers));
