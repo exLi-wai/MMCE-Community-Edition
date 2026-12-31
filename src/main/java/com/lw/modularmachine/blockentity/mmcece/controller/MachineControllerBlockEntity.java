@@ -8,7 +8,6 @@ import com.lw.modularmachine.api.recipe.RecipeRunStatus;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
-import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.appearance.ControllerAppearance;
 import com.lw.modularmachine.machine.appearance.ControllerAppearanceState;
 import com.lw.modularmachine.machine.component.ResourceHatchComponent;
@@ -88,10 +87,6 @@ public final class MachineControllerBlockEntity extends ControllerBlockEntity im
         return Role.ORDINARY;
     }
 
-    private long conservativeChecks;
-    private StructureService.Registration conservativeRegistration;
-    private long conservativeRevision = Long.MIN_VALUE;
-    private boolean conservativeValidated;
     private MachinePayloads.ControllerStatusPayload lastObserverStatus;
     private final Set<UUID> observerRecipients = new HashSet<>();
     private Tag unsupportedData;
@@ -250,13 +245,6 @@ public final class MachineControllerBlockEntity extends ControllerBlockEntity im
     protected void clearRuntime() {
         observerRecipients.clear();
         lastObserverStatus = null;
-    }
-
-    @Override
-    protected void clearStructureCache() {
-        conservativeRegistration = null;
-        conservativeRevision = Long.MIN_VALUE;
-        conservativeValidated = false;
     }
 
     @Override
@@ -422,10 +410,6 @@ public final class MachineControllerBlockEntity extends ControllerBlockEntity im
         return energyTransfer.bindingRebuilds();
     }
 
-    public long conservativeChecks() {
-        return conservativeChecks;
-    }
-
     public ControllerRunState runState() {
         return runState;
     }
@@ -560,61 +544,6 @@ public final class MachineControllerBlockEntity extends ControllerBlockEntity im
         observerRecipients.retainAll(nearby);
         observerRecipients.addAll(nearby);
         lastObserverStatus = payload;
-    }
-
-    /**
-     * Shared structural gate; resource-specific callers must recheck their captured
-     * hatches after callbacks.
-     */
-    public boolean revalidateProduction(StructureService.Registration ticket) {
-        if (!(level instanceof ServerLevel server)) {
-            return false;
-        }
-        if (!server.getServer().isSameThread()) {
-            throw new IllegalStateException("Production check outside server thread");
-        }
-        if (ticket == null || registration != ticket || !canCommitProduction()) {
-            return false;
-        }
-        if (MachineConfig.CONSERVATIVE_COMMIT_CHECK.get()) {
-            long revision = ticket.verifier.revision();
-            if (conservativeRegistration == ticket && conservativeRevision == revision) {
-                return conservativeValidated && registration == ticket && canCommitProduction();
-            }
-            var reference = ticket.pattern.modifierReference(server);
-            var full = ticket.pattern.fullScan(server, reference);
-            conservativeChecks = addTelemetry(conservativeChecks, full.checks());
-            if (full.state() != VerificationState.CONFIRMED) {
-                ticket.rejectProof(full.failure(), full.failedIndex(), server.getGameTime());
-                conservativeRegistration = ticket;
-                conservativeRevision = ticket.verifier.revision();
-                conservativeValidated = false;
-                return false;
-            }
-            if (!ticket.verifyModifierReference(server, reference)) {
-                conservativeRegistration = ticket;
-                conservativeRevision = ticket.verifier.revision();
-                conservativeValidated = false;
-                return false;
-            }
-            conservativeRegistration = ticket;
-            conservativeRevision = ticket.verifier.revision();
-            conservativeValidated = true;
-        }
-        return registration == ticket && canCommitProduction();
-    }
-
-    @Override
-    public boolean revalidateStructure(StructureService.Registration registration) {
-        return revalidateProduction(registration);
-    }
-
-    /**
-     * Statistics must not throw after a successful resource transaction; this is
-     * never used for revisions.
-     */
-    private static long addTelemetry(long value, long delta) {
-        return Long.MAX_VALUE - value < delta ? Long.MAX_VALUE : value + delta;
     }
 
     public FullScanReference.Result fullScan() {

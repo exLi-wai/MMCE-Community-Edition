@@ -169,6 +169,7 @@ public final class NativeMachineRecipeGameTests {
         root.add("fluid_outputs", JsonParser.parseString("[{\"id\":\"minecraft:lava\",\"amount\":20}]"));
         root.addProperty("random_seed", 123456789L);
         root.getAsJsonArray("outputs").get(0).getAsJsonObject().addProperty("chance", 0.375D);
+        root.getAsJsonArray("inputs").get(0).getAsJsonObject().addProperty("chance", 0.25D);
         root.getAsJsonArray("inputs").get(0).getAsJsonObject().addProperty("amount", Long.MAX_VALUE);
         var recipe = decode(helper, root);
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), helper.getLevel().registryAccess());

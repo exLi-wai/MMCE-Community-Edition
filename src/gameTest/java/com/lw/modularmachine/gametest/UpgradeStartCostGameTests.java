@@ -206,11 +206,15 @@ public final class UpgradeStartCostGameTests {
         data.putInt("parallel_add", -1);
         invalid.set(DataComponents.CUSTOM_DATA, CustomData.of(data));
         fixture.busA().inventory().setStackInSlot(1, invalid);
-        synchronize(helper, fixture);
-        helper.assertTrue(
-                UpgradeStartCosts.maxRuns(fixture.factory()) == 0 && FactoryRecipeStarter
-                        .start(fixture.factory(), THREAD, plan(fixture)) == FactoryRecipeStarter.Result.UPGRADE_COST_MISSING && fixture.input().resources().inventory().getStackInSlot(0).getCount() == 2,
-                "An invalid but bound cost source disappeared into an unpaid identity fallback");
+        fixture.busA().serverTick();
+        helper.assertTrue(!fixture.factory().runState().beginRunStart(THREAD) && !fixture.factory().upgrades().valid(),
+                "An invalid bound upgrade source allowed a startup transaction");
+        helper.assertTrue(UpgradeStartCosts.maxRuns(fixture.factory()) == 0, "An invalid cost source admitted a run");
+        var result = FactoryRecipeStarter.start(fixture.factory(), THREAD, plan);
+        helper.assertTrue(result == FactoryRecipeStarter.Result.BUSY && fixture.factory().runSet(THREAD).isEmpty(),
+                "Factory accepted a plan with an invalid bound cost source: " + result);
+        helper.assertTrue(fixture.input().resources().inventory().getStackInSlot(0).getCount() == 2 && fixture.busA().inventory().getStackInSlot(0).getCount() == 1 && fixture.busB().inventory().getStackInSlot(0).getDamageValue() == 10,
+                "Invalid start consumed inputs or upgrade costs");
         fixture.input().resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
         fixture.busA().inventory().setStackInSlot(1, ItemStack.EMPTY);
     }

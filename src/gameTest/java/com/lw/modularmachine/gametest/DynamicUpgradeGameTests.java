@@ -147,7 +147,7 @@ public final class DynamicUpgradeGameTests {
         List<DynamicUpgrades.Evaluator> invalid = List.of(
                 value -> null,
                 value -> new UpgradeEntry(id("wrong_identity"), 1, 1, 1, 1, 1, 1, 1),
-                value -> new UpgradeEntry(value.baseEffect().id(), 1, 300, 1, 1, 1, 1, 1),
+                value -> new UpgradeEntry(value.baseEffect().id(), 1, 0, 1, 1, 1, 1, 1),
                 value -> {
                     throw new IllegalArgumentException("test callback failure");
                 },
@@ -232,18 +232,17 @@ public final class DynamicUpgradeGameTests {
         var output = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1));
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
         UpgradeBusGameTests.confirm(helper, factory);
-        for (int attempt = 0; attempt < 20 && factory.run(THREAD).isEmpty(); attempt++) {
+        GameTestUpgradeFixtures.await(helper, 20, () -> factory.run(THREAD).isPresent(), () -> {
+            var paid = factory.run(THREAD).orElseThrow();
+            helper.assertTrue(paid.duration() == 10, "Dynamic speed did not freeze into the first paid run");
+            DynamicUpgrades.register(RUN_HANDLER, DynamicUpgrades.Context::baseEffect);
+            bus.serverTick();
             factory.serverTick();
-        }
-        var paid = factory.run(THREAD).orElseThrow();
-        helper.assertTrue(paid.duration() == 10, "Dynamic speed did not freeze into the first paid run");
-        DynamicUpgrades.register(RUN_HANDLER, DynamicUpgrades.Context::baseEffect);
-        bus.serverTick();
-        factory.serverTick();
-        helper.assertTrue(
-                bus.upgradeCatalogValid() && factory.run(THREAD).orElseThrow().runId().equals(paid.runId()) && factory.run(THREAD).orElseThrow().duration() == 10,
-                "Handler replacement retroactively changed the paid run");
-        UpgradeCompatibilityRunGameTests.awaitNextRun(helper, factory, bus, input, output, paid.runId(), 80);
+            helper.assertTrue(
+                    bus.upgradeCatalogValid() && factory.run(THREAD).orElseThrow().runId().equals(paid.runId()) && factory.run(THREAD).orElseThrow().duration() == 10,
+                    "Handler replacement retroactively changed the paid run");
+            UpgradeCompatibilityRunGameTests.awaitNextRun(helper, factory, bus, input, output, paid.runId(), 80);
+        });
     }
 
     private static ResourceLocation id(String path) {

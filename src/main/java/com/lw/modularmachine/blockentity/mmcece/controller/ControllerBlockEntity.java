@@ -7,6 +7,7 @@ import com.lw.modularmachine.api.controller.VerificationState;
 import com.lw.modularmachine.block.mmcece.controller.ControllerBlock;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.blockentity.ServerTicking;
+import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.appearance.ControllerAppearance;
 import com.lw.modularmachine.machine.appearance.ControllerAppearanceState;
 import com.lw.modularmachine.machine.appearance.MachineComponentType;
@@ -55,6 +56,7 @@ abstract class ControllerBlockEntity extends MMBaseBlockEntity implements MenuPr
 
     protected ResourceLocation machineId = ControllerPlacementData.UNBOUND_MACHINE;
     protected StructureService.Registration registration;
+    private long conservativeChecks;
     protected VerificationState detachedState = VerificationState.PENDING;
     protected VerificationFailure detachedFailure = VerificationFailure.UNVERIFIED;
     protected final ControllerEnergyTransfer energyTransfer = new ControllerEnergyTransfer(this);
@@ -303,7 +305,7 @@ abstract class ControllerBlockEntity extends MMBaseBlockEntity implements MenuPr
         refreshAppearanceState();
     }
 
-    protected abstract void clearStructureCache();
+    protected void clearStructureCache() {}
 
     @Override
     public final void refreshAppearanceState() {
@@ -364,6 +366,42 @@ abstract class ControllerBlockEntity extends MMBaseBlockEntity implements MenuPr
     @Override
     public final boolean canCommitProduction() {
         return !UpgradeLifecyclePublisher.isDispatchingAny() && canCommitStructure() && patternRunSources().valid() && !signalPaused();
+    }
+
+    public final long conservativeChecks() {
+        return conservativeChecks;
+    }
+
+    /**
+     * Direct section writes need not advance the verifier revision. A conservative
+     * production check must therefore read the live structure on each commit.
+     * Callers must still recheck their resources after predicate callbacks.
+     */
+    @Override
+    public final boolean revalidateStructure(StructureService.Registration ticket) {
+        if (!(level instanceof ServerLevel server)) {
+            return false;
+        }
+        ServerThreadGuard.require(server, "Production check");
+        if (ticket == null || registration != ticket || !canCommitProduction()) {
+            return false;
+        }
+        if (!MachineConfig.CONSERVATIVE_COMMIT_CHECK.get()) {
+            return true;
+        }
+        long revision = ticket.verifier.revision();
+        var reference = ticket.pattern.modifierReference(server);
+        var full = ticket.pattern.fullScan(server, reference);
+        conservativeChecks = Math.min(conservativeChecks, Long.MAX_VALUE - full.checks()) + full.checks();
+        if (registration != ticket || ticket.verifier.revision() != revision) {
+            return false;
+        }
+        if (full.state() != VerificationState.CONFIRMED) {
+            ticket.rejectProof(full.failure(), full.failedIndex(), server.getGameTime());
+            return false;
+        }
+
+        return ticket.verifyModifierReference(server, reference) && registration == ticket && canCommitProduction();
     }
 
     protected final boolean productionDeferred(ServerLevel server) {

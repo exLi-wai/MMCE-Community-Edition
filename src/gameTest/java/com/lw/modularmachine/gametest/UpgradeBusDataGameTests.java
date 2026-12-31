@@ -8,7 +8,6 @@ import com.lw.modularmachine.api.upgrade.UpgradeItemData;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.recipe.execution.FactoryParallelStarter;
 import com.lw.modularmachine.machine.recipe.execution.FactoryRecipeStarter;
@@ -60,7 +59,6 @@ public final class UpgradeBusDataGameTests {
     private static final ResourceLocation OBSERVER = id("test_bus_data_observer");
     private static final String THREAD = "upgrade_thread";
     private static List<UpgradeDefinition> savedDefinitions;
-    private static Integer savedBudget;
 
     private static final class Stats {
 
@@ -94,10 +92,6 @@ public final class UpgradeBusDataGameTests {
         UpgradeItemData.remove(ITEM_HANDLER);
         DynamicUpgrades.remove(EFFECT);
         UpgradeEvents.remove(OBSERVER);
-        if (savedBudget != null) {
-            MachineConfig.RECIPE_OUTPUT_WORK.set(savedBudget);
-            savedBudget = null;
-        }
         if (savedDefinitions != null) {
             UpgradeCatalogService.replaceDefinitions(savedDefinitions);
             savedDefinitions = null;
@@ -154,35 +148,21 @@ public final class UpgradeBusDataGameTests {
         var plan = plan(fixture);
         long revisionA = fixture.a().upgradeRevision();
         long revisionB = fixture.b().upgradeRevision();
-        savedBudget = MachineConfig.RECIPE_OUTPUT_WORK.get();
-        MachineConfig.RECIPE_OUTPUT_WORK.set(1);
+        var batch = Collections.nCopies(2, plan);
+        GameTestUpgradeFixtures.advanceToCallback(helper, fixture.factory(), THREAD, batch, () -> stats.items > 0);
         helper.assertTrue(
-                FactoryParallelStarter.commit(
-                        fixture.factory(),
-                        THREAD,
-                        Collections.nCopies(2, plan)) == FactoryParallelStarter.Result.CHECK_PENDING && stats.items == 1 && stats.groups.isEmpty(),
+                stats.items == 1 && stats.groups.isEmpty(),
                 "Item preparation did not precede grouped bus work");
         assertOriginal(helper, fixture, 2);
         helper.assertTrue(
-                FactoryParallelStarter.commit(
-                        fixture.factory(),
-                        THREAD,
-                        Collections.nCopies(2, plan)) == FactoryParallelStarter.Result.CHECK_PENDING && stats.items == 1 && stats.groups.size() == 1 && stats.groups.getFirst().upgrades().size() == 2 && stats.groups.getFirst().definitionId().equals(DEFINITION_A),
+                FactoryParallelStarter.commit(fixture.factory(), THREAD, batch, 1) == FactoryParallelStarter.Result.CHECK_PENDING && stats.items == 1 && stats.groups.size() == 1 && stats.groups.getFirst().upgrades().size() == 2 && stats.groups.getFirst().definitionId().equals(DEFINITION_A),
                 "Repeated slots did not produce exactly one definition group");
         stats.retained.putLong("runs", 999);
         assertOriginal(helper, fixture, 2);
-        helper.runAfterDelay(1, () -> {
-            try {
-                helper.assertTrue(
-                        FactoryParallelStarter.commit(
-                                fixture.factory(),
-                                THREAD,
-                                Collections.nCopies(2, plan)) == FactoryParallelStarter.Result.STARTED && stats.items == 1 && stats.groups.size() == 2,
-                        "Grouped preparation did not resume across ticks at the remaining bus");
-            } finally {
-                MachineConfig.RECIPE_OUTPUT_WORK.set(savedBudget);
-                savedBudget = null;
-            }
+        GameTestUpgradeFixtures.resumeManualStart(helper, fixture.factory(), () -> {
+            helper.assertTrue(
+                    FactoryParallelStarter.commit(fixture.factory(), THREAD, batch) == FactoryParallelStarter.Result.STARTED && stats.items == 1 && stats.groups.size() == 2,
+                    "Grouped preparation did not resume across ticks at the remaining bus");
             stats.retained.putLong("runs", 999);
             helper.assertTrue(
                     runs(fixture.a(), DEFINITION_A) == 2 && runs(fixture.b(), DEFINITION_B) == 2 && fixture.a().inventory().getStackInSlot(0).isEmpty() && fixture.a().inventory().getStackInSlot(1).getCount() == 1 && itemUses(fixture.a().inventory().getStackInSlot(1)) == 2 && fixture.a().upgradeRevision() == revisionA + 1 && fixture.b().upgradeRevision() == revisionB + 1 && fixture.factory().runSet(THREAD).runs().stream().allMatch(run -> run.duration() == 20) && stats.observations.equals(List.of(2L)),
@@ -378,7 +358,8 @@ public final class UpgradeBusDataGameTests {
         var saved = bus.saveWithFullMetadata(helper.getLevel().registryAccess());
         var invalid = new CompoundTag();
         invalid.putString(DEFINITION_A.toString(), "NA");
-        saved.put(UpgradeBusDataHandlers.NBT_KEY, invalid);
+        var savedData = saved.getCompound(UpgradeBusBlockEntity.DATA_KEY);
+        savedData.put("custom_data", invalid);
         var state = bus.getBlockState();
         helper.getLevel().removeBlockEntity(position);
         var loaded = (UpgradeBusBlockEntity) BlockEntity
@@ -387,7 +368,7 @@ public final class UpgradeBusDataGameTests {
         loaded.onLoad();
         helper.assertTrue(
                 !loaded.schemaSupported() && loaded.saveWithFullMetadata(helper.getLevel().registryAccess())
-                        .getCompound(UpgradeBusDataHandlers.NBT_KEY).equals(invalid),
+                        .getCompound(UpgradeBusBlockEntity.DATA_KEY).equals(savedData),
                 "Malformed saved bus data was normalized or discarded");
         try {
             loaded.inventory().setStackInSlot(0, new ItemStack(Items.STONE));

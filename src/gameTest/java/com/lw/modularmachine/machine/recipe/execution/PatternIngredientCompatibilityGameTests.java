@@ -33,8 +33,8 @@ public final class PatternIngredientCompatibilityGameTests {
     public static void ingredientChoicesUseTheDeclaredSingleExecutionAmount(GameTestHelper helper) {
         var recipe = recipe(helper, """
                 {"ingredient_arrays":[{"alternatives":[
-                  {"resource":"item","item":{"id":"minecraft:iron_ingot"},"amount":2,"match":"item"},
-                  {"resource":"item","item":{"id":"minecraft:gold_ingot"},"amount":2,"match":"item"}]}]}
+                  {"resource":"item","item":{"id":"minecraft:iron_ingot"},"amount":2,"match":"item","allocation":"single_key"},
+                  {"resource":"item","item":{"id":"minecraft:gold_ingot"},"amount":2,"match":"item","allocation":"single_key"}]}]}
                 """);
         var choices = List.of(new ItemStack(Items.IRON_INGOT), new ItemStack(Items.GOLD_INGOT));
         for (int index = 0; index < choices.size(); index++) {
@@ -44,7 +44,7 @@ public final class PatternIngredientCompatibilityGameTests {
             for (long amount : List.of(1L, 3L, 4L)) {
                 helper.assertFalse(
                         matches(helper, recipe, "", Map.of(input, amount)),
-                        "Wrong single execution quantity cannot be repaired by another delivery");
+                        "Wrong single execution quantity cannot be repaired by another delivery: " + amount + " of " + stack);
             }
             var selected = resolve(
                     helper,
@@ -53,6 +53,8 @@ public final class PatternIngredientCompatibilityGameTests {
             helper.assertTrue(
                     matches(helper, selected, "", Map.of(input, 2L)),
                     "Resolved runtime choice agrees with the declaration");
+            helper.assertFalse(matches(helper, selected, "", Map.of(input, 1L)),
+                    "A resolved choice cannot consume a second delivery to make up the shortfall");
         }
         helper.assertFalse(
                 matches(helper, recipe, "", Map.of(key(helper, new ItemStack(Items.COPPER_INGOT)), 2L)),

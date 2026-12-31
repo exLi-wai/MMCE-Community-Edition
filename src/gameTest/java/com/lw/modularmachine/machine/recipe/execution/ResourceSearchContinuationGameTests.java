@@ -55,7 +55,9 @@ public final class ResourceSearchContinuationGameTests {
 
     @SubscribeEvent
     public static void register(RegisterMachineRecipesEvent event) {
-        if (!List.of(System.getProperty("neoforge.enabledGameTestNamespaces", "").split(",")).contains(NAMESPACE)) {
+        // NeoForge also runs these tests under their explicit "mmcece" template namespace.
+        var namespaces = List.of(System.getProperty("neoforge.enabledGameTestNamespaces", "").split(","));
+        if (!namespaces.contains("mmcece") && !namespaces.contains(NAMESPACE)) {
             return;
         }
         event.add(MAIN, RecipeTestDefinitions.decode(JsonParser.parseString("""

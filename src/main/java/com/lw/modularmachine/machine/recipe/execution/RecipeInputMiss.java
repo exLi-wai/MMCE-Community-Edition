@@ -143,7 +143,9 @@ public final class RecipeInputMiss {
         int remaining = Math.min(budget, WORK_PER_VISIT);
         while (remaining-- > 0 && (deadline == Long.MAX_VALUE || System.nanoTime() - deadline < 0)) {
             if (!scanning) {
-                if (!factory.revalidateStructure(registration) || !factory.upgradeRestrictionsCurrent() || !PatternProductionService.hasObservedNoGateways(factory) || MachineRecipeService.catalogForFactory(factory, threadId, base).orElse(null) != catalog) {
+                // An idle miss has no payment to authorize. Keep its identity and revision
+                // fences without running the conservative production scan.
+                if (!RecipeTicketProof.productionCurrent(factory, level, registration) || !factory.upgradeRestrictionsCurrent() || !PatternProductionService.hasObservedNoGateways(factory) || MachineRecipeService.catalogForFactory(factory, threadId, base).orElse(null) != catalog) {
                     return Status.STALE;
                 }
                 scanning = true;

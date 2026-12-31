@@ -44,6 +44,7 @@ import com.mojang.authlib.GameProfile;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 
 import static com.lw.modularmachine.gametest.HatchStorageFixtures.fillItemSlots;
 import static com.lw.modularmachine.gametest.ProductionStructureFixture.hatch;
@@ -461,7 +462,7 @@ public final class ItemRunLifecycleGameTests {
                     MachineDefinitionParser.parse(
                             MACHINE,
                             JsonParser.parseString(
-                                    "{\"orientation\":{\"policy\":\"all_24\"},\"parts\":[{\"part_id\":\"input\",\"offset\":[-1,0,1],\"port\":\"item_input\"},{\"part_id\":\"replacement_output\",\"offset\":[1,0,1],\"port\":\"item_output\"}]}")
+                                    "{\"orientation\":{\"policy\":\"all_24\"},\"parts\":[{\"part_id\":\"input\",\"offset\":[-1,0,1],\"block\":\"item_input\"},{\"part_id\":\"replacement_output\",\"offset\":[1,0,1],\"block\":\"item_output\"}]}")
                                     .getAsJsonObject()));
             StructureService.replaceDefinitions(changed);
             confirm(h, controller);
@@ -488,8 +489,6 @@ public final class ItemRunLifecycleGameTests {
     }
 
     private static void sharedOutput(GameTestHelper h, Runnable next) {
-        savedBudget = MachineConfig.RECIPE_OUTPUT_WORK.get();
-        MachineConfig.RECIPE_OUTPUT_WORK.set(1);
         var p = origin(h);
         clear(h, p);
         var a = buildAt(h, p.offset(-1, 0, 0), MachineOrientation.IDENTITY);
@@ -504,22 +503,36 @@ public final class ItemRunLifecycleGameTests {
         output.resources().inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 63));
         start(h, a, Items.DIRT);
         start(h, b, Items.DIRT);
-        after(h, 50, () -> {
-            int active = (a.runningRecipe().isPresent() ? 1 : 0) + (b.runningRecipe().isPresent() ? 1 : 0);
+        // Limit settlement after both controllers have paid for their runs.
+        savedBudget = MachineConfig.RECIPE_OUTPUT_WORK.get();
+        MachineConfig.RECIPE_OUTPUT_WORK.set(1);
+        awaitSharedOutput(h, 240, () -> a.recipeRunStatus() == RecipeRunStatus.OUTPUT_BLOCKED || b.recipeRunStatus() == RecipeRunStatus.OUTPUT_BLOCKED, () -> {
             h.assertTrue(
-                    active == 1 && count(output, Items.IRON_INGOT) == 64,
+                    a.runningRecipe().isEmpty() != b.runningRecipe().isEmpty() && count(output, Items.IRON_INGOT) == 64,
                     "Shared output duplicated capacity, lost a buffer, or restarted output planning on input changes");
             aInput.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
             bInput.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
             menuSlots(output.resources()).extractItem(0, 1, false);
-            after(h, 40, () -> {
+            awaitSharedOutput(h, 240, () -> a.runningRecipe().isEmpty() && b.runningRecipe().isEmpty(), () -> {
                 h.assertTrue(
-                        a.runningRecipe().isEmpty() && b.runningRecipe().isEmpty() && count(output, Items.IRON_INGOT) == 64,
+                        count(output, Items.IRON_INGOT) == 64 && aInput.resources().inventory().getStackInSlot(0).getCount() == 2 && bInput.resources().inventory().getStackInSlot(0).getCount() == 2,
                         "Shared pending output did not settle once capacity returned");
                 MachineConfig.RECIPE_OUTPUT_WORK.set(savedBudget);
                 savedBudget = -1;
                 next.run();
             });
+        });
+    }
+
+    private static void awaitSharedOutput(GameTestHelper h, int remaining, BooleanSupplier reached, Runnable next) {
+        after(h, 1, () -> {
+            if (reached.getAsBoolean()) {
+                next.run();
+            } else if (remaining <= 1) {
+                h.fail("Shared output did not settle within its one-work tick budget");
+            } else {
+                awaitSharedOutput(h, remaining - 1, reached, next);
+            }
         });
     }
 
@@ -536,7 +549,7 @@ public final class ItemRunLifecycleGameTests {
                 MachineDefinitionParser.parse(
                         MACHINE,
                         JsonParser.parseString(
-                                "{\"orientation\":{\"policy\":\"all_24\"},\"parts\":[{\"part_id\":\"input\",\"offset\":[-1,0,1],\"port\":\"item_input\"},{\"part_id\":\"different_output\",\"offset\":[1,0,1],\"port\":\"item_output\"}]}")
+                                "{\"orientation\":{\"policy\":\"all_24\"},\"parts\":[{\"part_id\":\"input\",\"offset\":[-1,0,1],\"block\":\"item_input\"},{\"part_id\":\"different_output\",\"offset\":[1,0,1],\"block\":\"item_output\"}]}")
                                 .getAsJsonObject()));
         StructureService.replaceDefinitions(changed);
         confirm(h, c);

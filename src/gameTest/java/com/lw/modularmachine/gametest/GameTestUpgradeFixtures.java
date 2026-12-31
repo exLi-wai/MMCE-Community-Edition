@@ -2,15 +2,23 @@ package com.lw.modularmachine.gametest;
 
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import com.lw.modularmachine.api.upgrade.UpgradeStartCost;
+import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
+import com.lw.modularmachine.machine.recipe.execution.FactoryParallelStarter;
+import com.lw.modularmachine.machine.recipe.execution.RecipeStartPlan;
 import com.lw.modularmachine.machine.upgrade.UpgradeCatalogService;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeCompatibility;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeDefinition;
 
+import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LeverBlock;
+import net.minecraft.world.level.block.state.properties.AttachFace;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 final class GameTestUpgradeFixtures {
 
@@ -18,6 +26,46 @@ final class GameTestUpgradeFixtures {
 
     private static ResourceLocation id(String value) {
         return ResourceLocation.parse(value);
+    }
+
+    /** Reach the first upgrade callback without granting any later stage a second work unit. */
+    static void advanceToCallback(GameTestHelper helper, FactoryControllerBlockEntity factory, String thread, List<RecipeStartPlan> plans, BooleanSupplier invoked) {
+        for (int slice = 0; slice < 1000; slice++) {
+            var result = FactoryParallelStarter.commit(factory, thread, plans, 1);
+            helper.assertTrue(result == FactoryParallelStarter.Result.CHECK_PENDING,
+                    "Expected pending startup before the next upgrade callback, got " + result);
+            if (invoked.getAsBoolean()) {
+                return;
+            }
+        }
+        helper.fail("One-work startup slices never reached the upgrade callback");
+    }
+
+    /** Keep the automatic factory search from racing a manually suspended start. */
+    static void resumeManualStart(GameTestHelper helper, FactoryControllerBlockEntity factory, Runnable resume) {
+        var lever = factory.getBlockPos().below();
+        var level = helper.getLevel();
+        helper.assertTrue(level.isEmptyBlock(lever), "Expected a free block under the test factory");
+        level.setBlockAndUpdate(lever, Blocks.LEVER.defaultBlockState()
+                .setValue(LeverBlock.FACE, AttachFace.CEILING).setValue(LeverBlock.POWERED, true));
+        helper.assertTrue(factory.signalPaused(), "The test lever did not pause automatic factory search");
+        helper.runAfterDelay(1, () -> {
+            level.removeBlock(lever, false);
+            helper.assertTrue(!factory.signalPaused(), "The test factory did not resume");
+            resume.run();
+        });
+    }
+
+    static void await(GameTestHelper helper, int remaining, BooleanSupplier reached, Runnable next) {
+        helper.runAfterDelay(1, () -> {
+            if (reached.getAsBoolean()) {
+                next.run();
+            } else if (remaining <= 1) {
+                helper.fail("Factory did not reach the expected upgrade phase within the tick budget");
+            } else {
+                await(helper, remaining - 1, reached, next);
+            }
+        });
     }
 
     static void install() {

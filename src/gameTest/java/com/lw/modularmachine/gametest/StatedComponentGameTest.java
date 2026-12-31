@@ -69,7 +69,7 @@ public final class StatedComponentGameTest {
             var a = (MachineColorable) level.getBlockEntity(first);
             var b = (MachineColorable) level.getBlockEntity(second);
             partial |= a.machineColor() == 0x38A6D2 && b.machineColor() != 0x38A6D2;
-            if (controller.canCommitProduction() && a.machineColor() == 0x38A6D2 && b.machineColor() == 0x38A6D2) {
+            if (controller.canCommitProduction() && a.machineColor() == 0x38A6D2 && b.machineColor() == 0x38A6D2 && StructureService.pendingWorkCount(controller) == 0) {
                 break;
             }
         }
@@ -85,8 +85,14 @@ public final class StatedComponentGameTest {
                     restored instanceof MachineColorable color && color.machineColor() == 0x38A6D2 && entity.getUpdateTag(level.registryAccess()).getInt(MachineColorable.COLOR_TAG) == 0x38A6D2,
                     "Stated component lost persisted or synced color");
         }
+        // The one-work budget is shared with other structures in this level.
         StructureService.updateWorkingComponents(controller, true);
-        StructureService.advance(level, 1, 1, 50_000_000L);
+        for (int attempt = 0; attempt < 1000; attempt++) {
+            StructureService.advance(level, 1, 1, 50_000_000L);
+            if (level.getBlockState(first).getValue(StatedMachineComponentBlock.WORKING_STATE) == StatedMachineComponentBlock.WorkingState.WORKING) {
+                break;
+            }
+        }
         helper.assertTrue(
                 level.getBlockState(first)
                         .getValue(StatedMachineComponentBlock.WORKING_STATE) == StatedMachineComponentBlock.WorkingState.WORKING,

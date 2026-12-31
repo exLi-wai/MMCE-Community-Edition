@@ -9,8 +9,10 @@ import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration.C
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.RecipePreparationHandlers;
+import com.lw.modularmachine.machine.recipe.execution.FactoryParallelStarter;
 import com.lw.modularmachine.machine.recipe.execution.FactoryRecipeStarter;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.RecipeStartPlan;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
 import com.lw.modularmachine.machine.structure.StructureService;
@@ -37,6 +39,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.fillItemSlots;
 import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
 import static com.lw.modularmachine.machine.component.HatchMenuFixtures.menuSlots;
 
@@ -46,7 +49,8 @@ public final class FactoryOutputPlanningGameTests {
 
     private static final String THREAD = "output_thread";
     private static final ResourceLocation MACHINE = id("test_factory_output_planning");
-    // Eight runs can need hundreds of one-unit slices to detect a blocked tank.
+    // Capturing each paid run visits every installed resource binding before layout begins.
+    private static final int TWO_RUN_PLAN_TICKS = 240;
     private static final int PARALLEL_PLAN_TICKS = 600;
     private static int savedBudget = -1;
 
@@ -209,6 +213,89 @@ public final class FactoryOutputPlanningGameTests {
                 helper.succeed();
             });
         });
+    }
+
+    @GameTest(template = "empty16", batch = "factory_locked_restart")
+    public static void single_start_rechecks_live_output_space_before_payment(GameTestHelper helper) {
+        var fixture = build(helper);
+        after(helper, () -> {
+            confirm(helper, fixture.factory);
+            fixture.factory.serverTick();
+            var input = fixture.input.resources().inventory();
+            var output = fixture.output.resources().inventory();
+            input.setStackInSlot(0, new ItemStack(Items.DIRT));
+            var blocked = selectOutputRecipe(fixture);
+            fillItemSlots(fixture.output, new ItemStack(Items.STONE, 64));
+            var result = FactoryRecipeStarter.start(fixture.factory, THREAD, blocked, 65_536);
+            helper.assertTrue(
+                    result == FactoryRecipeStarter.Result.STALE && input.getStackInSlot(0).getCount() == 1 && fixture.factory.run(THREAD).isEmpty(),
+                    "A filled output bus did not invalidate an unpaid start: " + result);
+
+            output.setStackInSlot(0, ItemStack.EMPTY);
+            var fits = selectOutputRecipe(fixture);
+            output.setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 63));
+            result = FactoryRecipeStarter.start(fixture.factory, THREAD, fits, 65_536);
+            helper.assertTrue(
+                    result == FactoryRecipeStarter.Result.STARTED && input.getStackInSlot(0).isEmpty() && countIron(fixture) == 63,
+                    "A compatible changed output should retain an exact fit: " + result);
+            until(helper, 100, () -> fixture.factory.run(THREAD).isEmpty(), () -> {
+                helper.assertTrue(countIron(fixture) == 64 && fixture.fluid.resources().fluidTank().getFluidAmount() == 40,
+                        "Single start did not settle exactly once");
+                helper.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "empty16", batch = "factory_locked_restart")
+    public static void parallel_start_rechecks_whole_batch_after_output_change(GameTestHelper helper) {
+        var fixture = build(helper);
+        after(helper, () -> {
+            confirm(helper, fixture.factory);
+            fixture.factory.serverTick();
+            var input = fixture.input.resources().inventory();
+            var tank = fixture.fluid.resources().fluidTank();
+            int capacity = tank.getCapacity();
+            input.setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+            var batch = selectOutputRecipe(fixture);
+            var result = FactoryParallelStarter.commit(fixture.factory, THREAD, batch, 2, 1);
+            helper.assertTrue(result == FactoryParallelStarter.Result.CHECK_PENDING, "Batch bypassed its single-work budget");
+            setFluid(fixture.fluid.resources(), new FluidStack(Fluids.WATER, capacity - 79));
+            result = FactoryParallelStarter.commit(fixture.factory, THREAD, batch, 2, 65_536);
+            helper.assertTrue(
+                    result == FactoryParallelStarter.Result.STALE && input.getStackInSlot(0).getCount() == 2 && fixture.factory.runSet(THREAD).runs().isEmpty() && tank.getFluidAmount() == capacity - 79,
+                    "Space for one run admitted a two-run batch: " + result);
+
+            var fits = selectOutputRecipe(fixture);
+            setFluid(fixture.fluid.resources(), new FluidStack(Fluids.WATER, capacity - 80));
+            var output = fixture.output.resources().inventory();
+            int slices = 0;
+            do {
+                helper.assertTrue(input.getStackInSlot(0).getCount() == 2 && fixture.factory.runSet(THREAD).runs().isEmpty(),
+                        "A pending batch paid or published a partial run");
+                // Only slot zero is needed for this batch. Unrelated transfers on the same
+                // bus must not starve the pending layout or replace fresh contents.
+                output.setStackInSlot(1, new ItemStack(Items.COBBLESTONE, 1 + slices % 2));
+                result = FactoryParallelStarter.commit(fixture.factory, THREAD, fits, 2, 1);
+                slices++;
+            } while (result == FactoryParallelStarter.Result.CHECK_PENDING && slices < 1024);
+            helper.assertTrue(
+                    result == FactoryParallelStarter.Result.STARTED && input.getStackInSlot(0).isEmpty() && fixture.factory.runSet(THREAD).runs().size() == 2,
+                    "Batch did not recognize available space after " + slices + " slices: " + result);
+            int retained = output.getStackInSlot(1).getCount();
+            until(helper, 100, () -> fixture.factory.runSet(THREAD).runs().isEmpty(), () -> {
+                helper.assertTrue(countIron(fixture) == 2 && tank.getFluidAmount() == capacity, "Batch output did not settle exactly once");
+                helper.assertTrue(output.getStackInSlot(1).is(Items.COBBLESTONE) && output.getStackInSlot(1).getCount() == retained,
+                        "Settlement replaced unrelated slot contents");
+                helper.succeed();
+            });
+        });
+    }
+
+    private static RecipeStartPlan selectOutputRecipe(Fixture fixture) {
+        var recipe = fixture.factory.scheduler().requireChannel(THREAD).lockedRecipe().toString();
+        var catalog = MachineRecipeService.catalogFor(fixture.factory).orElseThrow();
+        var search = RecipeSearch.beginFactory(fixture.factory, THREAD, catalog, Set.of(recipe)).orElseThrow();
+        return search.advance(65_536).plan().orElseThrow();
     }
 
     @GameTest(template = "empty16", batch = "factory_output_planning")
@@ -397,6 +484,18 @@ public final class FactoryOutputPlanningGameTests {
 
     @GameTest(template = "empty16", batch = "factory_batch_output_budget", timeoutTicks = 2 * PARALLEL_PLAN_TICKS + 300)
     public static void parallel_output_claims_share_the_layout_budget_and_resume_after_blockage(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        server.reloadResources(server.getPackRepository().getSelectedIds())
+                .whenComplete((ignored, failure) -> server.execute(() -> after(helper, () -> {
+                    if (failure != null) {
+                        helper.fail("Parallel output reload failed: " + failure);
+                        return;
+                    }
+                    beginParallelOutput(helper);
+                })));
+    }
+
+    private static void beginParallelOutput(GameTestHelper helper) {
         var fixture = build(helper);
         after(helper, () -> {
             confirm(helper, fixture.factory);
@@ -495,7 +594,7 @@ public final class FactoryOutputPlanningGameTests {
             fixture.output.resources().inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
         }
         setFluid(fixture.fluid.resources(), new FluidStack(Fluids.LAVA, 1000));
-        until(helper, 100, () -> {
+        until(helper, TWO_RUN_PLAN_TICKS, () -> {
             fixture.factory.serverTick();
 
             return reason(fixture) == FactoryThreadState.Reason.OUTPUT_BLOCKED;
@@ -521,7 +620,7 @@ public final class FactoryOutputPlanningGameTests {
         for (int slot = 0; slot < fixture.output.resources().inventory().getSlots(); slot++) {
             fixture.output.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
         }
-        until(helper, 100, () -> {
+        until(helper, TWO_RUN_PLAN_TICKS, () -> {
             fixture.factory.serverTick();
 
             return reason(fixture) == FactoryThreadState.Reason.OUTPUT_BLOCKED;
@@ -535,7 +634,7 @@ public final class FactoryOutputPlanningGameTests {
     }
 
     private static void awaitCompletion(GameTestHelper helper, Fixture fixture, int expectedIron, Runnable next) {
-        until(helper, 150, () -> {
+        until(helper, TWO_RUN_PLAN_TICKS, () -> {
             fixture.input.resources().inventory()
                     .setStackInSlot(0, new ItemStack(Items.COBBLESTONE, (int) (helper.getLevel().getGameTime() % 63) + 1));
             fixture.factory.serverTick();
@@ -643,7 +742,7 @@ public final class FactoryOutputPlanningGameTests {
             if (condition.getAsBoolean()) {
                 next.run();
             } else if (attempts == 0) {
-                helper.fail("Factory output lifecycle did not settle within its tick budget");
+                helper.fail("Factory output lifecycle did not settle within its tick budget at tick " + helper.getTick());
             } else {
                 until(helper, attempts - 1, condition, next);
             }

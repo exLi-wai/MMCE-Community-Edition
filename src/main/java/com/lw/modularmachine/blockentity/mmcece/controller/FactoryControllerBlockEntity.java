@@ -504,11 +504,7 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity im
         @Override
         public FactoryThreadPreset.LockStatus recipeLockStatus(ResourceLocation machine, String threadId, ResourceLocation recipe) {
             var server = ((ServerLevel) level).getServer();
-            long revision = MachineRecipeService.publicationRevision(server);
-            var status = MachineRecipeService.recipeLockStatus(server, machine, threadId, recipe);
-            // Resolving the live recipe manager can publish a staged reload.
-            return revision == MachineRecipeService
-                    .publicationRevision(server) ? status : FactoryThreadPreset.LockStatus.UNAVAILABLE;
+            return MachineRecipeService.recipeLockStatusForEdit(server, machine, threadId, recipe);
         }
 
         @Override
@@ -730,11 +726,6 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity im
         }
         return ControllerAppearance
                 .factory(verification, threadConfiguration.scheduler().channels(), runState.view(), upgrades.valid());
-    }
-
-    @Override
-    public boolean revalidateStructure(StructureService.Registration registration) {
-        return level instanceof ServerLevel server && this.registration == registration && registration != null && canCommitProduction() && registration.revalidateModifiers(server) && this.registration == registration && canCommitProduction();
     }
 
     @Override

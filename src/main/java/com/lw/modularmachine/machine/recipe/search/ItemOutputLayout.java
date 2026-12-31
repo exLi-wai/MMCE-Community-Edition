@@ -248,6 +248,27 @@ public final class ItemOutputLayout {
             return additions.keySet();
         }
 
+        /** Check only the planned slots, without copying the bus or staging any writes. */
+        public boolean fits(RecipeHatchSnapshot hatch) {
+            for (var addition : additions.getOrDefault(hatch.partId(), List.of())) {
+                if (!fits(hatch, addition)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private boolean fits(RecipeHatchSnapshot hatch, SlotAddition addition) {
+            var slot = capture.refs.get(addition.capturedSlot());
+            int index = addition.index();
+            if (index >= hatch.itemSlotCount() || slot.domain().bulk() != hatch.bulkItems() || !slot.domain().selector().equals(hatch.selector()) || !addition.key().selector().equals(hatch.selector()) || slot.physicalIdentity() != null && !slot.physicalIdentity().equals(hatch.detachedPhysicalIdentity())) {
+                return false;
+            }
+            var domain = new ItemSlotDomain(hatch.slotLimits().get(index), hatch.selector(), hatch.bulkItems());
+            long before = hatch.itemAmount(index);
+            return addition.count() > 0 && addition.count() <= domain.capacityFor(addition.key()) - before && (before == 0 || hatch.matchingItemKey(index, addition.key()) != null);
+        }
+
         public Map<String, Replacement> prepare(RecipeExecutionTicket fresh) {
             fresh.requireServerThread();
             if (additions == null) {
@@ -269,34 +290,19 @@ public final class ItemOutputLayout {
             var changed = new LinkedHashMap<String, Replacement>();
             for (var group : additions.entrySet()) {
                 var hatch = hatches.get(group.getKey());
-                if (hatch == null) {
+                if (hatch == null || !fits(hatch)) {
                     throw new UpgradeRecipeCheckHandlers.StaleException();
                 }
-                NonNullList<ItemStack> contents = null;
+                var contents = hatch.copyItemContents();
                 for (var addition : group.getValue()) {
-                    var slot = capture.refs.get(addition.capturedSlot());
-                    if (addition.index() >= hatch.itemSlotCount() || slot.domain().bulk() != hatch.bulkItems() || !slot.domain().selector().equals(hatch.selector()) || !addition.key().selector().equals(hatch.selector()) || slot.physicalIdentity() != null && !slot.physicalIdentity().equals(hatch.detachedPhysicalIdentity())) {
-                        throw new UpgradeRecipeCheckHandlers.StaleException();
-                    }
-                    if (contents == null) {
-                        contents = hatch.copyItemContents();
-                    }
                     var before = contents.get(addition.index());
-                    int amount = Math.toIntExact(addition.count());
-                    var currentDomain = new ItemSlotDomain(
-                            hatch.slotLimits().get(addition.index()),
-                            hatch.selector(),
-                            hatch.bulkItems());
-                    long total = (long) before.getCount() + amount;
-                    if (amount <= 0 || total > currentDomain.capacityFor(addition.key()) || !before.isEmpty() && !addition.key().matches(before)) {
-                        throw new UpgradeRecipeCheckHandlers.StaleException();
-                    }
+                    int total = Math.toIntExact(before.getCount() + addition.count());
                     // Keep all unrelated fresh slots and add to this target's current
                     // stack. The old captured quantity is never a replacement baseline.
                     if (before.isEmpty()) {
-                        contents.set(addition.index(), addition.key().stack(1).copyWithCount(Math.toIntExact(total)));
+                        contents.set(addition.index(), addition.key().stack(1).copyWithCount(total));
                     } else {
-                        contents.set(addition.index(), before.copyWithCount(Math.toIntExact(total)));
+                        contents.set(addition.index(), before.copyWithCount(total));
                     }
                 }
                 changed.put(group.getKey(), new Replacement(hatch, contents));

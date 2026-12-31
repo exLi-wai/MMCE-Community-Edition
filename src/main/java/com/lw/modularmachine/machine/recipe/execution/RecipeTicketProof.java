@@ -247,11 +247,7 @@ final class RecipeTicketProof {
         if (registration.roles() != roles) {
             return invalid(Fence.STRUCTURE);
         }
-        if (ordinary != null) {
-            if (ordinary.structureRegistration() != registration || registration.verifier.revision() != structureRevision || !ordinary.canCommitProduction()) {
-                return new Invalidation(Fence.STRUCTURE, "", structureRevision, registration.verifier.revision());
-            }
-        } else if (owner.structureLevel() != level || owner.structureRegistration() != registration || registration.verifier.revision() != structureRevision || !owner.revalidateStructure(registration)) {
+        if (registration.verifier.revision() != structureRevision || !productionCurrent(owner, level, registration)) {
             return new Invalidation(Fence.STRUCTURE, "", structureRevision, registration.verifier.revision());
         }
         if (hatchImageFence != null && contents.size() != hatchImageFence.expectedHatchCount()) {

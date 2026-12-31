@@ -201,7 +201,8 @@ public final class OrientationDefinitionGameTests {
                 "Flowing water did not match the block-only rule");
 
         JsonObject anyRoot = oneBlock("minecraft:lava", "{}", "world");
-        var anyLava = new CompiledStructure(parse(anyRoot), origin.offset(1, 0, 0), MachineOrientation.IDENTITY);
+        // Adjacent water would turn the lava source into obsidian before the check.
+        var anyLava = new CompiledStructure(parse(anyRoot), origin.offset(3, 0, 0), MachineOrientation.IDENTITY);
         helper.getLevel().setBlockAndUpdate(anyLava.position(0), Blocks.LAVA.defaultBlockState());
         helper.assertTrue(anyLava.check(helper.getLevel(), 0) == CheckResult.MATCH, "Lava source did not match");
         helper.getLevel()
@@ -247,16 +248,16 @@ public final class OrientationDefinitionGameTests {
 
     @GameTest(template = "empty16", timeoutTicks = 40)
     public static void registry_snapshot_skips_unknown_blocks_properties_and_values(GameTestHelper helper) {
-        // Unknown/unusable blocks are skipped instead of failing the whole reload;
-        // the definition still loads and only the affected part disappears.
+        // Dropping the only unknown block leaves no fixed parts. An invalid property
+        // on a known block is rejected at the declaration that requested it.
         expectFailure(helper, "Invalid fixed definition", () -> parse(oneBlock("mmcece:no_such_block", "{}", "local")));
-        expectFailure(
+        expectJson(
                 helper,
-                "Invalid fixed definition",
+                "properties.not_a_property: Unknown or uncaptured block property: not_a_property",
                 () -> parse(oneBlock("minecraft:oak_log", "{\"not_a_property\":\"x\"}", "local")));
-        expectFailure(
+        expectJson(
                 helper,
-                "Invalid fixed definition",
+                "properties.axis: Unknown or uncaptured block property: axis",
                 () -> parse(oneBlock("minecraft:oak_log", "{\"axis\":\"w\"}", "world")));
         helper.succeed();
     }

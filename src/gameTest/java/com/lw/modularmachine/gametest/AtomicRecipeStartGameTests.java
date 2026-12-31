@@ -289,15 +289,17 @@ public final class AtomicRecipeStartGameTests {
                         return;
                     }
                     try {
-                        checkOrdinarySearchBudget(helper);
+                        var controller = standard(helper);
+                        // Let the new hatches deliver onLoad before measuring a production tick.
+                        helper.runAfterDelay(2, () -> checkOrdinarySearchBudget(helper, controller));
                     } catch (RuntimeException | AssertionError error) {
                         helper.runAfterDelay(1, () -> helper.fail("Ordinary search budget: " + error));
                     }
                 }));
     }
 
-    private static void checkOrdinarySearchBudget(GameTestHelper helper) {
-        var controller = standard(helper);
+    private static void checkOrdinarySearchBudget(GameTestHelper helper, MachineControllerBlockEntity controller) {
+        confirm(helper, controller);
         var input = hatch(helper, controller, "item_in");
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.COAL, 2));
         checkCoalLimits(helper, controller, input);
@@ -338,9 +340,10 @@ public final class AtomicRecipeStartGameTests {
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
         var plan = plan(controller);
         fillItemSlots(output, new ItemStack(Items.STONE, 64));
+        var changedOutput = plan.start();
         helper.assertTrue(
-                plan.start() == AtomicRecipeStarter.Result.STALE && input.resources().inventory().getStackInSlot(0).getCount() == 2 && controller.runningRecipe().isEmpty(),
-                "Changed output consumed an old plan");
+                changedOutput == AtomicRecipeStarter.Result.STALE && input.resources().inventory().getStackInSlot(0).getCount() == 2 && controller.runningRecipe().isEmpty(),
+                "Changed output consumed an old plan: " + changedOutput);
         fillItemSlots(output, ItemStack.EMPTY);
         var current = plan(controller);
         boolean denied = CompletableFuture.supplyAsync(() -> {

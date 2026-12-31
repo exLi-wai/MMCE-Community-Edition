@@ -895,9 +895,9 @@ public final class RecipeExecutionTicket {
         if (proof.capturedTick != proof.level.getGameTime() || proof.owner.structureRegistration() != proof.registration || proof.registration.verifier.revision() != proof.structureRevision) {
             return false;
         }
-        // Factory dependency validation already revalidates modifiers. Run the ordinary
-        // controller's conservative predicates before comparing live resource contents.
-        return (proof.ordinary == null || revalidateStructure()) && matchesLive();
+        // Conservative predicates can reenter the owner. Check the captured resources
+        // after the predicates, for both ordinary and factory controllers.
+        return revalidateStructure() && matchesLive();
     }
 
     /**
@@ -953,8 +953,8 @@ public final class RecipeExecutionTicket {
         if (!preparationDependenciesCurrent()) {
             return Optional.empty();
         }
-        if (RecipeCommitGuard.validate(this)) {
-            return Optional.of(this);
+        if (matchesLive()) {
+            return currentForCommit();
         }
         var fresh = RecipeResourceCapture.recapture(proof)
                 .map(
@@ -964,7 +964,7 @@ public final class RecipeExecutionTicket {
 
         // Capture and component comparisons can reenter the owner. A fresh ticket
         // cannot authorize deductions prepared under an obsolete original context.
-        return preparationDependenciesCurrent() ? fresh.filter(RecipeCommitGuard::validate) : Optional.empty();
+        return preparationDependenciesCurrent() ? fresh.filter(RecipeExecutionTicket::matchesLive) : Optional.empty();
     }
 
     /**
@@ -996,8 +996,10 @@ public final class RecipeExecutionTicket {
         if (!preparationContextCurrent()) {
             return Optional.empty();
         }
-        if (RecipeCommitGuard.validate(this)) {
-            return Optional.of(this);
+        // Only changes that predate the commit check may be rebound. A mutation
+        // inside a structure predicate invalidates this attempt outright.
+        if (matchesLive()) {
+            return currentForCommit();
         }
         PatternInputSource freshPattern = null;
         if (patternSource != null) {
@@ -1014,7 +1016,7 @@ public final class RecipeExecutionTicket {
                 .filter(this::sameResourcePreparationView).filter(RecipeCommitGuard::validate);
         // Captures and component comparisons may reenter the original owner. Keep
         // both the original context and fresh complete image fenced afterwards.
-        return preparationContextCurrent() ? fresh.filter(RecipeCommitGuard::validate) : Optional.empty();
+        return preparationContextCurrent() ? fresh.filter(RecipeExecutionTicket::matchesLive) : Optional.empty();
     }
 
     /**

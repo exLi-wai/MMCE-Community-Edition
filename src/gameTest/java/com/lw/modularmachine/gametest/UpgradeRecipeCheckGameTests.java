@@ -4,7 +4,6 @@ import com.lw.modularmachine.api.upgrade.UpgradeRecipeChecks;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.recipe.execution.FactoryParallelStarter;
 import com.lw.modularmachine.machine.recipe.execution.FactoryRecipeStarter;
@@ -199,16 +198,17 @@ public final class UpgradeRecipeCheckGameTests {
             synchronizeUpgrades(helper, fixture);
             fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
             int beforeAuto = calls.size();
-            finishSearchSlice(fixture);
-            helper.assertTrue(
-                    fixture.factory().runSet(THREAD).runs().size() == 2 && calls.subList(beforeAuto, calls.size()).equals(List.of(A, B)) && fixture.factory().runSet(THREAD).runs().stream().allMatch(run -> run.recipeId().equals(B)),
-                    "Automatic parallel search did not apply fallback once per candidate");
-            int parallelCalls = calls.size();
-            awaitOutput(helper, fixture, 3, 120, () -> {
+            GameTestUpgradeFixtures.await(helper, 80, () -> fixture.factory().run(THREAD).isPresent(), () -> {
                 helper.assertTrue(
-                        calls.size() == parallelCalls && !UpgradeLifecyclePublisher.isDispatching(fixture.factory()),
-                        "Paid parallel run repeated checker calls or leaked guard");
-                helper.succeed();
+                        fixture.factory().runSet(THREAD).runs().size() == 2 && calls.subList(beforeAuto, calls.size()).equals(List.of(A, B)) && fixture.factory().runSet(THREAD).runs().stream().allMatch(run -> run.recipeId().equals(B)),
+                        "Automatic parallel search did not apply fallback once per candidate: calls=" + calls.subList(beforeAuto, calls.size()) + ", runs=" + fixture.factory().runSet(THREAD).runs().size() + ", reason=" + fixture.factory().scheduler().requireChannel(THREAD).reason());
+                int parallelCalls = calls.size();
+                awaitOutput(helper, fixture, 3, 120, () -> {
+                    helper.assertTrue(
+                            calls.size() == parallelCalls && !UpgradeLifecyclePublisher.isDispatching(fixture.factory()),
+                            "Paid parallel run repeated checker calls or leaked guard");
+                    helper.succeed();
+                });
             });
         });
     }
@@ -256,23 +256,40 @@ public final class UpgradeRecipeCheckGameTests {
                 workerRejected && UpgradeCatalogService.snapshot() == published,
                 "Worker or no-op registration changed checker catalog");
         synchronizeUpgrades(helper, fixture);
-        for (int attempt = 0; attempt < 100; attempt++) {
-            fixture.factory().serverTick();
-        }
+        GameTestUpgradeFixtures.await(helper, 80, () -> count.get() > 0, () -> {
+            // Reentry and the first ticks of the backoff must not retry a failed checker.
+            for (int attempt = 0; attempt < 100; attempt++) {
+                fixture.factory().serverTick();
+            }
+            helper.runAfterDelay(2, () -> verifyFailedCheck(helper, fixture, count));
+        });
+    }
+
+    private static void verifyFailedCheck(GameTestHelper helper, Fixture fixture, AtomicInteger count) {
         helper
                 .assertTrue(
                         count.get() == 1 && fixture.factory().run(THREAD).isEmpty() && fixture.input().resources().inventory().getStackInSlot(0).getCount() == 2 && fixture.factory().scheduler().channels().getFirst()
                                 .reason() == FactoryThreadState.Reason.CHECK_ERROR,
-                        "Checker exception retried every tick, fell back, or consumed input");
+                        "Checker exception retried every tick, fell back, or consumed input: calls=" + count.get() + ", reason=" + fixture.factory().scheduler().requireChannel(THREAD).reason());
         UpgradeRecipeChecks.invalidate(HANDLER);
         synchronizeUpgrades(helper, fixture);
-        finishSearchSlice(fixture);
+        GameTestUpgradeFixtures.await(helper, 80, () -> count.get() >= 2, () -> verifyInvalidatedCheck(helper, fixture, count));
+    }
+
+    private static void verifyInvalidatedCheck(GameTestHelper helper, Fixture fixture, AtomicInteger count) {
         helper.assertTrue(
                 count.get() == 2 && fixture.factory().run(THREAD).isEmpty(),
-                "Explicit invalidation did not retry failed check");
-        UpgradeRecipeChecks.register(HANDLER, (context, upgrade) -> null);
+                "Explicit invalidation did not retry failed check: calls=" + count.get() + ", reason=" + fixture.factory().scheduler().requireChannel(THREAD).reason());
+        var nullCalls = new AtomicInteger();
+        UpgradeRecipeChecks.register(HANDLER, (context, upgrade) -> {
+            nullCalls.incrementAndGet();
+            return null;
+        });
         synchronizeUpgrades(helper, fixture);
-        finishSearchSlice(fixture);
+        GameTestUpgradeFixtures.await(helper, 80, () -> nullCalls.get() > 0, () -> verifyNullCheck(helper, fixture, count));
+    }
+
+    private static void verifyNullCheck(GameTestHelper helper, Fixture fixture, AtomicInteger count) {
         helper.assertTrue(
                 fixture.factory().run(THREAD).isEmpty() && fixture.factory().scheduler().channels().getFirst().reason() == FactoryThreadState.Reason.CHECK_ERROR,
                 "Null check result was treated as acceptance");
@@ -281,7 +298,11 @@ public final class UpgradeRecipeCheckGameTests {
             return UpgradeRecipeChecks.Decision.ALLOW;
         });
         synchronizeUpgrades(helper, fixture);
-        finishSearchSlice(fixture);
+        GameTestUpgradeFixtures.await(helper, 80, () -> fixture.input().resources().inventory().getStackInSlot(0).getCount() != 2,
+                () -> verifyMutatingCheck(helper, fixture, count));
+    }
+
+    private static void verifyMutatingCheck(GameTestHelper helper, Fixture fixture, AtomicInteger count) {
         helper.assertTrue(
                 fixture.factory().run(THREAD).isEmpty() && fixture.input().resources().inventory().getStackInSlot(0).getCount() == 1 && fixture.factory().scheduler().channels().getFirst()
                         .reason() == FactoryThreadState.Reason.STALE_RESOURCES,
@@ -302,35 +323,32 @@ public final class UpgradeRecipeCheckGameTests {
 
             return context.recipeId().equals(B) ? UpgradeRecipeChecks.Decision.ALLOW : UpgradeRecipeChecks.Decision.REJECT;
         };
+        var replacements = new AtomicInteger();
         UpgradeRecipeChecks.register(HANDLER, (context, upgrade) -> {
+            replacements.incrementAndGet();
             UpgradeRecipeChecks.register(HANDLER, stable);
             return UpgradeRecipeChecks.Decision.ALLOW;
         });
         synchronizeUpgrades(helper, fixture);
-        finishSearchSlice(fixture);
+        GameTestUpgradeFixtures.await(helper, 80, () -> replacements.get() > 0, () -> verifyReplacedCheck(helper, fixture, count));
+    }
+
+    private static void verifyReplacedCheck(GameTestHelper helper, Fixture fixture, AtomicInteger count) {
         helper.assertTrue(
                 fixture.factory().run(THREAD).isEmpty() && fixture.input().resources().inventory().getStackInSlot(0).getCount() == 2 && fixture.factory().scheduler().channels().getFirst()
                         .reason() == FactoryThreadState.Reason.STALE_RESOURCES,
                 "Self-replacing checker published an old accepted result");
         synchronizeUpgrades(helper, fixture);
         var rawB = rawPlan(fixture, B);
-        int oldBudget = MachineConfig.FACTORY_SEARCH_WORK.get();
         int before = count.get();
-        try {
-            MachineConfig.FACTORY_SEARCH_WORK.set(1);
-            var partial = FactoryParallelStarter.commit(fixture.factory(), THREAD, Collections.nCopies(2, rawB));
-            helper.assertTrue(
-                    partial == FactoryParallelStarter.Result.CHECK_PENDING && fixture.factory().run(THREAD).isEmpty() && count.get() == before + 1 && fixture.input().resources().inventory().getStackInSlot(0).getCount() == 2,
-                    "Partial checker budget consumed input or failed to resume: " + partial + ", calls=" + (count
-                            .get() - before) + ", parallel limit=" + fixture.factory().effectiveParallelLimit(THREAD));
-            MachineConfig.FACTORY_SEARCH_WORK.set(oldBudget);
-            helper.assertTrue(
-                    FactoryParallelStarter
-                            .commit(fixture.factory(), THREAD, Collections.nCopies(2, rawB)) == FactoryParallelStarter.Result.STARTED && count.get() == before + 2 && fixture.factory().runSet(THREAD).runs().size() == 2,
-                    "Direct parallel startup repeated checks per run or lost continuation");
-        } finally {
-            MachineConfig.FACTORY_SEARCH_WORK.set(oldBudget);
-        }
+        var batch = Collections.nCopies(2, rawB);
+        GameTestUpgradeFixtures.advanceToCallback(helper, fixture.factory(), THREAD, batch, () -> count.get() > before);
+        helper.assertTrue(
+                fixture.factory().run(THREAD).isEmpty() && count.get() == before + 1 && fixture.input().resources().inventory().getStackInSlot(0).getCount() == 2,
+                "Partial checker budget consumed input or failed to resume");
+        helper.assertTrue(
+                FactoryParallelStarter.commit(fixture.factory(), THREAD, batch) == FactoryParallelStarter.Result.STARTED && count.get() == before + 2 && fixture.factory().runSet(THREAD).runs().size() == 2,
+                "Direct parallel startup repeated checks per run or lost continuation");
         awaitOutput(helper, fixture, 2, 120, () -> {
             helper.assertTrue(
                     count.get() == before + 2 && !UpgradeLifecyclePublisher.isDispatching(fixture.factory()),

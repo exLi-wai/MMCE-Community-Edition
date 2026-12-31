@@ -3,6 +3,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.controller.script.MachineControllerScriptDataService;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
@@ -981,6 +982,21 @@ public final class RecipeStartPlan {
 
     public boolean resourcesCurrent() {
         return source.preparationContextCurrent();
+    }
+
+    /** Check the selected full demand without rerolling inputs or running callbacks. */
+    public boolean selectedInputsCurrent(MachineRecipe definition) {
+        if (definition == null || inputAllocation == null) {
+            return true;
+        }
+        for (var hatch : source.hatches()) {
+            if (hatch.kind() == HatchKind.ITEM_INPUT && !hatch.sameLiveStamp(source.level())) {
+                return source.refreshForResourcePreparation()
+                        .flatMap(fresh -> RecipeItemPayments.toolSlices(fresh, definition, 1, fresh.aggregateRuns(), inputAllocation))
+                        .isPresent();
+            }
+        }
+        return true;
     }
 
     /**

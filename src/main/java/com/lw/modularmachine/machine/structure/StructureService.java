@@ -993,8 +993,6 @@ public final class StructureService {
         private boolean published;
         private int subscribed, cleaned;
         final StructureVisualState visuals;
-        private long conservativeModifierRevision = Long.MIN_VALUE;
-        private boolean conservativeModifiersValidated;
         final StructureSnapshotWork snapshotWork = new StructureSnapshotWork(this);
 
         private Registration(StructureAnchor owner, PreparedStructure prepared) {
@@ -1081,32 +1079,6 @@ public final class StructureService {
             return true;
         }
 
-        public boolean revalidateModifiers(ServerLevel level) {
-            if (!canCommit(level)) {
-                return false;
-            }
-            if (pattern.definition.structureModifiers().isEmpty() || !MachineConfig.CONSERVATIVE_COMMIT_CHECK.get()) {
-                return true;
-            }
-            long revision = verifier.revision();
-            if (conservativeModifierRevision == revision) {
-                return conservativeModifiersValidated && canCommit(level);
-            }
-            var reference = pattern.modifierReference(level);
-            var full = pattern.fullScan(level, reference);
-            if (full.state() != VerificationState.CONFIRMED) {
-                modifiers.markAllDirty(level.getGameTime());
-                rejectProof(full.failure(), full.failedIndex(), level.getGameTime());
-                conservativeModifierRevision = verifier.revision();
-                conservativeModifiersValidated = false;
-                return false;
-            }
-            boolean validReference = verifyModifierReference(level, reference);
-            conservativeModifierRevision = verifier.revision();
-            conservativeModifiersValidated = validReference;
-            return validReference;
-        }
-
         /**
          * Internal proof revocation also immediately restores the visual components.
          */
@@ -1115,6 +1087,7 @@ public final class StructureService {
                 ServerThreadGuard.require(level, "Structure proof rejected");
             }
             visuals.suspendVisibility();
+            modifiers.markAllDirty(now);
             verifier.rejectProof(failure, failedIndex, now);
             if (failure == VerificationFailure.MISMATCH && failedIndex >= 0) {
                 definiteStructureMismatch(controller);

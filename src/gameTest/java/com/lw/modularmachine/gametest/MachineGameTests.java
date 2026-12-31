@@ -1,11 +1,17 @@
 package com.lw.modularmachine.gametest;
 
+import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.api.controller.MachineControllerApi;
 import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.lw.modularmachine.api.controller.VerificationState;
+import com.lw.modularmachine.api.hatch.HatchTier;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
+import com.lw.modularmachine.config.MachineConfig;
+import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
+import com.lw.modularmachine.machine.component.HatchBlockVariants;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.structure.CompiledStructure;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
@@ -101,54 +107,80 @@ public final class MachineGameTests {
 
     @GameTest(template = "empty16", timeoutTicks = 40)
     public static void every_core_hatch_tier_exposes_the_correct_capability(GameTestHelper helper) {
-        helper.assertTrue(MachineRegistries.HATCHES.size() == 46, "Tiered port catalog incomplete");
         BlockPos pos = helper.absolutePos(new BlockPos(3, 2, 3));
-        for (var block : MachineRegistries.HATCHES.values()) {
-            helper.getLevel().setBlockAndUpdate(pos, block.get().defaultBlockState());
-            var hatch = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(pos);
-            switch (hatch.resources().kind().resource().name()) {
-                case "ITEM" -> {
-                    var cap = helper.getLevel().getCapability(Capabilities.ItemHandler.BLOCK, pos, Direction.UP);
-                    helper.assertTrue(
-                            cap != null && cap.getSlots() == hatch.resources().tier().capacity(),
-                            "Wrong item tier capability");
-                    helper.assertTrue(
-                            hatch.resources().inventory().getSlots() == hatch.resources().tier().capacity(),
-                            "Wrong tier slot count");
-                    ItemStack stack = new ItemStack(Items.DIAMOND, 2);
-                    if (hatch.resources().kind().isInput()) {
-                        helper.assertTrue(
-                                cap.insertItem(0, stack, true).isEmpty() && hatch.resources().inventory().getStackInSlot(0).isEmpty(),
-                                "Input simulation mutated items");
-                    } else {
-                        helper.assertTrue(cap.insertItem(0, stack, false).getCount() == 2, "Output accepted external insertion");
-                    }
-                }
-                case "FLUID" -> {
-                    var cap = helper.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, pos, Direction.UP);
-                    helper.assertTrue(
-                            cap != null && cap.getTankCapacity(0) == hatch.resources().tier().capacity(),
-                            "Wrong fluid tier capability");
-                    int expected = hatch.resources().kind().isInput() ? 20 : 0;
-                    helper.assertTrue(
-                            cap.fill(new FluidStack(Fluids.WATER, 20), IFluidHandler.FluidAction.SIMULATE) == expected && hatch.resources().fluidTank().getFluidAmount() == 0,
-                            "Fluid direction/simulation failed");
-                }
-                case "ENERGY" -> {
-                    var cap = helper.getLevel().getCapability(Capabilities.EnergyStorage.BLOCK, pos, Direction.UP);
-                    helper.assertTrue(
-                            cap != null && hatch.resources().energy().capacity() == hatch.resources().tier().capacity(),
-                            "Wrong energy tier capability");
-                    helper.assertTrue(
-                            cap.canReceive() == hatch.resources().kind().isInput() && cap.canExtract() != hatch.resources().kind().isInput(),
-                            "Wrong energy direction");
-                    helper.assertTrue(
-                            cap.receiveEnergy(128, true) == (hatch.resources().kind().isInput() ? 128 : 0) && hatch.resources().energy().stored() == 0,
-                            "Energy simulation mutated storage");
-                }
+        for (var kind : HatchKind.values()) {
+            var variants = HatchBlockVariants.forKind(kind).tiers();
+            if (kind.resource() == ResourceType.CHEMICAL && !ChemicalPlatform.available()) {
+                helper.assertTrue(variants.isEmpty(), "Registered chemical ports without chemical support");
+                continue;
+            }
+            for (var tier : HatchTier.forResource(kind.resource())) {
+                var id = variants.get(tier);
+                helper.assertTrue(id != null, "Missing " + kind + " tier " + tier.name());
+                checkTier(helper, pos, kind, tier, id);
             }
         }
         helper.succeed();
+    }
+
+    private static void checkTier(GameTestHelper helper, BlockPos pos, HatchKind kind, HatchTier tier, ResourceLocation id) {
+        var block = MachineRegistries.HATCHES.get(id.getPath());
+        helper.assertTrue(block != null && block.id().equals(id), "Missing tiered port " + id);
+        helper.getLevel().setBlockAndUpdate(pos, block.get().defaultBlockState());
+        var hatch = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(pos);
+        helper.assertTrue(hatch.resources().kind() == kind && hatch.resources().tier().equals(tier), "Wrong port tier for " + id);
+        switch (kind) {
+            case ITEM_INPUT, ITEM_OUTPUT -> {
+                int slots = MachineConfig.itemBusSlots(tier, kind);
+                var cap = helper.getLevel().getCapability(Capabilities.ItemHandler.BLOCK, pos, Direction.UP);
+                helper.assertTrue(
+                        cap != null && cap.getSlots() == slots,
+                        "Wrong item tier capability");
+                helper.assertTrue(
+                        hatch.resources().inventory().getSlots() == slots,
+                        "Wrong tier slot count");
+                ItemStack stack = new ItemStack(Items.DIAMOND, 2);
+                if (kind.isInput()) {
+                    helper.assertTrue(
+                            cap.insertItem(0, stack, true).isEmpty() && hatch.resources().inventory().getStackInSlot(0).isEmpty(),
+                            "Input simulation mutated items");
+                } else {
+                    helper.assertTrue(cap.insertItem(0, stack, false).getCount() == 2, "Output accepted external insertion");
+                }
+            }
+            case FLUID_INPUT, FLUID_OUTPUT -> {
+                var cap = helper.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, pos, Direction.UP);
+                helper.assertTrue(
+                        cap != null && cap.getTankCapacity(0) == MachineConfig.fluidHatchCapacity(tier),
+                        "Wrong fluid tier capability");
+                int expected = kind.isInput() ? 20 : 0;
+                helper.assertTrue(
+                        cap.fill(new FluidStack(Fluids.WATER, 20), IFluidHandler.FluidAction.SIMULATE) == expected && hatch.resources().fluidTank().getFluidAmount() == 0,
+                        "Fluid direction/simulation failed");
+            }
+            case CHEMICAL_INPUT, CHEMICAL_OUTPUT -> MekanismChecks.checkTier(helper, pos, tier, id);
+            case ENERGY_INPUT, ENERGY_OUTPUT -> {
+                var cap = helper.getLevel().getCapability(Capabilities.EnergyStorage.BLOCK, pos, Direction.UP);
+                helper.assertTrue(
+                        cap != null && hatch.resources().energy().capacity() == MachineConfig.energyHatchCapacity(tier),
+                        "Wrong energy tier capability");
+                helper.assertTrue(
+                        cap.canReceive() == kind.isInput() && cap.canExtract() != kind.isInput(),
+                        "Wrong energy direction");
+                helper.assertTrue(
+                        cap.receiveEnergy(128, true) == (kind.isInput() ? 128 : 0) && hatch.resources().energy().stored() == 0,
+                        "Energy simulation mutated storage");
+            }
+        }
+    }
+
+    private static final class MekanismChecks {
+
+        private static void checkTier(GameTestHelper helper, BlockPos pos, HatchTier tier, ResourceLocation id) {
+            var cap = helper.getLevel().getCapability(mekanism.common.capabilities.Capabilities.CHEMICAL.block(), pos, Direction.UP);
+            helper.assertTrue(cap != null && cap.getChemicalTankCapacity(0) == MachineConfig.chemicalHatchCapacity(tier),
+                    "Wrong chemical tier capability for " + id);
+        }
     }
 
     @GameTest(template = "empty16", timeoutTicks = 80)

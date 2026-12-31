@@ -11,6 +11,7 @@ import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
+import com.lw.modularmachine.config.MachineStartupConfig;
 import com.lw.modularmachine.machine.parallel.ParallelControllerTier;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParser;
@@ -88,8 +89,10 @@ public final class MachineColorGameTests {
                     "Live controller tints missed a definition replacement");
             definitions.remove(machine);
             StructureService.replaceDefinitions(definitions);
+            // Data-pack fixtures have no independently registered controller color.
+            int fallback = MachineStartupConfig.defaultCasingColorAtStartup();
             helper.assertTrue(
-                    ordinaryTint.color() == 0x38A6D2 && factoryTint.color() == 0x38A6D2,
+                    ordinaryTint.color() == fallback && factoryTint.color() == fallback,
                     "Missing definition did not fall back to the startup color");
         } finally {
             StructureService.replaceDefinitions(original);

@@ -3,16 +3,9 @@ package com.lw.modularmachine.machine.recipe.execution;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
-import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
-import com.lw.modularmachine.machine.recipe.search.FluidOutputLayout;
-import com.lw.modularmachine.machine.recipe.search.FluidResourceKey;
-import com.lw.modularmachine.machine.recipe.search.ItemOutputLayout;
-import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
-import com.lw.modularmachine.machine.recipe.search.ResourcePlanningAdapter;
 import com.lw.modularmachine.machine.recipe.search.ResourcePlanningSequence;
 
-import java.util.HashSet;
 import java.util.List;
 
 /**
@@ -22,8 +15,7 @@ final class ParallelRecipeAdmission {
 
     private final RecipeStartPlan plan;
     private final MachineRecipe definition;
-    private ItemOutputLayout layout;
-    private FluidOutputLayout fluids;
+    private final NativeOutputAdmission outputs;
     private final boolean aggregateDefinition;
     private final ParallelArithmeticPlanning arithmetic;
     private RecipeFluidInputLimit inputFluids;
@@ -34,6 +26,7 @@ final class ParallelRecipeAdmission {
         this.plan = plan;
         this.definition = definition;
         this.aggregateDefinition = aggregateDefinition;
+        outputs = new NativeOutputAdmission(plan.source(), definition, plan.recipe(), aggregateDefinition);
         arithmetic = new ParallelArithmeticPlanning(definition, limit, aggregateDefinition, upgrades);
     }
 
@@ -83,53 +76,9 @@ final class ParallelRecipeAdmission {
     private RecipeResourcePlanning prepareProbe(int instances) {
         return new ResourcePlanningSequence(
                 List.of(
-                        () -> prepareFluidOutputs(instances),
+                        () -> outputs.prepareFluids(instances),
                         () -> RecipeResourceExecutionRegistry.prepareAdmission(plan.source(), definition.resourceData(), instances),
-                        () -> prepareItemOutputs(instances)));
-    }
-
-    private RecipeResourcePlanning prepareFluidOutputs(int instances) {
-        if (fluids == null) {
-            fluids = new FluidOutputLayout(plan.source(), plan.source().level().registryAccess());
-        }
-        var claims = definition.fluidOutputRequirements().stream()
-                .filter(output -> output.chance() == 1 && !output.ignoreOutputCheck())
-                .map(
-                        requirement -> new RecipeCandidate.Output<>(
-                                new FluidResourceKey(requirement.stack(), plan.source().level().registryAccess())
-                                        .withSelector(requirement.selector(definition.selectors().fluidOutput())),
-                                requirement.parallelUnaffected() && aggregateDefinition ? requirement.stack().getAmount() : Math
-                                        .multiplyExact((long) requirement.stack().getAmount(), instances),
-                                false,
-                                requirement.ignoreOutputCheck()))
-                .toList();
-        var planning = fluids.planClaims(claims);
-
-        return new ResourcePlanningAdapter<>(planning::status, planning::advance);
-    }
-
-    private RecipeResourcePlanning prepareItemOutputs(int instances) {
-        var claims = RecipeItemPreparation.inputCandidate(plan.recipe(), definition).outputs().stream()
-                .filter(output -> !output.ignoreOutputCheck())
-                .map(
-                        output -> new RecipeCandidate.Output<>(
-                                output.key(),
-                                output.parallelUnaffected() && aggregateDefinition ? output.count() : Math
-                                        .multiplyExact(output.count(), instances),
-                                false,
-                                output.ignoreOutputCheck()))
-                .toList();
-        if (claims.isEmpty()) {
-            return new ResourcePlanningSequence(List.of());
-        }
-        if (layout == null) {
-            var keys = new HashSet<ItemResourceKey>();
-            claims.forEach(output -> keys.add(output.key()));
-            layout = new ItemOutputLayout(plan.source(), keys);
-        }
-        var planning = layout.plan(RecipeCandidate.outputOnly(plan.recipe().id() + "/parallel_admission", claims));
-
-        return new ResourcePlanningAdapter<>(planning::status, planning::advance);
+                        () -> outputs.prepareItems(instances)));
     }
 
     int remainingBudget() {

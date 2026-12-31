@@ -267,7 +267,7 @@ public final class FactoryOutputEngine {
     private record Attempt(long tick, Result result) {}
 
     public Result advance(RecipeExecutionHost.Factory factory, String threadId, FactoryRunSet set) {
-        if (!(factory.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread() || UpgradeLifecyclePublisher.isDispatchingAny()) {
+        if (!(factory.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()) {
             throw new IllegalStateException("Factory output planning outside server thread");
         }
         if (UpgradeLifecyclePublisher.isDispatchingAny()) {

@@ -8,7 +8,6 @@ import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.recipe.execution.FactoryParallelStarter;
 import com.lw.modularmachine.machine.recipe.execution.FactoryRecipeStarter;
@@ -225,35 +224,23 @@ public final class UpgradeItemDataGameTests {
         var plan = plan(fixture);
         long revisionA = fixture.busA().upgradeRevision();
         long revisionB = fixture.busB().upgradeRevision();
-        int oldBudget = MachineConfig.RECIPE_OUTPUT_WORK.get();
-        try {
-            MachineConfig.RECIPE_OUTPUT_WORK.set(1);
+        var batch = Collections.nCopies(2, plan);
+        GameTestUpgradeFixtures.advanceToCallback(helper, fixture.factory(), THREAD, batch, () -> calls.get() > 0);
+        helper.assertTrue(
+                calls.get() == 1 && fixture.factory().run(THREAD).isEmpty() && fixture.input().resources().inventory().getStackInSlot(0).getCount() == 2 && fixture.busA().inventory().getStackInSlot(0).getCount() == 3 && UpgradeItemData.read(fixture.busA().inventory().getStackInSlot(0)).isEmpty() && fixture.busA().upgradeRevision() == revisionA && fixture.busB().upgradeRevision() == revisionB,
+                "Partial data budget published prepared copies or charged costs");
+        retained.get().putLong("uses", 999);
+        GameTestUpgradeFixtures.resumeManualStart(helper, fixture.factory(), () -> {
+            var resumed = FactoryParallelStarter.commit(fixture.factory(), THREAD, batch);
             helper.assertTrue(
-                    FactoryParallelStarter.commit(
-                            fixture.factory(),
-                            THREAD,
-                            Collections.nCopies(2, plan)) == FactoryParallelStarter.Result.CHECK_PENDING && calls.get() == 1 && fixture.factory().run(THREAD).isEmpty() && fixture.input().resources().inventory().getStackInSlot(0).getCount() == 2 && fixture.busA().inventory().getStackInSlot(0).getCount() == 3 && UpgradeItemData.read(fixture.busA().inventory().getStackInSlot(0)).isEmpty() && fixture.busA().upgradeRevision() == revisionA && fixture.busB().upgradeRevision() == revisionB,
-                    "Partial data budget published prepared copies or charged costs");
-            retained.get().putLong("uses", 999);
-        } catch (RuntimeException | Error failure) {
-            MachineConfig.RECIPE_OUTPUT_WORK.set(oldBudget);
-            throw failure;
-        }
-        helper.runAfterDelay(1, () -> {
-            try {
-                var resumed = FactoryParallelStarter.commit(fixture.factory(), THREAD, Collections.nCopies(2, plan));
-                helper.assertTrue(
-                        resumed == FactoryParallelStarter.Result.STARTED && calls.get() == 2,
-                        "Data budget did not resume at the next slot across ticks: " + resumed + ", calls=" + calls
-                                .get() + ", revisions=" + revisionA + "/" +
-                                fixture.busA()
-                                        .upgradeRevision() +
-                                "," + revisionB + "/" + fixture.busB()
-                                        .upgradeRevision() +
-                                ", runs=" + fixture.factory().runSet(THREAD).runs().size());
-            } finally {
-                MachineConfig.RECIPE_OUTPUT_WORK.set(oldBudget);
-            }
+                    resumed == FactoryParallelStarter.Result.STARTED && calls.get() == 2,
+                    "Data budget did not resume at the next slot across ticks: " + resumed + ", calls=" + calls
+                            .get() + ", revisions=" + revisionA + "/" +
+                            fixture.busA()
+                                    .upgradeRevision() +
+                            "," + revisionB + "/" + fixture.busB()
+                                    .upgradeRevision() +
+                            ", runs=" + fixture.factory().runSet(THREAD).runs().size());
             retained.get().putLong("uses", 999);
             helper.assertTrue(
                     fixture.busA().upgradeRevision() == revisionA + 1 && fixture.busB().upgradeRevision() == revisionB + 1 && uses(fixture.busA()) == 2 && uses(fixture.busB()) == 2 && fixture.busA().inventory().getStackInSlot(0).is(Items.ECHO_SHARD) && fixture.busA().inventory().getStackInSlot(0).getCount() == 1 && fixture.busA().inventory().getStackInSlot(0).getHoverName().getString().equals("Data A") && fixture.busA().inventory().getStackInSlot(0).get(DataComponents.CUSTOM_DATA).copyTag()

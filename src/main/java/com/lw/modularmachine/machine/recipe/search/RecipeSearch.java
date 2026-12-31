@@ -1981,7 +1981,7 @@ public final class RecipeSearch implements AutoCloseable {
                     pendingFactoryPlan.withPreparedInputs(prepared.definition(), prepared.original(), prepared.epoch());
                 }
             }
-            if (!pendingFactoryPlan.resourcesCurrent()) {
+            if (!pendingFactoryPlan.resourcesCurrent() || hasFallback(activeCandidateRecipeId) && !pendingFactoryPlan.selectedInputsCurrent(definition)) {
                 // This snapshot cannot prove that the candidate is absent. In particular,
                 // a changed output or replenished input must not become a cached NO_MATCH.
                 throw new RecipeSearchInvalidation(
@@ -2026,6 +2026,13 @@ public final class RecipeSearch implements AutoCloseable {
 
             return new Result(RecipePlanner.Status.SELECTED, Optional.of(selected), used);
         }
+    }
+
+    // A lost input must not hide a lower-ranked candidate. A locked recipe or
+    // single-candidate retry retains its finite pass until the start-time bind.
+    private boolean hasFallback(String recipeId) {
+        int next = catalog.recipes().rankOf(recipeId) + 1;
+        return filter.allowedRanks == null ? next < catalog.recipes().size() : filter.allowedRanks.nextSetBit(next) >= 0;
     }
 
     private static final class SelectedInputs {

@@ -226,6 +226,19 @@ public final class MachineRecipeService {
         return published == null ? Optional.empty() : Optional.ofNullable(published.prepared.definitions().get(id));
     }
 
+    /** A foreign table rebuild can replace the view without changing the validated machine definitions. */
+    public static LockStatus recipeLockStatusForEdit(MinecraftServer server, ResourceLocation machineId, String threadId, ResourceLocation recipeId) {
+        ServerThreadGuard.require(server, "Factory recipe lock checked");
+        var before = ACTIVE.get(server);
+        var status = recipeLockStatus(server, machineId, threadId, recipeId);
+        var after = ACTIVE.get(server);
+        if (before != after && (before == null || after == null || before.manager != after.manager || before.prepared != after.prepared || before.durationMultiplier != after.durationMultiplier || !before.defaults.equals(after.defaults))) {
+            return LockStatus.UNAVAILABLE;
+        }
+
+        return status;
+    }
+
     public static LockStatus recipeLockStatus(MinecraftServer server, ResourceLocation machineId, String threadId, ResourceLocation recipeId) {
         if (!RecipeExecutionOptions.validRecipeId(recipeId)) {
             return LockStatus.INVALID_ID;
@@ -432,12 +445,9 @@ public final class MachineRecipeService {
 
         boolean isCurrent() {
             ServerThreadGuard.require(server, "Machine recipe catalog accessed");
-            var liveView = manager.getRecipes();
-            boolean recipeTableCurrent = liveView == recipeView || prepared.recipeView().matches(manager, liveView, prepared.definitions());
-            if (recipeTableCurrent && liveView != recipeView) {
-                recipeView = liveView;
-            }
-            return ACTIVE.get(server) == this && PREPARED.get(manager) == prepared && server.getRecipeManager() == manager && recipeTableCurrent && MachineConfig.durationMultiplierEnabled() == durationMultiplier && MachineRecipeCompiler.currentDefaults().equals(defaults) && StructureService.definitionEpoch() == prepared.structureEpoch();
+            // A replacement view must pass through current() before new work is authorized.
+            // Never let an old plan adopt the new table during a predicate callback.
+            return ACTIVE.get(server) == this && PREPARED.get(manager) == prepared && server.getRecipeManager() == manager && manager.getRecipes() == recipeView && MachineConfig.durationMultiplierEnabled() == durationMultiplier && MachineRecipeCompiler.currentDefaults().equals(defaults) && StructureService.definitionEpoch() == prepared.structureEpoch();
         }
     }
 

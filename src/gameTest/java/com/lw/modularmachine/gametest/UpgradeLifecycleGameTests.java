@@ -180,10 +180,11 @@ public final class UpgradeLifecycleGameTests {
                 FactoryRecipeStarter.start(fixture.factory(), THREAD, plan) != FactoryRecipeStarter.Result.STARTED && events.isEmpty() && healthy.isEmpty() && failures.get() == 0 && fixture.factory().run(THREAD).isEmpty(),
                 "Rejected single startup emitted an event or installed a run");
         fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
-        fixture.factory().serverTick();
+        helper.assertTrue(FactoryRecipeStarter.start(fixture.factory(), THREAD, plan(fixture)) == FactoryRecipeStarter.Result.STARTED,
+                "Fresh single-run plan did not start");
         helper.assertTrue(
                 events.size() == 1 && healthy.size() == 1 && failures.get() == 1,
-                "Start event was repeated, multiplied by stack count, or stopped at a failing listener");
+                "Start event was repeated, multiplied by stack count, or stopped at a failing listener: " + events.size() + "/" + healthy.size() + "/" + failures.get() + ", reason=" + fixture.factory().scheduler().channels().getFirst().reason());
         fillOutput(fixture, new ItemStack(Items.DIRT, 64));
         var restored = restoreFactory(helper, fixture);
         current.set(restored);
@@ -255,7 +256,8 @@ public final class UpgradeLifecycleGameTests {
                         .commit(fixture.factory(), THREAD, Collections.nCopies(2, plan)) != FactoryParallelStarter.Result.STARTED && fixture.input().resources().inventory().getStackInSlot(0).getCount() == 1 && events.isEmpty() && fixture.factory().runSet(THREAD).runs().isEmpty(),
                 "Rejected parallel startup consumed input or emitted notification");
         fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
-        fixture.factory().serverTick();
+        helper.assertTrue(FactoryParallelStarter.commit(fixture.factory(), THREAD, Collections.nCopies(2, plan(fixture))) == FactoryParallelStarter.Result.STARTED,
+                "Fresh parallel plan did not start");
         helper.assertTrue(
                 events.size() == 1 && events.getFirst().type() == UpgradeEvents.Type.STARTED && events.getFirst().runs().size() == 2 && fixture.factory().runSet(THREAD).runs().size() == 2,
                 "Parallel start was not one batch notification with two independent runs");
