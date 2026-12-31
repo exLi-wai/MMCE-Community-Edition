@@ -67,6 +67,9 @@ public final class MeteorNativeAtomicGameTests {
 
     @SubscribeEvent
     public static void recordActualSpawns(EntityJoinLevelEvent event) {
+        if (SCENARIOS.isEmpty() || !Mods.NEO_VITAE.isLoaded()) {
+            return;
+        }
         if (event.getLevel() instanceof ServerLevel && event.getEntity() instanceof EntityMeteor meteor) {
             for (var scenario : SCENARIOS.values()) {
                 if (Math.abs(meteor.getX() - scenario.meteor.getBlockPos().getX() - 0.5) < 0.01 && Math.abs(meteor.getZ() - scenario.meteor.getBlockPos().getZ() - 0.5) < 0.01) {

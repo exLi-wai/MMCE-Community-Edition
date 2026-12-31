@@ -202,9 +202,14 @@ public final class HatchAutoTransfer {
         if (mask == 0 || channels.size() == 1) {
             return mask;
         }
+        int preferred = hatch.kind().isInput() ? 0x15 : 0x2A;
         for (var other : channels) {
             if (other.kind().resource() == hatch.kind().resource() && other.kind().isInput() != hatch.kind().isInput()) {
-                mask &= ~other.resources().configuration().autoIoMask() | (hatch.kind().isInput() ? 0x15 : 0x2A);
+                mask &= ~other.resources().configuration().autoIoMask() | preferred;
+                // Further conflicts cannot remove this direction's preferred faces.
+                if ((mask & ~preferred) == 0) {
+                    break;
+                }
             }
         }
         return mask;

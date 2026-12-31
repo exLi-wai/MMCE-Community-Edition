@@ -18,13 +18,13 @@ public final class RegisteredMachineItems {
     private RegisteredMachineItems() {}
 
     public static Optional<MachineControllerBlock> controllerBlock(ResourceLocation machine) {
-        return MachineRegistries.DEDICATED_CONTROLLERS.values().stream().map(holder -> holder.get())
-                .filter(block -> block.dedicated() != null && block.dedicated().machine().equals(machine)).findFirst();
+        var id = MachineRegistries.controllerId(machine);
+        return Optional.ofNullable(MachineRegistries.DEDICATED_CONTROLLERS.get(id)).map(entry -> entry.get());
     }
 
     public static Optional<FactoryControllerBlock> factoryBlock(ResourceLocation machine) {
-        return MachineRegistries.DEDICATED_FACTORIES.values().stream().map(holder -> holder.get())
-                .filter(block -> block.dedicated() != null && block.dedicated().machine().equals(machine)).findFirst();
+        var id = MachineRegistries.factoryId(machine);
+        return Optional.ofNullable(MachineRegistries.DEDICATED_FACTORIES.get(id)).map(entry -> entry.get());
     }
 
     /**

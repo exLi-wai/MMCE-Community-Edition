@@ -82,30 +82,91 @@ import net.neoforged.neoforge.registries.RegisterEvent;
 
 import org.jspecify.annotations.Nullable;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 
 import static com.lw.modularmachine.registry.MachineRegistrar.REGISTRATE;
 
-/** Built-in declarations and ordered content groups. */
+/**
+ * Built-in declarations and ordered content groups. Public group maps are live,
+ * read-only views in registration order. Machine-specific entries appear during
+ * block registration. Mutating a view or its entries throws
+ * {@link UnsupportedOperationException}.
+ */
 public final class MachineRegistries {
 
+    // Created before the static declarations. The block event adds machine-specific roles later.
+    static final class Groups {
+
+        private final Map<String, EntityBlockEntry<MachineControllerBlock, MachineControllerBlockEntity, DedicatedControllerItem>> dedicatedControllers = new LinkedHashMap<>();
+        private final Map<String, EntityBlockEntry<FactoryControllerBlock, FactoryControllerBlockEntity, DedicatedControllerItem>> dedicatedFactories = new LinkedHashMap<>();
+        private final Map<ResourceLocation, ItemEntry<MachineBlueprintItem>> blueprints = new LinkedHashMap<>();
+        private final Map<String, EntityBlockEntry<? extends MMBaseBlock<MachineCasingBlockEntity>, MachineCasingBlockEntity, ?>> casings = new LinkedHashMap<>();
+        private final Map<String, EntityBlockEntry<MachineHatchBlock, MachineHatchBlockEntity, ?>> hatches = new LinkedHashMap<>();
+        private final Map<String, EntityBlockEntry<NetworkHatchBlock, NetworkHatchBlockEntity, NetworkHatchBlockItem>> networkHatches = new LinkedHashMap<>();
+        private final Map<String, EntityBlockEntry<EmberInputHatchBlock, EmberInputHatchBlockEntity, ?>> emberInputHatches = new LinkedHashMap<>();
+        private final Map<String, BlockEntry<? extends MMBaseBlock<?>, ?>> tickingRecipeHatches = new LinkedHashMap<>();
+        private final Map<String, EntityBlockEntry<UpgradeBusBlock, UpgradeBusBlockEntity, ?>> upgradeBuses = new LinkedHashMap<>();
+        private final Map<String, EntityBlockEntry<ParallelControllerBlock, ParallelControllerBlockEntity, ?>> parallelControllers = new LinkedHashMap<>();
+
+        // Registration IDs can be overridden at startup. Index only entries actually registered for each role.
+        private final Map<ResourceLocation, String> controllerIds = new LinkedHashMap<>();
+        private final Map<ResourceLocation, String> factoryIds = new LinkedHashMap<>();
+
+        final Map<String, EntityBlockEntry<MachineControllerBlock, MachineControllerBlockEntity, DedicatedControllerItem>> DEDICATED_CONTROLLERS = Collections.unmodifiableMap(dedicatedControllers);
+        final Map<String, EntityBlockEntry<FactoryControllerBlock, FactoryControllerBlockEntity, DedicatedControllerItem>> DEDICATED_FACTORIES = Collections.unmodifiableMap(dedicatedFactories);
+        final Map<ResourceLocation, ItemEntry<MachineBlueprintItem>> BLUEPRINTS = Collections.unmodifiableMap(blueprints);
+        final Map<String, EntityBlockEntry<? extends MMBaseBlock<MachineCasingBlockEntity>, MachineCasingBlockEntity, ?>> CASINGS = Collections.unmodifiableMap(casings);
+        final Map<String, EntityBlockEntry<MachineHatchBlock, MachineHatchBlockEntity, ?>> HATCHES = Collections.unmodifiableMap(hatches);
+        final Map<String, EntityBlockEntry<NetworkHatchBlock, NetworkHatchBlockEntity, NetworkHatchBlockItem>> NETWORK_HATCHES = Collections.unmodifiableMap(networkHatches);
+        final Map<String, EntityBlockEntry<EmberInputHatchBlock, EmberInputHatchBlockEntity, ?>> EMBER_INPUT_HATCHES = Collections.unmodifiableMap(emberInputHatches);
+        final Map<String, BlockEntry<? extends MMBaseBlock<?>, ?>> TICKING_RECIPE_HATCHES = Collections.unmodifiableMap(tickingRecipeHatches);
+        final Map<String, EntityBlockEntry<UpgradeBusBlock, UpgradeBusBlockEntity, ?>> UPGRADE_BUSES = Collections.unmodifiableMap(upgradeBuses);
+        final Map<String, EntityBlockEntry<ParallelControllerBlock, ParallelControllerBlockEntity, ?>> PARALLEL_CONTROLLERS = Collections.unmodifiableMap(parallelControllers);
+
+        @Nullable
+        String controllerId(ResourceLocation machine) {
+            return controllerIds.get(machine);
+        }
+
+        void controller(ResourceLocation machine, String id, EntityBlockEntry<MachineControllerBlock, MachineControllerBlockEntity, DedicatedControllerItem> entry) {
+            dedicatedControllers.put(id, entry);
+            controllerIds.putIfAbsent(machine, id);
+        }
+
+        @Nullable
+        String factoryId(ResourceLocation machine) {
+            return factoryIds.get(machine);
+        }
+
+        void factory(ResourceLocation machine, String id, EntityBlockEntry<FactoryControllerBlock, FactoryControllerBlockEntity, DedicatedControllerItem> entry) {
+            dedicatedFactories.put(id, entry);
+            factoryIds.putIfAbsent(machine, id);
+        }
+
+        void blueprint(ResourceLocation id, ItemEntry<MachineBlueprintItem> entry) {
+            blueprints.put(id, entry);
+        }
+    }
+
+    private static final Groups GROUPS = new Groups();
     public static final MachineBlockCatalog BLOCK_CATALOG = REGISTRATE.catalog();
     /**
      * Read-only after block registration. Independent of entity types and ticking.
      */
     public static final Map<Block, ResourceLocation> CASING_MODELS = BLOCK_CATALOG.casingModels();
-    public static final Map<String, EntityBlockEntry<MachineControllerBlock, MachineControllerBlockEntity, DedicatedControllerItem>> DEDICATED_CONTROLLERS = new LinkedHashMap<>();
-    public static final Map<String, EntityBlockEntry<FactoryControllerBlock, FactoryControllerBlockEntity, DedicatedControllerItem>> DEDICATED_FACTORIES = new LinkedHashMap<>();
-    public static final Map<ResourceLocation, ItemEntry<MachineBlueprintItem>> BLUEPRINTS = new LinkedHashMap<>();
-    public static final Map<String, EntityBlockEntry<? extends MMBaseBlock<MachineCasingBlockEntity>, MachineCasingBlockEntity, ?>> CASINGS = new LinkedHashMap<>();
-    public static final Map<String, EntityBlockEntry<MachineHatchBlock, MachineHatchBlockEntity, ?>> HATCHES = new LinkedHashMap<>();
-    public static final Map<String, EntityBlockEntry<NetworkHatchBlock, NetworkHatchBlockEntity, NetworkHatchBlockItem>> NETWORK_HATCHES = new LinkedHashMap<>();
-    public static final Map<String, EntityBlockEntry<EmberInputHatchBlock, EmberInputHatchBlockEntity, ?>> EMBER_INPUT_HATCHES = new LinkedHashMap<>();
-    public static final Map<String, BlockEntry<? extends MMBaseBlock<?>, ?>> TICKING_RECIPE_HATCHES = new LinkedHashMap<>();
-    public static final Map<String, EntityBlockEntry<UpgradeBusBlock, UpgradeBusBlockEntity, ?>> UPGRADE_BUSES = new LinkedHashMap<>();
-    public static final Map<String, EntityBlockEntry<ParallelControllerBlock, ParallelControllerBlockEntity, ?>> PARALLEL_CONTROLLERS = new LinkedHashMap<>();
+    public static final Map<String, EntityBlockEntry<MachineControllerBlock, MachineControllerBlockEntity, DedicatedControllerItem>> DEDICATED_CONTROLLERS = GROUPS.DEDICATED_CONTROLLERS;
+    public static final Map<String, EntityBlockEntry<FactoryControllerBlock, FactoryControllerBlockEntity, DedicatedControllerItem>> DEDICATED_FACTORIES = GROUPS.DEDICATED_FACTORIES;
+    public static final Map<ResourceLocation, ItemEntry<MachineBlueprintItem>> BLUEPRINTS = GROUPS.BLUEPRINTS;
+    public static final Map<String, EntityBlockEntry<? extends MMBaseBlock<MachineCasingBlockEntity>, MachineCasingBlockEntity, ?>> CASINGS = GROUPS.CASINGS;
+    public static final Map<String, EntityBlockEntry<MachineHatchBlock, MachineHatchBlockEntity, ?>> HATCHES = GROUPS.HATCHES;
+    public static final Map<String, EntityBlockEntry<NetworkHatchBlock, NetworkHatchBlockEntity, NetworkHatchBlockItem>> NETWORK_HATCHES = GROUPS.NETWORK_HATCHES;
+    public static final Map<String, EntityBlockEntry<EmberInputHatchBlock, EmberInputHatchBlockEntity, ?>> EMBER_INPUT_HATCHES = GROUPS.EMBER_INPUT_HATCHES;
+    public static final Map<String, BlockEntry<? extends MMBaseBlock<?>, ?>> TICKING_RECIPE_HATCHES = GROUPS.TICKING_RECIPE_HATCHES;
+    public static final Map<String, EntityBlockEntry<UpgradeBusBlock, UpgradeBusBlockEntity, ?>> UPGRADE_BUSES = GROUPS.UPGRADE_BUSES;
+    public static final Map<String, EntityBlockEntry<ParallelControllerBlock, ParallelControllerBlockEntity, ?>> PARALLEL_CONTROLLERS = GROUPS.PARALLEL_CONTROLLERS;
 
     private static final EntityFamily<StarlightInputHatch> STARLIGHT_INPUT_FAMILY = REGISTRATE.family("starlight_input_hatch", () -> new Factory<>(StarlightInputHatch.class, StarlightInputHatch::new), MachineMenu.STARLIGHT);
     private static final EntityFamily<PipeEssentiaHatch> PIPE_ESSENTIA_FAMILY = REGISTRATE.family("essentia_hatch", () -> new Factory<>(PipeEssentiaHatch.class, PipeEssentiaHatch::new));
@@ -203,7 +264,7 @@ public final class MachineRegistries {
             .requires(Mods.BOTANIA)
             .strength(3F)
             .creative(CreativeSection.TICKING_HATCHES)
-            .group(TICKING_RECIPE_HATCHES)
+            .group(GROUPS.tickingRecipeHatches)
             .simpleItem()
             .tooltips(SparkManaHatchBlock::registrationTooltipLines)
             .entity(SPARK_MANA_FAMILY)
@@ -214,7 +275,7 @@ public final class MachineRegistries {
             .requires(Mods.BOTANIA)
             .strength(3F)
             .creative(CreativeSection.TICKING_HATCHES)
-            .group(TICKING_RECIPE_HATCHES)
+            .group(GROUPS.tickingRecipeHatches)
             .simpleItem()
             .tooltips(SparkManaHatchBlock::registrationTooltipLines)
             .entity(SPARK_MANA_FAMILY)
@@ -224,7 +285,7 @@ public final class MachineRegistries {
             .requires(Mods.NATURES_AURA)
             .strength(3F)
             .creative(CreativeSection.TICKING_HATCHES)
-            .group(TICKING_RECIPE_HATCHES)
+            .group(GROUPS.tickingRecipeHatches)
             .simpleItem()
             .entity("aura_input_hatch", () -> new Factory<>(AuraInputHatchBlockEntity.class, AuraInputHatchBlockEntity::new))
             .register();
@@ -234,7 +295,7 @@ public final class MachineRegistries {
             .requires(Mods.MEKANISM)
             .strength(3F)
             .creative(CreativeSection.TICKING_HATCHES)
-            .group(TICKING_RECIPE_HATCHES)
+            .group(GROUPS.tickingRecipeHatches)
             .simpleItem()
             .entity(HEAT_FAMILY)
             .register();
@@ -244,7 +305,7 @@ public final class MachineRegistries {
             .requires(Mods.MEKANISM)
             .strength(3F)
             .creative(CreativeSection.TICKING_HATCHES)
-            .group(TICKING_RECIPE_HATCHES)
+            .group(GROUPS.tickingRecipeHatches)
             .simpleItem()
             .entity(HEAT_FAMILY)
             .register();
@@ -264,7 +325,7 @@ public final class MachineRegistries {
             .requires(Mods.PNEUMATIC_CRAFT)
             .strength(3F)
             .creative(CreativeSection.TICKING_HATCHES)
-            .group(TICKING_RECIPE_HATCHES)
+            .group(GROUPS.tickingRecipeHatches)
             .simpleItem()
             .entity(COMPRESSED_AIR_FAMILY)
             .register();
@@ -274,7 +335,7 @@ public final class MachineRegistries {
             .requires(Mods.PNEUMATIC_CRAFT)
             .strength(3F)
             .creative(CreativeSection.TICKING_HATCHES)
-            .group(TICKING_RECIPE_HATCHES)
+            .group(GROUPS.tickingRecipeHatches)
             .simpleItem()
             .entity(COMPRESSED_AIR_FAMILY)
             .register();
@@ -297,7 +358,7 @@ public final class MachineRegistries {
             .requires(Mods.NATURES_AURA)
             .strength(3F)
             .creative(CreativeSection.CASINGS)
-            .group(CASINGS)
+            .group(GROUPS.casings)
             .simpleItem()
             .entity(CASING_FAMILY)
             .register();
@@ -306,7 +367,7 @@ public final class MachineRegistries {
             .requires(Mods.NEO_VITAE)
             .strength(3F)
             .creative(CreativeSection.CASINGS)
-            .group(CASINGS)
+            .group(GROUPS.casings)
             .simpleItem()
             .entity(CASING_FAMILY)
             .register();
@@ -315,7 +376,7 @@ public final class MachineRegistries {
             .requires(Mods.NEO_VITAE)
             .strength(3F)
             .creative(CreativeSection.CASINGS)
-            .group(CASINGS)
+            .group(GROUPS.casings)
             .simpleItem()
             .entity(CASING_FAMILY)
             .register();
@@ -324,7 +385,7 @@ public final class MachineRegistries {
             .requires(Mods.NEO_VITAE)
             .strength(3F)
             .creative(CreativeSection.CASINGS)
-            .group(CASINGS)
+            .group(GROUPS.casings)
             .simpleItem()
             .entity(CASING_FAMILY)
             .register();
@@ -333,7 +394,7 @@ public final class MachineRegistries {
             .requires(Mods.NEO_VITAE)
             .strength(3F)
             .creative(CreativeSection.CASINGS)
-            .group(CASINGS)
+            .group(GROUPS.casings)
             .simpleItem()
             .entity(CASING_FAMILY)
             .register();
@@ -342,7 +403,7 @@ public final class MachineRegistries {
             .requires(Mods.THAUMATURGE)
             .strength(3F)
             .creative(CreativeSection.CASINGS)
-            .group(CASINGS)
+            .group(GROUPS.casings)
             .simpleItem()
             .entity(CASING_FAMILY)
             .register();
@@ -351,7 +412,7 @@ public final class MachineRegistries {
             .requires(Mods.THAUMATURGE)
             .strength(3F)
             .creative(CreativeSection.CASINGS)
-            .group(CASINGS)
+            .group(GROUPS.casings)
             .simpleItem()
             .entity(CASING_FAMILY)
             .register();
@@ -360,7 +421,7 @@ public final class MachineRegistries {
             .requires(Mods.THAUMATURGE)
             .strength(3F)
             .creative(CreativeSection.CASINGS)
-            .group(CASINGS)
+            .group(GROUPS.casings)
             .simpleItem()
             .entity(CASING_FAMILY)
             .register();
@@ -369,7 +430,7 @@ public final class MachineRegistries {
             .requires(Mods.THAUMATURGE)
             .strength(3F)
             .creative(CreativeSection.CASINGS)
-            .group(CASINGS)
+            .group(GROUPS.casings)
             .simpleItem()
             .entity(CASING_FAMILY)
             .register();
@@ -378,7 +439,7 @@ public final class MachineRegistries {
             .requires(Mods.ASTRAL_SORCERY)
             .strength(3F)
             .creative(CreativeSection.CASINGS)
-            .group(CASINGS)
+            .group(GROUPS.casings)
             .simpleItem()
             .entity(CASING_FAMILY)
             .register();
@@ -387,7 +448,7 @@ public final class MachineRegistries {
             .requires(Mods.ASTRAL_SORCERY)
             .strength(3F)
             .creative(CreativeSection.TICKING_HATCHES)
-            .group(TICKING_RECIPE_HATCHES)
+            .group(GROUPS.tickingRecipeHatches)
             .simpleItem()
             .tooltips(StarlightHatchBlock::registrationTooltipLines)
             .entity(STARLIGHT_INPUT_FAMILY)
@@ -398,7 +459,7 @@ public final class MachineRegistries {
             .requires(Mods.ASTRAL_SORCERY)
             .strength(3F)
             .creative(CreativeSection.TICKING_HATCHES)
-            .group(TICKING_RECIPE_HATCHES)
+            .group(GROUPS.tickingRecipeHatches)
             .simpleItem()
             .entity(STARLIGHT_INPUT_FAMILY)
             .register();
@@ -407,7 +468,7 @@ public final class MachineRegistries {
             .requires(Mods.ASTRAL_SORCERY)
             .strength(3F)
             .creative(CreativeSection.TICKING_HATCHES)
-            .group(TICKING_RECIPE_HATCHES)
+            .group(GROUPS.tickingRecipeHatches)
             .simpleItem()
             .entity(STARLIGHT_INPUT_FAMILY)
             .register();
@@ -416,7 +477,7 @@ public final class MachineRegistries {
             .requires(Mods.ASTRAL_SORCERY)
             .strength(3F)
             .creative(CreativeSection.TICKING_HATCHES)
-            .group(TICKING_RECIPE_HATCHES)
+            .group(GROUPS.tickingRecipeHatches)
             .menu(MachineMenu.STARLIGHT)
             .simpleItem()
             .entity("starlight_output_hatch", () -> new Factory<>(StarlightOutputHatch.class, StarlightOutputHatch::new))
@@ -427,7 +488,7 @@ public final class MachineRegistries {
             .requires(Mods.THAUMATURGE)
             .strength(3F)
             .creative(CreativeSection.TICKING_HATCHES)
-            .group(TICKING_RECIPE_HATCHES)
+            .group(GROUPS.tickingRecipeHatches)
             .simpleItem()
             .entity(PIPE_ESSENTIA_FAMILY)
             .register();
@@ -437,7 +498,7 @@ public final class MachineRegistries {
             .requires(Mods.THAUMATURGE)
             .strength(3F)
             .creative(CreativeSection.TICKING_HATCHES)
-            .group(TICKING_RECIPE_HATCHES)
+            .group(GROUPS.tickingRecipeHatches)
             .simpleItem()
             .entity(PIPE_ESSENTIA_FAMILY)
             .register();
@@ -446,7 +507,7 @@ public final class MachineRegistries {
             .requires(Mods.AE2, Mods.THAUMATURGE, Mods.APPLIED_THAUMATURGE)
             .strength(3F)
             .creative(CreativeSection.TICKING_HATCHES)
-            .group(TICKING_RECIPE_HATCHES)
+            .group(GROUPS.tickingRecipeHatches)
             .simpleItem()
             .entity(ME_ESSENTIA_FAMILY)
             .register();
@@ -456,7 +517,7 @@ public final class MachineRegistries {
             .requires(Mods.AE2, Mods.THAUMATURGE, Mods.APPLIED_THAUMATURGE)
             .strength(3F)
             .creative(CreativeSection.TICKING_HATCHES)
-            .group(TICKING_RECIPE_HATCHES)
+            .group(GROUPS.tickingRecipeHatches)
             .simpleItem()
             .entity(ME_ESSENTIA_FAMILY)
             .register();
@@ -465,7 +526,7 @@ public final class MachineRegistries {
             .requires(Mods.AE2, Mods.THAUMATURGE, Mods.APPLIED_THAUMATURGE)
             .strength(3F)
             .creative(CreativeSection.TICKING_HATCHES)
-            .group(TICKING_RECIPE_HATCHES)
+            .group(GROUPS.tickingRecipeHatches)
             .simpleItem()
             .entity(ME_ESSENTIA_FAMILY)
             .register();
@@ -475,7 +536,7 @@ public final class MachineRegistries {
             .requires(Mods.NEO_VITAE)
             .strength(3F)
             .creative(CreativeSection.TICKING_HATCHES)
-            .group(TICKING_RECIPE_HATCHES)
+            .group(GROUPS.tickingRecipeHatches)
             .simpleItem()
             .entity(LIFE_ESSENCE_FAMILY)
             .register();
@@ -485,7 +546,7 @@ public final class MachineRegistries {
             .requires(Mods.NEO_VITAE)
             .strength(3F)
             .creative(CreativeSection.TICKING_HATCHES)
-            .group(TICKING_RECIPE_HATCHES)
+            .group(GROUPS.tickingRecipeHatches)
             .simpleItem()
             .entity(LIFE_ESSENCE_FAMILY)
             .register();
@@ -494,7 +555,7 @@ public final class MachineRegistries {
             .requires(Mods.NEO_VITAE)
             .strength(3F)
             .creative(CreativeSection.TICKING_HATCHES)
-            .group(TICKING_RECIPE_HATCHES)
+            .group(GROUPS.tickingRecipeHatches)
             .simpleItem()
             .entity("meteor_output_hatch", () -> new Factory<>(MeteorHatchBlockEntity.class, MeteorHatchBlockEntity::new))
             .register();
@@ -552,7 +613,7 @@ public final class MachineRegistries {
                     .creative(CreativeSection.PARALLEL_CONTROLLERS)
                     .simpleItem()
                     .tooltips(ParallelControllerBlock::registrationTooltipLines)
-                    .group(PARALLEL_CONTROLLERS)
+                    .group(GROUPS.parallelControllers)
                     .entity(PARALLEL_CONTROLLER_FAMILY)
                     .register();
         }
@@ -563,11 +624,11 @@ public final class MachineRegistries {
                     .creative(CreativeSection.UPGRADE_BUSES)
                     .simpleItem()
                     .tooltips(UpgradeBusBlock::registrationTooltipLines)
-                    .group(UPGRADE_BUSES)
+                    .group(GROUPS.upgradeBuses)
                     .entity(UPGRADE_BUS_FAMILY)
                     .register();
         }
-        CASINGS.put("environment_hatch", ENVIRONMENT_HATCH);
+        GROUPS.casings.put("environment_hatch", ENVIRONMENT_HATCH);
         for (String name : new String[] { "plain", "vent", "firebox", "gearbox", "reinforced", "circuitry" }) {
             String id = "machine_casing_" + name;
             var definition = REGISTRATE.entityBlock(id, MachineCasingBlock::new)
@@ -576,7 +637,7 @@ public final class MachineRegistries {
                     .simpleItem()
                     .entity(CASING_FAMILY)
                     .register();
-            CASINGS.put(name, definition);
+            GROUPS.casings.put(name, definition);
         }
         for (HatchKind kind : HatchKind.values()) {
             HatchBlockVariants.forKind(kind).tiers().forEach((tier, location) -> {
@@ -584,7 +645,7 @@ public final class MachineRegistries {
                 hatch(id)
                         .channel(HatchChannelSpec.SINGLE_CHANNEL_ID, kind, tier)
                         .creative(CreativeSection.RESOURCE_HATCHES)
-                        .group(HATCHES)
+                        .group(GROUPS.hatches)
                         .simpleItem()
                         .tooltips(MachineHatchBlock::registrationTooltipLines)
                         .register();
@@ -599,7 +660,7 @@ public final class MachineRegistries {
                     .energyInput(1000000, 100)
                     .aliases(false)
                     .creative(CreativeSection.RESOURCE_HATCHES)
-                    .group(HATCHES)
+                    .group(GROUPS.hatches)
                     .simpleItem()
                     .tooltips(MachineHatchBlock::registrationTooltipLines)
                     .register();
@@ -617,7 +678,7 @@ public final class MachineRegistries {
                 var definition = block.item(NetworkHatchBlockItem::new)
                         .entity(NETWORK_HATCH_FAMILY)
                         .register();
-                NETWORK_HATCHES.put(id, definition);
+                GROUPS.networkHatches.put(id, definition);
             });
         }
         if (Mods.EMBERS.isLoaded()) {
@@ -628,11 +689,19 @@ public final class MachineRegistries {
                         .creative(CreativeSection.EMBER_HATCHES)
                         .simpleItem()
                         .tooltips(EmberInputHatchBlock::registrationTooltipLines)
-                        .group(EMBER_INPUT_HATCHES)
+                        .group(GROUPS.emberInputHatches)
                         .entity(EMBER_INPUT_FAMILY)
                         .register();
             }
         }
+    }
+
+    public static @Nullable String controllerId(ResourceLocation machine) {
+        return GROUPS.controllerId(machine);
+    }
+
+    public static @Nullable String factoryId(ResourceLocation machine) {
+        return GROUPS.factoryId(machine);
     }
 
     static void registerMachines(RegisterEvent event) {
@@ -643,7 +712,7 @@ public final class MachineRegistries {
                         .item(path, properties -> new MachineBlueprintItem(properties.stacksTo(16), machine))
                         .withoutDefaultEnglishName()
                         .register();
-                BLUEPRINTS.put(machine.id(), blueprint);
+                GROUPS.blueprint(machine.id(), blueprint);
             }
             for (var entry : DedicatedControllerCatalog.entries()) {
                 String path = entry.registryPath();
@@ -654,7 +723,7 @@ public final class MachineRegistries {
                             .item((block, properties) -> new DedicatedControllerItem(block, properties, entry))
                             .entity(FACTORY_CONTROLLER_FAMILY)
                             .register();
-                    DEDICATED_FACTORIES.put(entry.id(), definition);
+                    GROUPS.factory(entry.machine(), entry.id(), definition);
                 } else {
                     var definition = REGISTRATE.entityBlock(path, p -> new MachineControllerBlock(p, entry))
                             .withoutDefaultEnglishName()
@@ -662,7 +731,7 @@ public final class MachineRegistries {
                             .item((block, properties) -> new DedicatedControllerItem(block, properties, entry))
                             .entity(CONTROLLER_FAMILY)
                             .register();
-                    DEDICATED_CONTROLLERS.put(entry.id(), definition);
+                    GROUPS.controller(entry.machine(), entry.id(), definition);
                 }
             }
         }

@@ -60,7 +60,7 @@ public final class HatchMenuModules {
     static final ResourceLocation GAUGE_ID = ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "port_gauge");
     static final int GAUGE_VERSION = 3;
 
-    private static ModuleCodecRegistry.Type<Reading, Boolean> gauge(ModuleCodecRegistry registry, RegistryAccess registries) {
+    static ModuleCodecRegistry.Type<Reading, Boolean> gauge(ModuleCodecRegistry registry, RegistryAccess registries) {
         return registry.register(GAUGE_ID, GAUGE_VERSION,
                 StreamCodec.of((b, state) -> {
                     b.writeVarLong(state.amount());
@@ -101,7 +101,14 @@ public final class HatchMenuModules {
             if (capacity != old.capacity || transferLimit != old.transferLimit || !label.equals(old.label)) {
                 return false;
             }
-            return resource.equals(old.resource) && fluid.sameFluid(old.fluid);
+            if (!resource.equals(old.resource)) {
+                return false;
+            }
+            // Energy and Chemical have no fluid stack. ChemicalStackData identifies the chemical by registry ID.
+            if (fluid.isEmpty()) {
+                return old.fluid.isEmpty();
+            }
+            return !old.fluid.isEmpty() && fluid.sameFluid(old.fluid);
         }
 
         @Override

@@ -858,6 +858,8 @@ class MultiChannelHostAndCapabilitiesTest {
     @Test
     void combinedSlotsKeepTailExtractOnlyAndOutputReadOnlyAcrossReload() {
         var hatch = host(DUPLEX);
+        var live = HatchCapabilities.items(hatch);
+        assertEquals(2, live.getSlots());
         var data = hatch.saveWithoutMetadata(registries);
         var inventory = new ItemStackHandler(2);
         inventory.setStackInSlot(1, new ItemStack(Items.DIAMOND, 3));
@@ -865,6 +867,10 @@ class MultiChannelHostAndCapabilitiesTest {
         hatch.loadWithComponents(data, registries);
         var view = HatchCapabilities.items(hatch);
         assertEquals(3, view.getSlots());
+        assertEquals(3, live.getSlots());
+        assertEquals(3, live.getStackInSlot(1).getCount());
+        assertThrows(IndexOutOfBoundsException.class, () -> live.getStackInSlot(-1));
+        assertThrows(IndexOutOfBoundsException.class, () -> live.getStackInSlot(3));
         var stack = new ItemStack(Items.DIRT, 4);
         assertTrue(view.insertItem(0, stack, false).isEmpty());
         assertTrue(view.extractItem(0, 4, false).isEmpty());

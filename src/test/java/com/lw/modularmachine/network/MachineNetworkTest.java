@@ -4,6 +4,11 @@ import com.lw.modularmachine.machine.network.NetworkHatchRecipePlan.Target;
 import com.lw.modularmachine.machine.network.NetworkHatchResource;
 import com.lw.modularmachine.menu.controller.ParallelControllerMenu;
 import com.lw.modularmachine.menu.hatch.GroupInputMenu;
+import com.lw.modularmachine.menu.hatch.HatchMenuModules;
+import com.lw.modularmachine.menu.module.MenuModule;
+import com.lw.modularmachine.menu.module.MenuModuleSession;
+import com.lw.modularmachine.menu.module.MenuModuleSync;
+import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.menu.network.NetworkHatchMenu;
 import com.lw.modularmachine.menu.network.PatternProviderMenu;
 import com.lw.modularmachine.network.appearance.MachineColorPayloads;
@@ -47,21 +52,26 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.lw.modularmachine.network.MachineNetwork.Direction.CLIENTBOUND;
 import static com.lw.modularmachine.network.MachineNetwork.Direction.SERVERBOUND;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.*;
 
 final class MachineNetworkTest {
@@ -82,6 +92,56 @@ final class MachineNetworkTest {
     @AfterEach
     void clearReceiver() {
         MachineNetwork.unbindClient(MESSAGE);
+    }
+
+    @Test
+    void menuProbesTransportOnceAndDoesNotAssumeClientAcknowledgement() {
+        var player = mock(ServerPlayer.class);
+        var missing = new MenuModuleSync();
+        missing.broadcast(player, 1, ignored -> fail("Unexpected module session creation"));
+        try (var network = mockStatic(MachineNetwork.class)) {
+            network.when(() -> MachineNetwork.hasTransport(player)).thenReturn(true);
+            missing.broadcast(player, 2, ignored -> fail("Unexpected module session creation"));
+            var connected = new MenuModuleSync();
+            var group = new AtomicReference<>(new MenuModule.Snapshot<>(1, new HatchMenuModules.Group(7)));
+            var module = HatchMenuModules.GROUP.bind("input_group", 0, group::get,
+                    () -> false, (revision, action) -> false);
+            var session = new MenuModuleSession(1, 1, List.of(module), SlotPlan.itemHatch(1, 1, true));
+            var sent = new ArrayList<MenuModulePayloads.Message>();
+            network.when(() -> MachineNetwork.sendToPlayer(eq(player), eq(MenuModulePayloads.OPEN), any(MenuModulePayloads.MenuOpenData.class))).thenAnswer(call -> {
+                sent.add(call.getArgument(2));
+                return null;
+            });
+            network.when(() -> MachineNetwork.sendToPlayer(eq(player), eq(MenuModulePayloads.STATE), any(MenuModulePayloads.ModuleStateUpdate.class))).thenAnswer(call -> {
+                sent.add(call.getArgument(2));
+                return null;
+            });
+            connected.broadcast(player, 2, ignored -> session);
+            assertEquals(2, sent.size());
+            assertEquals(session.open(), sent.getFirst());
+            assertGroupUpdate(session, sent.get(1), group.get());
+            group.set(new MenuModule.Snapshot<>(2, new HatchMenuModules.Group(8)));
+            connected.broadcast(player, 3, ignored -> fail("Unexpected module session creation"));
+            assertEquals(3, sent.size());
+            assertGroupUpdate(session, sent.getLast(), group.get());
+            network.verify(() -> MachineNetwork.hasTransport(player), times(1));
+            network.verify(() -> MachineNetwork.sendToPlayer(player, MenuModulePayloads.OPEN, session.open()), times(1));
+            assertEquals(session, connected.session());
+            connected.close();
+            group.set(new MenuModule.Snapshot<>(3, new HatchMenuModules.Group(9)));
+            connected.broadcast(player, 4, ignored -> fail("Unexpected module session creation"));
+            assertEquals(3, sent.size());
+            assertNull(connected.session());
+        }
+    }
+
+    private static void assertGroupUpdate(MenuModuleSession session, MenuModulePayloads.Message message, MenuModule.Snapshot<HatchMenuModules.Group> expected) {
+        var update = assertInstanceOf(MenuModulePayloads.ModuleStateUpdate.class, message);
+        assertTrue(session.open().matches(update));
+        assertEquals(0, update.moduleIndex());
+        assertEquals(expected.revision(), update.revision());
+        assertTrue(update.fullSnapshot());
+        assertEquals(expected.value(), HatchMenuModules.GROUP.decodeState(update.payload()));
     }
 
     @Test

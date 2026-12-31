@@ -38,6 +38,10 @@ public sealed interface UiBindingValue {
             return value.copy();
         }
 
+        public boolean isEmpty() {
+            return value.isEmpty();
+        }
+
         public boolean sameFluid(FluidValue other) {
             return !value.isEmpty() && FluidStack.isSameFluidSameComponents(value, other.value);
         }

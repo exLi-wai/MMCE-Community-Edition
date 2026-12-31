@@ -21,6 +21,33 @@ allprojects {
                     ? 'build/gametest-restart' : 'build/gametest-core')
                 logLevel = org.slf4j.event.Level.INFO
             }
+            // Minecraft can log an early startup failure and still exit with code zero.
+            tasks.named('runGameTestServer') { task ->
+                def latest = task.gameDirectory.file('logs/latest.log')
+                // A touched or appended old log is still stale. Compare complete result lines,
+                // including Minecraft's timestamp, without deleting or truncating any log.
+                def successes = { File log ->
+                    def lines = [] as Set
+                    if (log.isFile()) {
+                        log.eachLine('UTF-8') { line ->
+                            if ((line =~ /GameTestServer\/\]: All [1-9][0-9]* required tests passed(?: :\))?\s*$/).find()) {
+                                lines.add(line)
+                            }
+                        }
+                    }
+                    lines
+                }
+                Set previous
+                doFirst {
+                    previous = successes(latest.get().asFile)
+                }
+                doLast {
+                    def log = latest.get().asFile
+                    if ((successes(log) - previous).isEmpty()) {
+                        throw new GradleException("No successful GameTest run recorded in ${log}")
+                    }
+                }
+            }
         }
     }
 }

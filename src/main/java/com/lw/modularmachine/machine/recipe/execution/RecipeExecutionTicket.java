@@ -1044,8 +1044,25 @@ public final class RecipeExecutionTicket {
         return proof.capturedTick == proof.level.getGameTime() && proof.owner.structureLevel() == proof.level && proof.owner.structureRegistration() == proof.registration && proof.registration.verifier.revision() == proof.structureRevision && proof.level.hasChunkAt(position) && proof.level.getBlockEntity(position) == proof.owner && proof.configurationCurrent() && proof.scriptInvalidation() == null;
     }
 
+    private boolean samePreparationContext(RecipeExecutionTicket other) {
+        if (other == null || proof.owner != other.proof.owner || proof.level != other.proof.level) {
+            return false;
+        }
+        if (proof.registration != other.proof.registration || proof.mode != other.proof.mode) {
+            return false;
+        }
+        if (proof.structureRevision != other.proof.structureRevision || proof.scriptStamp != other.proof.scriptStamp) {
+            return false;
+        }
+        return Objects.equals(proof.configuration, other.proof.configuration) && inputGroup == other.inputGroup;
+    }
+
+    private boolean samePreparationSelection(RecipeExecutionTicket other) {
+        return Objects.equals(recipeHatches, other.recipeHatches) && Objects.equals(preparationOutputKeys, other.preparationOutputKeys);
+    }
+
     private boolean samePreparationView(RecipeExecutionTicket other) {
-        if (other == null || proof.owner != other.proof.owner || proof.level != other.proof.level || proof.registration != other.proof.registration || proof.mode != other.proof.mode || proof.structureRevision != other.proof.structureRevision || proof.scriptStamp != other.proof.scriptStamp || !Objects.equals(proof.configuration, other.proof.configuration) || inputGroup != other.inputGroup || patternSource != other.patternSource || !Objects.equals(recipeHatches, other.recipeHatches) || !Objects.equals(preparationOutputKeys, other.preparationOutputKeys) || selectedHatches.size() != other.selectedHatches.size()) {
+        if (!samePreparationContext(other) || patternSource != other.patternSource || !samePreparationSelection(other) || selectedHatches.size() != other.selectedHatches.size()) {
             return false;
         }
         for (int index = 0; index < selectedHatches.size(); index++) {
@@ -1057,7 +1074,11 @@ public final class RecipeExecutionTicket {
     }
 
     private boolean sameResourcePreparationView(RecipeExecutionTicket other) {
-        if (other == null || proof.owner != other.proof.owner || proof.level != other.proof.level || proof.registration != other.proof.registration || proof.mode != other.proof.mode || proof.structureRevision != other.proof.structureRevision || proof.scriptStamp != other.proof.scriptStamp || !Objects.equals(proof.configuration, other.proof.configuration) || inputGroup != other.inputGroup || (patternSource == null ? other.patternSource != null : !patternSource.samePaymentScope(other.patternSource)) || !Objects.equals(recipeHatches, other.recipeHatches) || !Objects.equals(preparationOutputKeys, other.preparationOutputKeys)) {
+        if (!samePreparationContext(other)) {
+            return false;
+        }
+        boolean samePayment = patternSource == null ? other.patternSource == null : patternSource.samePaymentScope(other.patternSource);
+        if (!samePayment || !samePreparationSelection(other)) {
             return false;
         }
         // Pattern virtual hatches are a projection of current resources, not stable

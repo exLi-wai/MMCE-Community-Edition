@@ -38,7 +38,7 @@ repositories {
     }
 
     maven {
-        url 'https://jitpack.io'
+        url = 'https://jitpack.io'
     }
 
     maven {
@@ -258,7 +258,7 @@ publishing {
     }
     repositories {
         maven {
-            url "file://${project.projectDir}/repo"
+            url = "file://${project.projectDir}/repo"
         }
     }
 }

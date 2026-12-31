@@ -49,6 +49,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.fillItemSlots;
 import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
 
 /**
@@ -75,61 +76,55 @@ public final class WillCoverageNativeGameTests {
 
     @GameTest(template = "empty16", batch = BATCH, timeoutTicks = 400)
     public static void ordinary_ruina_overlap_uses_each_real_chunk_once(GameTestHelper helper) {
-        verify(helper, SpiritusType.RUINA, false, 1);
+        Scenario.verify(helper, SpiritusType.RUINA, false, 1);
     }
 
     @GameTest(template = "empty16", batch = BATCH, timeoutTicks = 400)
     public static void factory_ruina_overlap_uses_each_real_chunk_once(GameTestHelper helper) {
-        verify(helper, SpiritusType.RUINA, true, 1);
+        Scenario.verify(helper, SpiritusType.RUINA, true, 1);
     }
 
     @GameTest(template = "empty16", batch = BATCH, timeoutTicks = 400)
     public static void ordinary_nihilum_overlap_uses_each_real_chunk_once(GameTestHelper helper) {
-        verify(helper, SpiritusType.NIHILUM, false, 1);
+        Scenario.verify(helper, SpiritusType.NIHILUM, false, 1);
     }
 
     @GameTest(template = "empty16", batch = BATCH, timeoutTicks = 400)
     public static void factory_nihilum_overlap_uses_each_real_chunk_once(GameTestHelper helper) {
-        verify(helper, SpiritusType.NIHILUM, true, 1);
+        Scenario.verify(helper, SpiritusType.NIHILUM, true, 1);
     }
 
     @GameTest(template = "empty16", batch = BATCH, timeoutTicks = 400)
     public static void ordinary_invictus_overlap_uses_each_real_chunk_once(GameTestHelper helper) {
-        verify(helper, SpiritusType.INVICTUS, false, 1);
+        Scenario.verify(helper, SpiritusType.INVICTUS, false, 1);
     }
 
     @GameTest(template = "empty16", batch = BATCH, timeoutTicks = 400)
     public static void factory_invictus_overlap_uses_each_real_chunk_once(GameTestHelper helper) {
-        verify(helper, SpiritusType.INVICTUS, true, 1);
+        Scenario.verify(helper, SpiritusType.INVICTUS, true, 1);
     }
 
     @GameTest(template = "empty16", batch = BATCH, timeoutTicks = 400)
     public static void ordinary_vindicta_overlap_uses_each_real_chunk_once(GameTestHelper helper) {
-        verify(helper, SpiritusType.VINDICTA, false, 1);
+        Scenario.verify(helper, SpiritusType.VINDICTA, false, 1);
     }
 
     @GameTest(template = "empty16", batch = BATCH, timeoutTicks = 400)
     public static void factory_vindicta_overlap_uses_each_real_chunk_once(GameTestHelper helper) {
-        verify(helper, SpiritusType.VINDICTA, true, 1);
+        Scenario.verify(helper, SpiritusType.VINDICTA, true, 1);
     }
 
     @GameTest(template = "empty16", batch = BATCH, timeoutTicks = 400)
     public static void ordinary_radius_four_missing_chunks_remain_unloaded(GameTestHelper helper) {
-        verify(helper, SpiritusType.RAW, false, 4);
+        Scenario.verify(helper, SpiritusType.RAW, false, 4);
     }
 
     @GameTest(template = "empty16", batch = BATCH, timeoutTicks = 400)
     public static void factory_radius_four_missing_chunks_remain_unloaded(GameTestHelper helper) {
-        verify(helper, SpiritusType.RAW, true, 4);
+        Scenario.verify(helper, SpiritusType.RAW, true, 4);
     }
 
-    private static void verify(GameTestHelper helper, SpiritusType type, boolean factory, int radius) {
-        var scenario = new Scenario(helper, type, factory, radius);
-        helper.startSequence().thenWaitUntil(scenario::ready).thenExecute(scenario::proveUnionAndStart)
-                .thenWaitUntil(scenario::pending).thenExecuteAfter(8, scenario::blocked).thenExecute(scenario::release)
-                .thenWaitUntil(scenario::finished).thenExecuteAfter(8, scenario::finished).thenSucceed();
-    }
-
+    // NeoForge reflects on every holder before filtering namespaces. Keep optional types out of its method signatures.
     private static final class Scenario {
 
         private final GameTestHelper helper;
@@ -158,6 +153,13 @@ public final class WillCoverageNativeGameTests {
         private int finishes;
         private UUID runId;
         private CompoundTag pendingRun;
+
+        private static void verify(GameTestHelper helper, SpiritusType type, boolean factory, int radius) {
+            var scenario = new Scenario(helper, type, factory, radius);
+            helper.startSequence().thenWaitUntil(scenario::ready).thenExecute(scenario::proveUnionAndStart)
+                    .thenWaitUntil(scenario::pending).thenExecuteAfter(8, scenario::blocked).thenExecute(scenario::release)
+                    .thenWaitUntil(scenario::finished).thenExecuteAfter(8, scenario::finished).thenSucceed();
+        }
 
         private Scenario(GameTestHelper helper, SpiritusType type, boolean factory, int radius) {
             this.helper = helper;
@@ -465,10 +467,8 @@ public final class WillCoverageNativeGameTests {
         private void cleanup() {
             var level = helper.getLevel();
             for (var position : placed) {
-                if (level.getBlockEntity(position) instanceof MachineHatchBlockEntity hatch) {
-                    for (int slot = 0; slot < hatch.resources().inventory().getSlots(); slot++) {
-                        hatch.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
-                    }
+                if (level.getBlockEntity(position) instanceof MachineHatchBlockEntity hatch && (hatch == input || hatch == output)) {
+                    fillItemSlots(hatch, ItemStack.EMPTY);
                 }
                 level.removeBlock(position, false);
             }
