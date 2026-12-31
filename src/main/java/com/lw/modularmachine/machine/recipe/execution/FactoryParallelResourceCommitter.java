@@ -62,11 +62,13 @@ public final class FactoryParallelResourceCommitter {
         }
         var resources = RecipeTickResources.prepare(factory, set, activeRuns);
         if (resources.status() != RecipeTickResources.Status.READY) {
-            var result = FactoryRunResourceResult.from(resources.status());
-            if (resources.shortage() != null) {
-                return applyFailure(factory, threadId, set, activeRuns, level.getGameTime(), result, resources);
+            try (resources) {
+                var result = FactoryRunResourceResult.from(resources.status());
+                if (resources.shortage() != null) {
+                    return applyFailure(factory, threadId, set, activeRuns, level.getGameTime(), result, resources);
+                }
+                return result;
             }
-            return result;
         }
         var energyTicket = resources.inputTicket();
         var energyOutputs = resources.energy().outputs();

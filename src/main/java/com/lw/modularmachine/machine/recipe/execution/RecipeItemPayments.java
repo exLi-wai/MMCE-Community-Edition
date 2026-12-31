@@ -996,7 +996,11 @@ public final class RecipeItemPayments {
             return toolMatcherMatches(matcher, actual);
         }
 
-        return toolPrototypeMatches(input.ingredientStack(), actual);
+        var prototype = input.ingredientStack();
+        if (input.ignoresComponents()) {
+            return actual.is(prototype.getItem());
+        }
+        return toolPrototypeMatches(prototype, actual);
     }
 
     private static boolean toolMatcherMatches(ItemInputMatcher matcher, ItemStack actual) {

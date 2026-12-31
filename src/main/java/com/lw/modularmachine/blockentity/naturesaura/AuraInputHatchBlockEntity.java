@@ -4,6 +4,7 @@ import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.machine.recipe.resource.buffered.RecipeBufferComponent;
 import com.lw.modularmachine.registry.MachineRegistries;
 
@@ -28,7 +29,7 @@ public final class AuraInputHatchBlockEntity extends MMBaseBlockEntity implement
     public AuraInputHatchBlockEntity(BlockPos position, BlockState state) {
         super(MachineRegistries.AURA_INPUT.entityType(), position, state, ClientSync.VISUAL);
         buffer = addComponent(
-                new RecipeBufferComponent(this, MachineConfig.auraInputCapacity(), "natural_aura", true, Long.MAX_VALUE, null));
+                new RecipeBufferComponent(this, RecipeResourceDefinitions.AURA, MachineConfig.auraInputCapacity(), "natural_aura", true, Long.MAX_VALUE, null));
     }
 
     @Override

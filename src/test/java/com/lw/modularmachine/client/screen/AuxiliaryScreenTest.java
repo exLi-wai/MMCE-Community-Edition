@@ -33,6 +33,7 @@ import com.lw.modularmachine.menu.module.UiBindingSource;
 import com.lw.modularmachine.menu.upgrade.UpgradeBusMenu;
 import com.lw.modularmachine.network.hatch.GroupInputPayloads;
 import com.lw.modularmachine.network.upgrade.UpgradeBusPayloads;
+import com.lw.modularmachine.registry.MMDefinition.BlockEntry;
 import com.lw.modularmachine.registry.MachineMenu;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.client.gui.GuiTextures;
@@ -815,15 +816,17 @@ class AuxiliaryScreenTest {
         String key = "block.mmcece." + id.getPath();
         var block = mock(MMBaseBlock.class);
         when(block.getDescriptionId()).thenReturn(key);
-        var blocks = MachineRegistries.TICKING_RECIPE_HATCHES;
-        com.lw.modularmachine.registry.MMDefinition.BlockEntry<? extends MMBaseBlock<?>, ?> definition = mock();
+        BlockEntry<? extends MMBaseBlock<?>, ?> definition = mock();
         doReturn(block).when(definition).get();
         doReturn(id).when(definition).id();
-        doReturn(true).when(definition).isBound();
-        var previous = blocks.put(id.getPath(), definition);
-        try {
+        var title = Component.translatable(key);
+        try (var registry = mockStatic(MachineRegistries.class, CALLS_REAL_METHODS)) {
+            registry.when(() -> MachineRegistries.tickingRecipeHatch(id.getPath())).thenReturn(definition);
+            assertNull(kind.blockId(Component.translatable(key + "_missing")));
+            assertNull(kind.blockId(title));
+            when(definition.isBound()).thenReturn(true);
             var menu = legacy(kind).getMenu();
-            var screen = new LegacyHatchScreen(menu, fixture.inventory, Component.translatable(key));
+            var screen = new LegacyHatchScreen(menu, fixture.inventory, title);
             String generic = "{\"window\":{\"width\":210,\"height\":210}}";
             LOADER.reload(Map.of(menu.templateId(), generic, id, generic.replace("210", "230")));
             screen.init(fixture.minecraft, 400, 300);
@@ -831,7 +834,7 @@ class AuxiliaryScreenTest {
             assertNull(kind.blockId(Component.literal(key)));
             for (var other : Kind.values()) {
                 if (other != kind) {
-                    assertNull(other.blockId(Component.translatable(key)));
+                    assertNull(other.blockId(title));
                 }
             }
             LOADER.reload(Map.of(menu.templateId(), generic, id, "{"));
@@ -840,12 +843,6 @@ class AuxiliaryScreenTest {
             LOADER.reload(Map.of(menu.templateId(), generic));
             screen.containerTick();
             assertEquals(210, screen.getXSize());
-        } finally {
-            if (previous == null) {
-                blocks.remove(id.getPath());
-            } else {
-                blocks.put(id.getPath(), previous);
-            }
         }
     }
 

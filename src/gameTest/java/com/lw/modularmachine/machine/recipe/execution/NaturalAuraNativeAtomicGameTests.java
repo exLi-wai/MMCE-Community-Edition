@@ -337,14 +337,7 @@ public final class NaturalAuraNativeAtomicGameTests {
 
         private void cleanup() {
             var level = helper.getLevel();
-            for (var position : placed) {
-                if (level.getBlockEntity(position) instanceof MachineHatchBlockEntity hatch) {
-                    for (int slot = 0; slot < hatch.resources().inventory().getSlots(); slot++) {
-                        hatch.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
-                    }
-                }
-                level.removeBlock(position, false);
-            }
+            NativeResourceFixtures.removeBlocks(level, placed);
             level.setChunkForced(origin.getX() >> 4, origin.getZ() >> 4, false);
             poolOutput.restore(level);
         }

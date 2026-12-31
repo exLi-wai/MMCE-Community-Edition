@@ -21,6 +21,7 @@ final class RecipeInputPlanning implements RecipeResourcePlanning {
     private int cursor;
     private int requestCursor;
     private RecipeResourcePlanning plan;
+    private RecipeSearchResource.FailureProof failureProof;
 
     private record VerifiedInput(RecipeSearchResource.Captured resource, RecipeResourcePlanning plan) {}
 
@@ -49,6 +50,7 @@ final class RecipeInputPlanning implements RecipeResourcePlanning {
                 break;
             }
             if (result.status() == Status.REJECTED) {
+                failureProof = resource.failureProof(plan);
                 status = Status.REJECTED;
                 break;
             }
@@ -72,6 +74,10 @@ final class RecipeInputPlanning implements RecipeResourcePlanning {
     boolean current() {
         return verified.stream().allMatch(
                 input -> input.plan() instanceof RecipeSearchResource.Recheckable || input.resource().inputCurrent(recipeId, definition, input.plan()));
+    }
+
+    RecipeSearchResource.FailureProof failureProof() {
+        return failureProof;
     }
 
     void addRechecks(List<Supplier<RecipeResourcePlanning>> steps, RecipeSearchResource.ReplenishmentProof proof) {

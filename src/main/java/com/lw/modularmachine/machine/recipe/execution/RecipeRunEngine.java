@@ -170,11 +170,13 @@ public final class RecipeRunEngine {
                 }
                 var resources = RecipeTickResources.prepare(controller, run, List.of(run));
                 if (resources.status() != RecipeTickResources.Status.READY) {
-                    var result = pausedStatus(resources.status());
-                    if (resources.shortage() != null) {
-                        return status = applyResourceFailure(controller, thread, run, now, result, resources);
+                    try (resources) {
+                        var result = pausedStatus(resources.status());
+                        if (resources.shortage() != null) {
+                            return status = applyResourceFailure(controller, thread, run, now, result, resources);
+                        }
+                        return status = result;
                     }
-                    return status = result;
                 }
                 var beforeTick = run;
                 var energyTicket = resources.inputTicket();
@@ -419,7 +421,7 @@ public final class RecipeRunEngine {
         boolean commit = false;
         try {
             additionalResources = additionalResourcePhase.enlist(active.resourcePlan.prepared(checked.orElseThrow()));
-            if (!additionalResources.current()) {
+            if (additionalResources == null || !additionalResources.current()) {
                 clearWork();
                 return RecipeRunStatus.STALE;
             }

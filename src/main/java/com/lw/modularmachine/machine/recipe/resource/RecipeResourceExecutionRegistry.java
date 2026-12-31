@@ -390,7 +390,7 @@ public final class RecipeResourceExecutionRegistry {
         var runs = new ArrayList<Optional<FrozenRecipeRun>>();
         for (var start : starts) {
             var data = start.startupResources().get(type);
-            if (type.hasInputs(data)) {
+            if (binding.plannedStart().required(type, data)) {
                 claims.add(data);
                 runs.add(Optional.of(start.run()));
             }
@@ -478,8 +478,7 @@ public final class RecipeResourceExecutionRegistry {
                     RecipeResourceDefinitions.CHEMICAL.dataClass().cast(data),
                     instances);
         }
-        return binding.plannedStart()
-                .prepare(currentAdmissionTicket(ticket), List.of(binding.freeze().freeze(data, instances)));
+        return binding.plannedStart().admission(() -> currentAdmissionTicket(ticket), data, instances, binding.freeze());
     }
 
     private static RecipeExecutionTicket currentAdmissionTicket(RecipeExecutionTicket ticket) {
@@ -945,9 +944,7 @@ public final class RecipeResourceExecutionRegistry {
                         // Scheduled IO also needs transactional progress before its due position.
                         case READY -> prepared.add(result.prepared());
                         default -> {
-                            if (blocked == null) {
-                                blocked = new TickPreparation(result.status(), attempt.resource(), null);
-                            }
+                            blocked = selectBlocked(blocked, attempt.resource(), result.status());
                         }
                     }
                 }
@@ -964,6 +961,25 @@ public final class RecipeResourceExecutionRegistry {
 
             return new TickPreparation(RecipeResourceExecution.TickStatus.READY, null, prepared.prepared(List.of()));
         }
+    }
+
+    private static TickPreparation selectBlocked(TickPreparation current, RecipeResourceType<?> resource, RecipeResourceExecution.TickStatus status) {
+        var candidate = new TickPreparation(status, resource, null);
+        if (current == null || blockedPriority(status) > blockedPriority(current.status())) {
+            return candidate;
+        }
+        return current;
+    }
+
+    private static int blockedPriority(RecipeResourceExecution.TickStatus status) {
+        return switch (status) {
+            case STALE -> 5;
+            case MISSING_OUTPUT -> 4;
+            case OUTPUT_BLOCKED -> 3;
+            case MISSING_INPUT -> 2;
+            case INSUFFICIENT -> 1;
+            case READY, PENDING -> 0;
+        };
     }
 
     private static TickAttempt prepareTickToken(int token, List<Binding<?>> bindings, StructureService.StructureSubject owner, List<FrozenRecipeRun> runs, List<RecipeResources> resources) {
@@ -985,46 +1001,18 @@ public final class RecipeResourceExecutionRegistry {
         return !binding.type().isEmpty(data) && binding.tick().required(data);
     }
 
-    /**
-     * A failure-policy recheck evaluates only the resource that actually failed.
-     */
     public static boolean stillUnavailable(StructureService.StructureSubject owner, List<FrozenRecipeRun> runs, RecipeResourceType<?> resource) {
-        if (resource == RecipeResourceDefinitions.ITEM) {
-            return stillUnavailable(TriggeredItemExecution.prepare(owner, runs));
-        }
-        var resources = runs.stream().map(run -> run.effectiveTickResources(owner.structureLevel().registryAccess()))
-                .toList();
-        for (var binding : snapshot()) {
-            if (binding.type() == resource) {
-                var result = prepareTick(binding, owner, runs, resources);
-
-                return stillUnavailable(result);
-            }
-        }
-
-        return false;
+        return stillUnavailable(owner, runs, resource.resourceType());
     }
 
-    private static boolean stillUnavailable(RecipeResourceExecution.TickResult result) {
-        try (var participants = new PreparedParticipants()) {
-            if (result != null && result.prepared() != null) {
-                participants.add(result.prepared());
-            }
-            return result != null && result.status() == RecipeResourceExecution.TickStatus.INSUFFICIENT;
-        }
-    }
-
+    /** An input shortage released all peers. Recheck every output before a failure policy can discard a paid run. */
     public static boolean stillUnavailable(StructureService.StructureSubject owner, List<FrozenRecipeRun> runs, ResourceType resource) {
-        if (resource == ResourceType.ITEM) {
-            return stillUnavailable(owner, runs, RecipeResourceDefinitions.ITEM);
+        var recheck = prepareTick(owner, runs);
+        if (recheck.prepared() != null) {
+            recheck.prepared().resolve(false);
         }
-        for (var binding : snapshot()) {
-            if (binding.type().id().equals(resource.id())) {
-                return stillUnavailable(owner, runs, binding.type());
-            }
-        }
-
-        return false;
+        // The caller has already validated the FE ticket. In a simultaneous shortage FE takes precedence.
+        return recheck.status() == RecipeResourceExecution.TickStatus.INSUFFICIENT && (resource == ResourceType.ENERGY || recheck.resource().resourceType() == resource);
     }
 
     private static <D> RecipeResourceExecution.TickResult prepareTick(Binding<D> binding, StructureService.StructureSubject owner, List<FrozenRecipeRun> runs, List<RecipeResources> resources) {

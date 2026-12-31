@@ -163,6 +163,14 @@ public final class TickOutputWork {
         resourceSequences.remove(List.copyOf(runIds));
     }
 
+    boolean hasPendingResources(List<FrozenRecipeRun> runs) {
+        if (resourceSequences.isEmpty()) {
+            return false;
+        }
+        var sequence = resourceSequences.get(runs.stream().map(FrozenRecipeRun::runId).toList());
+        return sequence != null && !sequence.pending.isEmpty();
+    }
+
     void retainPaidRuns(long now, Supplier<Stream<UUID>> paidRuns) {
         var absent = new HashSet<UUID>();
         for (var entry : plans.entrySet()) {

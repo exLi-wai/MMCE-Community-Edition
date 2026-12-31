@@ -1,8 +1,10 @@
 package com.lw.modularmachine.machine.recipe.resource.buffered;
 
 import com.lw.modularmachine.api.component.BlockEntityComponent;
+import com.lw.modularmachine.api.recipe.resource.RecipeResourceType;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.storage.energy.LongEnergyBuffer;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 
@@ -13,6 +15,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
@@ -31,23 +34,30 @@ public final class RecipeBufferComponent implements BlockEntityComponent.Staged 
     }
 
     private final MMBaseBlockEntity owner;
+    private final RecipeResourceType<?> type;
+    private final boolean input;
     private final LongSupplier storageLimit;
     private final long savedAmountLimit;
     private final LongEnergyBuffer buffer;
-    private final UUID identity = UUID.randomUUID();
+    private UUID identity = UUID.randomUUID();
     private final String nbtKey;
     private final Set<Runnable> recipeBufferObservers = Collections.newSetFromMap(new WeakHashMap<>());
-    private boolean restoring;
     private long observedStorageLimit = Long.MIN_VALUE;
 
     /**
      * Amount available now, and the next tick at which its transfer allowance can
      * recover.
      */
-    public record RecipeBufferSnapshot(long amount, long recoveryTick) {}
+    public record RecipeBufferSnapshot(long amount, long recoveryTick, long stored) {}
 
-    public RecipeBufferComponent(MMBaseBlockEntity owner, long capacity, String nbtKey, boolean input, long savedAmountLimit, LongSupplier storageLimit) {
-        this.owner = owner;
+    /** Native hatches keep their component lifecycle and existing scalar NBT key. */
+    public <B extends MMBaseBlockEntity & Host> RecipeBufferComponent(B owner, RecipeResourceType<?> type, long capacity, String nbtKey, boolean input, long savedAmountLimit, LongSupplier storageLimit) {
+        if (!RecipeResourceDefinitions.isBuiltin(type)) {
+            throw new IllegalArgumentException("Native recipe buffer requires a built-in resource type");
+        }
+        this.owner = Objects.requireNonNull(owner, "owner");
+        this.type = Objects.requireNonNull(type, "type");
+        this.input = input;
         this.storageLimit = storageLimit == null ? () -> capacity : storageLimit;
         this.savedAmountLimit = savedAmountLimit;
         this.nbtKey = nbtKey;
@@ -56,8 +66,34 @@ public final class RecipeBufferComponent implements BlockEntityComponent.Staged 
                 capacity,
                 input,
                 () -> owner.getLevel() == null ? 0L : owner.getLevel().getGameTime(),
-                this::requireMutation,
-                owner::setChanged);
+                this::checkMutation,
+                this::publish);
+    }
+
+    void publish() {
+        try {
+            recipeBufferChanged();
+        } finally {
+            owner.setChanged();
+        }
+    }
+
+    static RecipeBufferComponent resolve(BlockEntity entity, RecipeResourceType<?> type, boolean output) {
+        var component = component(entity);
+        if (component != null && component.owner == entity && component.type == type && component.input != output && component.live() && !component.buffer.isInTransaction()) {
+            return component;
+        }
+        return null;
+    }
+
+    /** A shared block can expose ports with different immutable resource types and directions. */
+    static boolean differentPort(BlockEntity entity, RecipeResourceType<?> type, boolean output) {
+        var component = component(entity);
+        return component != null && component.owner == entity && (component.type != type || component.input == output);
+    }
+
+    private static RecipeBufferComponent component(BlockEntity entity) {
+        return entity instanceof Host host ? host.recipeBuffer() : null;
     }
 
     public UUID identity() {
@@ -65,7 +101,7 @@ public final class RecipeBufferComponent implements BlockEntityComponent.Staged 
     }
 
     public long receive(long amount, boolean simulate) {
-        if (!live() || RecipeLifecyclePublisher.isDispatching()) {
+        if (!live() || RecipeLifecyclePublisher.isDispatching() || buffer.isInTransaction()) {
             return 0;
         }
         long room = Math.max(0, storageLimit() - buffer.stored());
@@ -85,11 +121,18 @@ public final class RecipeBufferComponent implements BlockEntityComponent.Staged 
     }
 
     public long extract(long amount) {
-        return live() && !RecipeLifecyclePublisher.isDispatching() ? buffer.extractEnergyLong(amount, false) : 0;
+        return extract(amount, false);
+    }
+
+    public long extract(long amount, boolean simulate) {
+        if (!live() || RecipeLifecyclePublisher.isDispatching() || buffer.isInTransaction()) {
+            return 0;
+        }
+        return buffer.extractEnergyLong(amount, simulate);
     }
 
     public long stored() {
-        return live() ? buffer.stored() : 0;
+        return live() ? buffer.committedAmount() : 0;
     }
 
     public long capacity() {
@@ -100,23 +143,27 @@ public final class RecipeBufferComponent implements BlockEntityComponent.Staged 
         if (!live()) {
             throw new IllegalStateException("Buffered hatch is not live");
         }
+        // Direct adapter leases do not pass through the recipe publication phase.
+        requireMutation();
+        return buffer.acquire();
+    }
+
+    LongEnergyBuffer.Lease reserve(UUID expected) {
+        if (!expected.equals(identity) || !live()) {
+            throw new IllegalStateException("Buffered resource host changed");
+        }
         return buffer.acquire();
     }
 
     public RecipeBufferSnapshot snapshot(boolean output) {
         if (!live()) {
-            return new RecipeBufferSnapshot(0, Long.MAX_VALUE);
+            return new RecipeBufferSnapshot(0, Long.MAX_VALUE, 0);
         }
         long limit = storageLimit();
         long stored = buffer.stored();
-        long amount = output ? Math
-                .min(Math.max(0, limit - stored), buffer.receivableNow()) : limit > 0 ? buffer.extractableNow() : 0;
-        long recovered = output ? Math.max(
-                0,
-                Math.min(Math.min(limit - stored, buffer.capacity() - stored), buffer.transferLimit())) :
-                limit > 0 ? Math
-                        .min(stored, buffer.transferLimit()) : 0;
-        return new RecipeBufferSnapshot(amount, amount < recovered ? owner.getLevel().getGameTime() + 1 : Long.MAX_VALUE);
+        long amount = output ? Math.min(Math.max(0, limit - stored), buffer.receivableNow()) : limit > 0 ? buffer.extractableNow() : 0;
+        long recovered = output ? Math.max(0, Math.min(Math.min(limit - stored, buffer.capacity() - stored), buffer.transferLimit())) : limit > 0 ? Math.min(stored, buffer.transferLimit()) : 0;
+        return new RecipeBufferSnapshot(amount, amount < recovered ? owner.getLevel().getGameTime() + 1 : Long.MAX_VALUE, stored);
     }
 
     /**
@@ -155,8 +202,12 @@ public final class RecipeBufferComponent implements BlockEntityComponent.Staged 
 
     @Override
     public void detach() {
-        recipeBufferChanged();
-        recipeBufferObservers.clear();
+        identity = UUID.randomUUID();
+        try {
+            recipeBufferChanged();
+        } finally {
+            recipeBufferObservers.clear();
+        }
     }
 
     public BlockEntity owner() {
@@ -182,8 +233,8 @@ public final class RecipeBufferComponent implements BlockEntityComponent.Staged 
 
     public void requireMutation() {
         checkMutation();
-        if (!restoring && owner.getLevel() instanceof ServerLevel) {
-            // Covers external transfers and leases, including rollback.
+        if (owner.getLevel() instanceof ServerLevel) {
+            // External adapters also mutate state outside recipe transactions.
             // Callbacks only enqueue a later capture, so no observer reads a live lease.
             recipeBufferChanged();
         }
@@ -191,7 +242,7 @@ public final class RecipeBufferComponent implements BlockEntityComponent.Staged 
 
     @Override
     public void save(CompoundTag tag, HolderLookup.Provider registries) {
-        tag.putLong(nbtKey, buffer.stored());
+        tag.putLong(nbtKey, buffer.committedAmount());
     }
 
     @Override
@@ -204,15 +255,13 @@ public final class RecipeBufferComponent implements BlockEntityComponent.Staged 
 
     @Override
     public PreparedLoad prepareLoad(CompoundTag tag, HolderLookup.Provider registries) {
+        validateLoad();
         owner.claimComponentRestore(this);
         long saved = Math.min(tag.getLong(nbtKey), savedAmountLimit);
         return new PreparedLoad(() -> {
-            restoring = true;
-            try {
-                buffer.loadPreservingExcess(saved);
-            } finally {
-                restoring = false;
-            }
+            validateLoad();
+            identity = UUID.randomUUID();
+            buffer.loadPreservingExcess(saved);
         }, () -> {
             if (owner.getLevel() instanceof ServerLevel) {
                 recipeBufferChanged();

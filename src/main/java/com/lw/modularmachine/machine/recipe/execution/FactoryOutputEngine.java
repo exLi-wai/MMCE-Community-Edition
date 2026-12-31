@@ -447,7 +447,7 @@ public final class FactoryOutputEngine {
             if (!runtime.current()) {
                 return Result.STALE;
             }
-            if (!additionalResources.current() || !runtime.versionsCurrent()) {
+            if (additionalResources == null || !additionalResources.current() || !runtime.versionsCurrent()) {
                 discardThread(threadId);
                 return Result.STALE;
             }

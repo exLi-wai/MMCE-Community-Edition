@@ -404,14 +404,7 @@ public final class WorldPoolNativeAtomicGameTests {
 
         private void cleanup() {
             var level = helper.getLevel();
-            for (var position : placed) {
-                if (level.getBlockEntity(position) instanceof MachineHatchBlockEntity hatch) {
-                    for (int slot = 0; slot < hatch.resources().inventory().getSlots(); slot++) {
-                        hatch.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
-                    }
-                }
-                level.removeBlock(position, false);
-            }
+            NativeResourceFixtures.removeBlocks(level, placed);
             poolInput.restore(level);
             poolOutput.restore(level);
         }

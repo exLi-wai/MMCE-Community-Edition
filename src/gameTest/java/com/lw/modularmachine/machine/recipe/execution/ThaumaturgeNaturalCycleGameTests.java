@@ -1,6 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.ModularMachine;
+import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
@@ -560,7 +561,7 @@ public final class ThaumaturgeNaturalCycleGameTests {
             }
             var level = helper.getLevel();
             for (var position : placed) {
-                if (level.getBlockEntity(position) instanceof MachineHatchBlockEntity hatch) {
+                if (level.getBlockEntity(position) instanceof MachineHatchBlockEntity hatch && hatch.resources().kind().resource() == ResourceType.ITEM) {
                     for (int slot = 0; slot < hatch.resources().inventory().getSlots(); slot++) {
                         hatch.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
                     }

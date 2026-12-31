@@ -289,6 +289,10 @@ public final class RecipeResourceRegressionGameTests {
                 {"tools":[{"row":1,"durability":2}]}
                 """));
         var recipe = decode(helper, source);
+        var exact = source.deepCopy();
+        exact.getAsJsonArray("inputs").get(1).getAsJsonObject().remove("match");
+        helper.assertFalse(RecipeItemPayments.available(original, decode(helper, exact), 1, true),
+                "An exact tool row must still reject the named pickaxe");
         var cursor = RecipeItemPayments.beginAllocation(original, recipe, 1, true);
         RecipeItemInputAllocation allocation;
         try {
@@ -297,7 +301,7 @@ public final class RecipeResourceRegressionGameTests {
             helper.assertFalse(cursor.complete(), "One setup step cannot publish a partial payment allocation");
             cursor.advance(8192);
             helper.assertTrue(cursor.complete(), "Selected joint payment proof completed");
-            allocation = cursor.allocation().orElseThrow();
+            allocation = cursor.allocation().orElseThrow(() -> new IllegalStateException("Item-only tool row did not match the named pickaxe"));
             helper.assertTrue(allocation.paymentWitness() != null, "Joint proof retains its selected payment witness");
         } finally {
             cursor.close();
@@ -692,6 +696,10 @@ public final class RecipeResourceRegressionGameTests {
     }
 
     public static RecipeExecutionTicket build(GameTestHelper helper, boolean factory) {
+        return build(helper, factory, MACHINE);
+    }
+
+    public static RecipeExecutionTicket build(GameTestHelper helper, boolean factory, ResourceLocation machine) {
         var level = helper.getLevel();
         var origin = helper.absolutePos(new BlockPos(7, 5, 7));
         level.setBlockAndUpdate(
@@ -708,9 +716,9 @@ public final class RecipeResourceRegressionGameTests {
         }
         var owner = (StructureService.StructureSubject) level.getBlockEntity(origin);
         if (owner instanceof FactoryControllerBlockEntity controller) {
-            controller.bindMachine(MACHINE);
+            controller.bindMachine(machine);
         } else {
-            ((MachineControllerBlockEntity) owner).bindMachine(MACHINE);
+            ((MachineControllerBlockEntity) owner).bindMachine(machine);
         }
         for (int i = 0; i < 200 && RecipeExecutionTicket.capture(owner).isEmpty(); i++) {
             StructureService.advance(level, 512, 64, 50_000_000L);

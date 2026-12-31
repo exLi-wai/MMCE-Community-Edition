@@ -117,4 +117,11 @@ public final class ResourcePlanningSequence implements RecipeResourcePlanning {
             current = null;
         }
     }
+
+    public RecipeSearchResource.FailureProof failureProof() {
+        if (current instanceof RecipeSearchResource.FailureWitness witness) {
+            return witness.failureProof();
+        }
+        return null;
+    }
 }

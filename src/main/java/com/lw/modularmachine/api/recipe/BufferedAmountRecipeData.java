@@ -11,6 +11,7 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.PrimitiveCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.function.LongUnaryOperator;
 
@@ -129,7 +130,15 @@ public record BufferedAmountRecipeData(
                                         .forGetter(BufferedAmountRecipeData::perTickInputs),
                                 ROWS.optionalFieldOf(outputField + "_per_tick", List.of())
                                         .forGetter(BufferedAmountRecipeData::perTickOutputs))
-                        .apply(instance, BufferedAmountRecipeData::new));
+                        .apply(instance, BufferedAmountRecipeData::new))
+                .validate(data -> {
+                    try {
+                        data.checkTotals();
+                        return DataResult.success(data);
+                    } catch (ArithmeticException overflow) {
+                        return DataResult.error(() -> "Buffered amount exceeds long for one selector");
+                    }
+                });
     }
 
     public static MapCodec<BufferedAmountRecipeData> inputCodec(String field) {
@@ -140,7 +149,20 @@ public record BufferedAmountRecipeData(
     }
 
     public BufferedAmountRecipeData scaled(int instances) {
-        return mapAmounts(value -> Math.multiplyExact(value, instances));
+        var scaled = mapAmounts(value -> Math.multiplyExact(value, instances));
+        scaled.checkTotals();
+        return scaled;
+    }
+
+    private void checkTotals() {
+        for (var rows : List.of(inputs, outputs, perTickInputs, perTickOutputs)) {
+            if (rows.size() > 1) {
+                var totals = new HashMap<String, Long>();
+                for (var row : rows) {
+                    totals.merge(row.selector(), row.amount(), Math::addExact);
+                }
+            }
+        }
     }
 
     public BufferedAmountRecipeData mapAmounts(LongUnaryOperator values) {

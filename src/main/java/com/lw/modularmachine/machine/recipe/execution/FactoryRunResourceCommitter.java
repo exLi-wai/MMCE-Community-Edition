@@ -46,11 +46,13 @@ public final class FactoryRunResourceCommitter {
         }
         var resources = RecipeTickResources.prepare(factory, run, List.of(run));
         if (resources.status() != RecipeTickResources.Status.READY) {
-            var result = FactoryRunResourceResult.from(resources.status());
-            if (resources.shortage() != null) {
-                return applyResourceFailure(factory, threadId, run, level.getGameTime(), result, resources);
+            try (resources) {
+                var result = FactoryRunResourceResult.from(resources.status());
+                if (resources.shortage() != null) {
+                    return applyResourceFailure(factory, threadId, run, level.getGameTime(), result, resources);
+                }
+                return result;
             }
-            return result;
         }
         var beforeTick = run;
         var energyTicket = resources.inputTicket();

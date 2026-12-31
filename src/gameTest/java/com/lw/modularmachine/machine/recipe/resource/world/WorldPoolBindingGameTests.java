@@ -17,6 +17,7 @@ import com.lw.modularmachine.registry.MachineRegistries;
 
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.EntityBlock;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -31,11 +32,14 @@ import java.util.Set;
 @PrefixGameTestTemplate(false)
 public final class WorldPoolBindingGameTests {
 
+    // The pool scans exact block positions, not the typed item-bus fallback.
+    private static final ResourceLocation MACHINE = ResourceLocation.parse("mmcece:test_world_pool_binding");
+
     private WorldPoolBindingGameTests() {}
 
     @GameTest(template = "empty16", timeoutTicks = 100)
     public static void startupReusesItsChosenPoolAcrossTickAndFeChanges(GameTestHelper helper) {
-        var initial = RecipeResourceRegressionGameTests.build(helper, false);
+        var initial = RecipeResourceRegressionGameTests.build(helper, false, MACHINE);
         clearStartupItems(initial);
         helper.runAfterDelay(2, () -> {
             settle(helper, initial.owner());
@@ -95,7 +99,7 @@ public final class WorldPoolBindingGameTests {
 
     @GameTest(template = "empty16")
     public static void replacedPoolIsRejectedWithoutOpeningAnAlternative(GameTestHelper helper) {
-        var initial = RecipeResourceRegressionGameTests.build(helper, false);
+        var initial = RecipeResourceRegressionGameTests.build(helper, false, MACHINE);
         clearStartupItems(initial);
         var source = initial.forRecipeHatches(Set.of());
         assertHatchPresent(helper, source, false);
@@ -122,7 +126,7 @@ public final class WorldPoolBindingGameTests {
 
     @GameTest(template = "empty16")
     public static void finishRetainsItsWitnessAndRejectsAReplacedRangeHatch(GameTestHelper helper) {
-        var initial = RecipeResourceRegressionGameTests.build(helper, false);
+        var initial = RecipeResourceRegressionGameTests.build(helper, false, MACHINE);
         clearStartupItems(initial);
         var source = RecipeExecutionTicket.captureOutputs(initial.owner()).orElseThrow().forRecipeHatches(Set.of());
         assertHatchPresent(helper, source, true);
@@ -200,7 +204,7 @@ public final class WorldPoolBindingGameTests {
         var block = MachineRegistries.HATCHES.get(output ? "item_output_bus_normal" : "item_input_bus_normal").get();
         var positions = ticket.componentPositions(block);
         helper.assertTrue(
-                positions.size() == 1,
+                positions.size() == 1 && ticket.indexedComponentCandidates(block).hasNext(),
                 "The captured machine definition must expose exactly one selected range hatch; found=" + positions
                         .size() + ", block=" + block + ", machine=" + ticket.owner().structureMachineId());
     }

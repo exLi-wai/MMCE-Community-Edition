@@ -301,13 +301,19 @@ public final class MeteorExecution {
 
         @Override
         public boolean current() {
-            return ticket.sameTickStampCurrent() && ticket.dependenciesCurrent() && selected.placements.stream()
-                    .allMatch(placement -> placement.selector().equals(ticket.componentSelector(placement.position()))) && selected.current();
+            return bindingCurrent() && ticket.dependenciesCurrent() && selected.current();
+        }
+
+        private boolean bindingCurrent() {
+            return ticket.sameTickStampCurrent() && selected.placements.stream()
+                    .allMatch(placement -> placement.selector().equals(ticket.componentSelector(placement.position())));
         }
 
         @Override
         public void acquire() {
-            if (!current()) {
+            // Native output slots are already reserved by this transaction. Recheck the
+            // owner, selector and physical launch sites without re-entering those slots.
+            if (!bindingCurrent()) {
                 throw new IllegalStateException("Stale meteor output selection");
             }
             selected.acquire();

@@ -1,6 +1,7 @@
 package com.lw.modularmachine.machine.recipe.resource;
 
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
+import com.lw.modularmachine.api.recipe.resource.RecipeResourceType;
 import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredHatch;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Resource-specific server strategies; each stage has its own narrow contract.
@@ -78,6 +80,14 @@ public final class RecipeResourceExecution {
 
         /** Budgeted preparation for deterministic debits specified by frozen data. */
         Preparation prepare(RecipeExecutionTicket ticket, List<D> frozenData);
+
+        default boolean required(RecipeResourceType<D> type, D data) {
+            return type.hasInputs(data);
+        }
+
+        default RecipeResourcePlanning admission(Supplier<RecipeExecutionTicket> fresh, D data, int instances, Freeze<D> freeze) {
+            return prepare(fresh.get(), List.of(freeze.freeze(data, instances)));
+        }
 
         /**
          * Paid preparation retains the same frozen run's sampling identity across

@@ -737,7 +737,8 @@ public final class StartupFluidBudgetGameTests {
             String hatch = switch (index) {
                 case 0 -> "item_input_bus_normal";
                 case 1 -> "item_output_bus_normal";
-                default -> "fluid_input_hatch_normal";
+                // The 1,100 mB sentinel must fit without bypassing the tank's capacity.
+                default -> "fluid_input_hatch_reinforced";
             };
             level.setBlockAndUpdate(position, MachineRegistries.HATCHES.get(hatch).get().defaultBlockState());
             hatches.add((MachineHatchBlockEntity) level.getBlockEntity(position));

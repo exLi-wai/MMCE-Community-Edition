@@ -36,6 +36,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -277,11 +278,18 @@ public final class ResourceDefinitionFreezeBudgetGameTests {
                         "Keyed maps ran as one unit or changed the synchronous native replacement");
             }
             for (String field : KEYED_TABLES) {
-                var amounts = definition.getCompound(field);
-                helper.assertTrue(amounts.size() == 64, "Keyed freezing lost a distinct source key");
+                // The native codec accepts a map but always writes routed rows.
+                var rows = definition.getList(field, Tag.TAG_COMPOUND);
+                var amounts = new HashMap<String, Long>();
+                for (var tag : rows) {
+                    var row = (CompoundTag) tag;
+                    helper.assertTrue(row.getString("selector").isEmpty(), "Freezing assigned a selector to an unrouted key");
+                    amounts.put(row.getString("key"), row.getLong("amount"));
+                }
+                helper.assertTrue(rows.size() == 64 && amounts.size() == 64, "Keyed freezing lost a distinct source key");
                 for (int key = 0; key < 64; key++) {
                     helper.assertTrue(
-                            amounts.getLong("mmcece_test:key_" + key) == 3L * (key + 1),
+                            amounts.getOrDefault("mmcece_test:key_" + key, 0L) == 3L * (key + 1),
                             "Keyed freezing skipped or repeated instance scaling");
                 }
             }

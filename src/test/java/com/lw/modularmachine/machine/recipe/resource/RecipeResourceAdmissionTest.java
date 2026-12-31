@@ -1,14 +1,57 @@
 package com.lw.modularmachine.machine.recipe.resource;
 
+import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData;
+import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData.Amount;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
+import com.lw.modularmachine.api.recipe.resource.RecipeResources;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
+
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
+import net.neoforged.fml.loading.LoadingModList;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class RecipeResourceAdmissionTest {
+
+    @Test
+    void scalarAdmissionReadsAtMostOneRowPerUnitOfWork() {
+        if (LoadingModList.get() == null) {
+            LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
+        }
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        var ticket = mock(RecipeExecutionTicket.class);
+        when(ticket.refreshForResourcePreparation()).thenReturn(Optional.of(ticket));
+        var reads = new AtomicInteger();
+        var row = mock(Amount.class);
+        when(row.selector()).thenReturn("feed");
+        when(row.amount()).thenAnswer(call -> {
+            reads.incrementAndGet();
+            return 3L;
+        });
+        when(row.withAmount(6L)).thenReturn(new Amount(6, "feed"));
+        var data = new BufferedAmountRecipeData(List.of(), List.of(), Collections.nCopies(1024, row), List.of());
+        var resources = new RecipeResources(List.of(new RecipeResources.Entry<>(RecipeResourceDefinitions.MANA, data)));
+        try (var probe = RecipeResourceExecutionRegistry.prepareAdmission(ticket, resources, 2)) {
+            for (int unit = 0; unit < 1040 && reads.get() < 1024; unit++) {
+                int before = reads.get();
+                probe.advance(1);
+                assertTrue(reads.get() - before <= 1, "Rows read for one unit: " + (reads.get() - before));
+            }
+            assertEquals(1024, reads.get());
+        }
+    }
 
     private static PreparedRecipeResource unacquired(AtomicInteger rollbacks) {
         return new PreparedRecipeResource() {

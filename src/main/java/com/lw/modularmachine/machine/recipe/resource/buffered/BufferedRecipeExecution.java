@@ -1,5 +1,7 @@
 package com.lw.modularmachine.machine.recipe.resource.buffered;
 
+import com.lw.modularmachine.ModularMachine;
+import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData;
 import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData.Amount;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceType;
@@ -23,6 +25,7 @@ import java.math.BigInteger;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -31,67 +34,92 @@ import java.util.Optional;
 import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.UUID;
 import java.util.function.Function;
-import java.util.function.LongFunction;
 import java.util.function.LongPredicate;
 import java.util.function.Supplier;
-import java.util.function.ToLongFunction;
 
 /** Aggregates a paid phase over distinct compatible local buffers. */
 public final class BufferedRecipeExecution<D> {
 
     private final RecipeResourceType<D> type;
+    private final RecipeResourceExecution.Tick<D> tick;
+
     private final Supplier<Set<? extends Block>> blocks;
-    private final ToLongFunction<D> quantity;
+    private final Supplier<Set<? extends Block>> outputs;
     private final Function<D, List<Amount>> inputRows;
     private final Function<D, List<Amount>> outputRows;
     private final LongPredicate supported;
-    private final Supplier<Set<? extends Block>> outputs;
-    private final ToLongFunction<D> outputQuantity;
+    private final Function<D, BufferedAmountRecipeData> scalar;
 
-    public BufferedRecipeExecution(RecipeResourceType<D> type, Supplier<Set<? extends Block>> blocks, ToLongFunction<D> quantity, LongPredicate supported, Function<D, List<Amount>> inputRows) {
-        this(type, blocks, quantity, supported, Set::of, ignored -> 0, inputRows, ignored -> List.of());
+    /** Scalar ports include per-tick routes in admission. */
+    public static BufferedRecipeExecution<BufferedAmountRecipeData> scalar(RecipeResourceType<BufferedAmountRecipeData> type, Supplier<Set<? extends Block>> inputs, Supplier<Set<? extends Block>> outputs) {
+        return new BufferedRecipeExecution<>(type, inputs, outputs, BufferedAmountRecipeData::inputs, BufferedAmountRecipeData::outputs,
+                amount -> amount >= 0, BufferedTickPlanning.tick(type, inputs, outputs), Function.identity());
     }
 
-    public BufferedRecipeExecution(RecipeResourceType<D> type, Supplier<Set<? extends Block>> blocks, ToLongFunction<D> quantity, LongPredicate supported, Supplier<Set<? extends Block>> outputs, ToLongFunction<D> outputQuantity, Function<D, List<Amount>> inputRows, Function<D, List<Amount>> outputRows) {
+    static <D> BufferedRecipeExecution<D> inputOnly(RecipeResourceType<D> type, Supplier<Set<? extends Block>> blocks,
+                                                    Function<D, List<Amount>> rows, LongPredicate supported) {
+        return new BufferedRecipeExecution<>(type, blocks, Set::of, rows, ignored -> List.of(), supported);
+    }
+
+    BufferedRecipeExecution(RecipeResourceType<D> type, Supplier<Set<? extends Block>> blocks, Supplier<Set<? extends Block>> outputs,
+                            Function<D, List<Amount>> inputRows, Function<D, List<Amount>> outputRows, LongPredicate supported) {
+        this(type, blocks, outputs, inputRows, outputRows, supported, RecipeResourceExecution.noTick("Unsupported scalar tick resource " + type.id()), null);
+    }
+
+    private BufferedRecipeExecution(RecipeResourceType<D> type, Supplier<Set<? extends Block>> blocks, Supplier<Set<? extends Block>> outputs,
+                                    Function<D, List<Amount>> inputRows, Function<D, List<Amount>> outputRows, LongPredicate supported,
+                                    RecipeResourceExecution.Tick<D> tick, Function<D, BufferedAmountRecipeData> scalar) {
         this.type = type;
         this.blocks = blocks;
-        this.quantity = quantity;
-        this.supported = supported;
         this.outputs = outputs;
-        this.outputQuantity = outputQuantity;
         this.inputRows = inputRows;
         this.outputRows = outputRows;
+        this.supported = supported;
+        this.tick = tick;
+        this.scalar = scalar;
     }
 
     public RecipeResourceType<D> type() {
         return type;
     }
 
-    public void register(Mods dependency, LongFunction<D> frozenData) {
-        register(
-                dependency,
-                (data, instances) -> frozenData.apply(Math.multiplyExact(quantity.applyAsLong(data), instances)));
-    }
-
     public void register(Mods dependency, RecipeResourceExecution.Freeze<D> freeze) {
-        RecipeResourceExecutionRegistry.registerPlannedStart(
-                type,
-                input -> new RowsPlan(
-                        input.ticket(),
-                        List.of(input.data()).iterator(),
-                        outputRows,
-                        input.instances(),
-                        Flow.OUTPUT),
-                this::prepareStart,
-                BufferedTickPlanning.tick(type, blocks, outputs),
-                this::prepareFinish,
-                freeze,
-                (data, registries) -> {
+        RecipeResourceExecutionRegistry.registerPlannedStart(type,
+                input -> new RowsPlan(input.ticket(), List.of(input.data()).iterator(), outputRows, input.instances(), Flow.OUTPUT),
+                plannedStart(), tick, this::prepareFinish, freeze, (data, registries) -> {
                     if (!dependency.isLoaded()) {
                         throw new IllegalArgumentException(type.id() + " requires " + dependency.modid);
                     }
                 });
+    }
+
+    private RecipeResourceExecution.PlannedStart<D> plannedStart() {
+        if (scalar == null) {
+            return this::prepareStart;
+        }
+        return new RecipeResourceExecution.PlannedStart<>() {
+
+            @Override
+            public boolean required(RecipeResourceType<D> descriptor, D data) {
+                return needsStart(data);
+            }
+
+            @Override
+            public RecipeResourcePlanning admission(Supplier<RecipeExecutionTicket> fresh, D data, int instances, RecipeResourceExecution.Freeze<D> freeze) {
+                return new RowsPlan(fresh.get(), List.of(data).iterator(), inputRows, instances, Flow.INPUT);
+            }
+
+            @Override
+            public RecipeResourceExecution.Preparation prepare(RecipeExecutionTicket ticket, List<D> frozenData) {
+                return prepareStart(ticket, frozenData);
+            }
+        };
+    }
+
+    private boolean needsStart(D data) {
+        return !inputRows.apply(data).isEmpty() || tick.required(data);
     }
 
     private RecipeResourceExecution.Preparation prepareStart(RecipeExecutionTicket ticket, List<D> inputs) {
@@ -111,7 +139,7 @@ public final class BufferedRecipeExecution<D> {
         return CandidateRecipeResource.planned(
                 catalog,
                 type,
-                data -> quantity.applyAsLong(data) != 0,
+                this::needsStart,
                 RecipeResourceExecution.Output.class,
                 this::inputs,
                 this::outputs);
@@ -125,17 +153,35 @@ public final class BufferedRecipeExecution<D> {
         return new RowsPlan(ticket, List.of(data).iterator(), outputRows, 1, Flow.OUTPUT);
     }
 
-    private final class RowsPlan implements RecipeResourceExecution.Output {
+    // Route witnesses are checked before debits, including when both refer to the same port.
+    private enum Stage {
+        TICK_INPUT,
+        TICK_OUTPUT,
+        TRANSFER
+    }
+
+    private record Group(Stage stage, String selector) implements Comparable<Group> {
+
+        @Override
+        public int compareTo(Group other) {
+            int order = stage.compareTo(other.stage);
+            return order == 0 ? selector.compareTo(other.selector) : order;
+        }
+    }
+
+    private final class RowsPlan implements RecipeResourceExecution.Output, RecipeSearchResource.FailureWitness {
 
         private final RecipeExecutionTicket source;
         private final Iterator<D> declarations;
         private final Function<D, List<Amount>> rows;
         private final int instances;
         private final Flow flow;
-        private final Map<String, Long> totals = new TreeMap<>();
+        private final Map<Group, Long> totals = new TreeMap<>();
+        private Stage stage = Stage.TRANSFER;
+        private D declaration;
         private final List<SelectionPlan> plans = new ArrayList<>();
         private Iterator<Amount> row = Collections.emptyIterator();
-        private Iterator<Map.Entry<String, Long>> groups;
+        private Iterator<Map.Entry<Group, Long>> groups;
         private SelectionPlan active;
         private Status status = Status.PENDING;
 
@@ -165,12 +211,24 @@ public final class BufferedRecipeExecution<D> {
                     if (row.hasNext()) {
                         var value = row.next();
                         try {
-                            totals.merge(value.selector(), Math.multiplyExact(value.amount(), instances), Math::addExact);
+                            totals.merge(new Group(stage, value.selector()), Math.multiplyExact(value.amount(), instances), Math::addExact);
                         } catch (ArithmeticException overflow) {
                             status = Status.REJECTED;
                         }
+                    } else if (stage == Stage.TICK_INPUT) {
+                        stage = Stage.TICK_OUTPUT;
+                        row = scalar.apply(declaration).perTickOutputs().iterator();
+                    } else if (stage == Stage.TICK_OUTPUT) {
+                        stage = Stage.TRANSFER;
+                        row = rows.apply(declaration).iterator();
                     } else if (declarations.hasNext()) {
-                        row = rows.apply(declarations.next()).iterator();
+                        declaration = declarations.next();
+                        if (flow == Flow.INPUT && scalar != null && tick.required(declaration)) {
+                            stage = Stage.TICK_INPUT;
+                            row = scalar.apply(declaration).perTickInputs().iterator();
+                        } else {
+                            row = rows.apply(declaration).iterator();
+                        }
                     } else {
                         groups = totals.entrySet().iterator();
                     }
@@ -185,7 +243,9 @@ public final class BufferedRecipeExecution<D> {
                 } else if (groups.hasNext()) {
                     var group = groups.next();
                     used++;
-                    active = new SelectionPlan(source, group.getValue(), group.getKey(), flow);
+                    var key = group.getKey();
+                    var direction = key.stage() == Stage.TICK_OUTPUT ? Flow.OUTPUT : flow;
+                    active = new SelectionPlan(source, group.getValue(), key.selector(), direction, key.stage() != Stage.TRANSFER);
                     plans.add(active);
                 } else {
                     used++;
@@ -201,20 +261,33 @@ public final class BufferedRecipeExecution<D> {
                 return null;
             }
             var participants = new ArrayList<PreparedRecipeResource>();
-            for (var plan : plans) {
-                var participant = plan.prepared(ticket);
-                if (participant == null) {
-                    participants.forEach(value -> value.resolve(false));
-                    return null;
+            boolean transferred = false;
+            try {
+                for (var plan : plans) {
+                    var participant = plan.prepared(ticket);
+                    if (participant == null) {
+                        return null;
+                    }
+                    participants.add(participant);
                 }
-                participants.add(participant);
+                var batch = combine(participants);
+                transferred = true;
+                return batch;
+            } finally {
+                if (!transferred) {
+                    RecipeResourceTransaction.resolveAll(false, participants, PreparedRecipeResource::resolve);
+                }
             }
-            return combine(participants);
         }
 
         @Override
         public boolean searchCurrent(RecipeExecutionTicket ticket) {
             return status == Status.READY && plans.stream().allMatch(plan -> plan.searchCurrent(ticket));
+        }
+
+        @Override
+        public RecipeSearchResource.FailureProof failureProof() {
+            return active == null ? null : active.failureProof();
         }
 
         @Override
@@ -251,7 +324,7 @@ public final class BufferedRecipeExecution<D> {
 
             @Override
             public void publish() {
-                participants.forEach(PreparedRecipeResource::publish);
+                RecipeResourceTransaction.publishAll(participants, PreparedRecipeResource::publish, error -> ModularMachine.LOGGER.warn("Failed to notify committed buffered group", error));
             }
         };
     }
@@ -273,15 +346,68 @@ public final class BufferedRecipeExecution<D> {
     private record Change(Hatch hatch, long amount) {}
 
     private record Hatch(
+                         RecipeExecutionTicket source,
                          ServerLevel level,
                          LevelChunk chunk,
                          BlockPos position,
                          Block block,
-                         RecipeBufferComponent buffer) {
+                         RecipeBufferComponent buffer, RecipeResourceType<?> type, UUID identity, boolean output, String selector) {
 
         private boolean current() {
             var loaded = level.getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);
-            return loaded == chunk && chunk.getBlockState(position).is(block) && chunk.getBlockEntity(position) == buffer.owner() && !buffer.owner().isRemoved() && buffer.owner().getLevel() == level;
+            return loaded == chunk && chunk.getBlockState(position).is(block) && selector.equals(source.componentSelector(position)) && identity.equals(buffer.identity()) && RecipeBufferComponent.resolve(chunk.getBlockEntity(position), type, output) == buffer;
+        }
+    }
+
+    private record FailureContext(RecipeExecutionTicket source) implements RecipeSearchResource.FailureProof {
+
+        @Override
+        public boolean current() {
+            return source.preparationContextCurrent();
+        }
+    }
+
+    private record FailurePort(Hatch hatch, Flow flow, long amount, long stored) implements RecipeSearchResource.FailureProof {
+
+        @Override
+        public boolean current() {
+            return hatch.current() && flow.available(hatch.buffer()) == amount && hatch.buffer().stored() == stored;
+        }
+    }
+
+    private record MissingRoute(
+                                RecipeExecutionTicket source,
+                                ServerLevel level,
+                                BlockPos position,
+                                Block block,
+                                RecipeResourceType<?> type,
+                                boolean output,
+                                String selector)
+            implements RecipeSearchResource.FailureProof {
+
+        @Override
+        public boolean current() {
+            var chunk = level.getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);
+            if (chunk == null) {
+                return true;
+            }
+            if (!chunk.getBlockState(position).is(block) || !selector.equals(source.componentSelector(position))) {
+                return false;
+            }
+            var entity = chunk.getBlockEntity(position);
+            if (RecipeBufferComponent.differentPort(entity, type, output)) {
+                return true;
+            }
+            return RecipeBufferComponent.resolve(entity, type, output) == null;
+        }
+    }
+
+    private record BufferedFailureProof(List<RecipeSearchResource.FailureProof> checks)
+            implements RecipeSearchResource.FailureProof {
+
+        @Override
+        public boolean current() {
+            return checks.stream().allMatch(RecipeSearchResource.FailureProof::current);
         }
     }
 
@@ -293,33 +419,40 @@ public final class BufferedRecipeExecution<D> {
         }
     }
 
-    private final class SelectionPlan implements RecipeResourceExecution.Output {
+    private final class SelectionPlan implements RecipeResourceExecution.Output, RecipeSearchResource.FailureWitness {
 
         private final RecipeExecutionTicket source;
         private final String selector;
         private final Flow flow;
+        private final boolean routeOnly;
+        private Hatch route;
         private final List<Change> changes = new ArrayList<>();
         private final List<Observation> observations = new ArrayList<>();
         private final ArrayDeque<Observation> dirty = new ArrayDeque<>();
         private final PriorityQueue<Recovery> recoveries = new PriorityQueue<>();
         private final Set<RecipeBufferComponent> distinct = Collections.newSetFromMap(new IdentityHashMap<>());
+        private final Set<BlockPos> missingPositions = new HashSet<>();
+        private List<RecipeSearchResource.FailureProof> failureChecks;
         private Status status = Status.PENDING;
         private Iterator<? extends Block> blockTypes;
         private Iterator<Optional<BlockPos>> positions = Collections.emptyIterator();
         private Block block;
         private long remaining;
-        private long demand;
+        private final long demand;
         private BigInteger captured = BigInteger.ZERO;
-        private boolean summed;
         private boolean exhausted;
         private Iterator<Observation> allocation;
         private Selection selected;
+        private RecipeSearchResource.FailureProof failureProof;
 
         private final class Observation {
 
             private Hatch hatch;
             private final Runnable observer = this::changed;
             private long available;
+            private long stored;
+            private boolean mounted;
+            private int proofIndex = -1;
             private long recovery = Long.MAX_VALUE;
             private boolean queued;
 
@@ -334,26 +467,33 @@ public final class BufferedRecipeExecution<D> {
                 }
             }
 
-            private boolean capture() {
-                long previous = available;
-                var previousHatch = hatch;
+            private RecipeSearchResource.FailureProof snapshotProof() {
+                if (!mounted) {
+                    return new MissingRoute(source, hatch.level(), hatch.position(), hatch.block(), type, hatch.output(), selector);
+                }
+                return new FailurePort(hatch, flow, available, stored);
+            }
+
+            private void capture() {
                 captured = captured.subtract(BigInteger.valueOf(available));
                 if (!hatch.current()) {
                     var chunk = source.level().getChunkSource()
                             .getChunkNow(hatch.position().getX() >> 4, hatch.position().getZ() >> 4);
-                    if (chunk != null && chunk.getBlockState(hatch.position()).is(hatch.block()) && chunk.getBlockEntity(hatch.position()) instanceof RecipeBufferComponent.Host replacement) {
-                        hatch.buffer().unwatch(observer);
-                        hatch = new Hatch(source.level(), chunk, hatch.position(), hatch.block(), replacement.recipeBuffer());
+                    hatch.buffer().unwatch(observer);
+                    var replacement = captureHatch(chunk, hatch.position(), hatch.block());
+                    if (replacement != null) {
+                        hatch = replacement;
                     }
                 }
-                boolean current = hatch.current();
-                if (current) {
+                mounted = hatch.current();
+                if (mounted) {
                     // Detach clears subscriptions even if the very same entity is loaded again.
                     hatch.buffer().watch(observer);
                 }
-                var snapshot = current ? hatch.buffer()
-                        .snapshot(flow == Flow.OUTPUT) : new RecipeBufferComponent.RecipeBufferSnapshot(0, Long.MAX_VALUE);
+                var snapshot = mounted ? hatch.buffer()
+                        .snapshot(flow == Flow.OUTPUT) : new RecipeBufferComponent.RecipeBufferSnapshot(0, Long.MAX_VALUE, 0);
                 available = snapshot.amount();
+                stored = snapshot.stored();
                 captured = captured.add(BigInteger.valueOf(available));
                 recovery = snapshot.recoveryTick();
                 if (recovery != Long.MAX_VALUE) {
@@ -364,7 +504,15 @@ public final class BufferedRecipeExecution<D> {
                         }
                     }));
                 }
-                return previous != available || previousHatch != hatch;
+                // Capture the rejection witness with the port, once per budgeted
+                // observation. A refill replaces its slot without a second sweep.
+                if (proofIndex < 0) {
+                    beginFailureProof();
+                    proofIndex = failureChecks.size();
+                    failureChecks.add(snapshotProof());
+                } else {
+                    failureChecks.set(proofIndex, snapshotProof());
+                }
             }
 
             private void close() {
@@ -372,9 +520,10 @@ public final class BufferedRecipeExecution<D> {
             }
         }
 
-        private SelectionPlan(RecipeExecutionTicket source, long amount, String selector, Flow flow) {
+        private SelectionPlan(RecipeExecutionTicket source, long amount, String selector, Flow flow, boolean routeOnly) {
+            this.routeOnly = routeOnly;
             this.source = source;
-            this.remaining = amount;
+            this.demand = amount;
             this.selector = selector;
             this.flow = flow;
             if (amount < 0 || flow == Flow.INPUT && !supported.test(amount)) {
@@ -402,10 +551,6 @@ public final class BufferedRecipeExecution<D> {
         }
 
         private void step() {
-            if (!summed) {
-                summed = true;
-                demand = remaining;
-            }
             if (demand == 0) {
                 ready();
                 return;
@@ -421,9 +566,7 @@ public final class BufferedRecipeExecution<D> {
                 if (!dirty.isEmpty()) {
                     var observation = dirty.removeFirst();
                     observation.queued = false;
-                    if (observation.capture()) {
-                        changes.clear();
-                    }
+                    observation.capture();
                     refreshed = true;
                 }
             }
@@ -459,6 +602,11 @@ public final class BufferedRecipeExecution<D> {
                 if (!dirty.isEmpty() || !recoveries.isEmpty() && recoveries.peek().tick() <= source.level().getGameTime()) {
                     return;
                 }
+                beginFailureProof();
+                // Transfer exclusive ownership. Closing this plan must neither
+                // mutate the proof nor copy every captured port in the last step.
+                failureProof = new BufferedFailureProof(Collections.unmodifiableList(failureChecks));
+                failureChecks = null;
                 detachObservations();
                 status = Status.REJECTED;
                 return;
@@ -467,9 +615,20 @@ public final class BufferedRecipeExecution<D> {
         }
 
         private void ready() {
-            selected = new Selection(source, List.copyOf(changes), flow);
+            selected = new Selection(source, List.copyOf(changes), flow, route);
             detachObservations();
             status = Status.READY;
+        }
+
+        private Hatch captureHatch(LevelChunk chunk, BlockPos position, Block expected) {
+            if (chunk == null || !chunk.getBlockState(position).is(expected) || !selector.equals(source.componentSelector(position))) {
+                return null;
+            }
+            var buffer = RecipeBufferComponent.resolve(chunk.getBlockEntity(position), type, flow == Flow.OUTPUT);
+            if (buffer == null) {
+                return null;
+            }
+            return new Hatch(source, source.level(), chunk, position.immutable(), expected, buffer, type, buffer.identity(), flow == Flow.OUTPUT, selector);
         }
 
         private void captureCandidate() {
@@ -491,21 +650,45 @@ public final class BufferedRecipeExecution<D> {
                 return;
             }
             var chunk = source.level().getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);
-            if (chunk == null || !chunk.getBlockState(position).is(block) || !(chunk.getBlockEntity(position) instanceof RecipeBufferComponent.Host hatch) || !distinct.add(hatch.recipeBuffer())) {
+            var capturedHatch = captureHatch(chunk, position, block);
+            if (capturedHatch == null) {
+                rememberMissingRoute(position, block, chunk);
                 return;
             }
-            var capturedHatch = new Hatch(source.level(), chunk, position.immutable(), block, hatch.recipeBuffer());
-            if (!capturedHatch.current()) {
+            if (!distinct.add(capturedHatch.buffer())) {
                 return;
             }
             // Zero observations are part of an insufficiency proof, too.
+            if (routeOnly) {
+                route = capturedHatch;
+                ready();
+                return;
+            }
             var observation = new Observation(capturedHatch);
             observations.add(observation);
             observation.capture();
         }
 
+        private void beginFailureProof() {
+            if (failureChecks == null) {
+                failureChecks = new ArrayList<>();
+                failureChecks.add(new FailureContext(source));
+            }
+        }
+
+        private void rememberMissingRoute(BlockPos position, Block expected, LevelChunk chunk) {
+            if (chunk != null && !chunk.getBlockState(position).is(expected)) {
+                return;
+            }
+            if (missingPositions.add(position.immutable())) {
+                beginFailureProof();
+                failureChecks.add(new MissingRoute(source, source.level(), position.immutable(), expected, type, flow == Flow.OUTPUT, selector));
+            }
+        }
+
         private void detachObservations() {
             observations.forEach(Observation::close);
+            observations.clear();
             dirty.clear();
             recoveries.clear();
         }
@@ -513,9 +696,10 @@ public final class BufferedRecipeExecution<D> {
         @Override
         public void close() {
             detachObservations();
-            observations.clear();
             changes.clear();
             distinct.clear();
+            missingPositions.clear();
+            failureChecks = null;
             allocation = null;
             selected = null;
             status = Status.REJECTED;
@@ -531,7 +715,12 @@ public final class BufferedRecipeExecution<D> {
 
         @Override
         public boolean searchCurrent(RecipeExecutionTicket ticket) {
-            return status == Status.READY && selected != null && selected.witnessCurrent();
+            return status == Status.READY && selected != null && selected.witnessCurrent(ticket);
+        }
+
+        @Override
+        public RecipeSearchResource.FailureProof failureProof() {
+            return failureProof;
         }
     }
 
@@ -544,19 +733,25 @@ public final class BufferedRecipeExecution<D> {
         private boolean resolved;
         private boolean committed;
 
-        private Selection(RecipeExecutionTicket source, List<Change> changes, Flow flow) {
+        private final Hatch route;
+
+        private Selection(RecipeExecutionTicket source, List<Change> changes, Flow flow, Hatch route) {
+            this.route = route;
             this.source = source;
             this.changes = changes;
             this.flow = flow;
         }
 
         private boolean current(RecipeExecutionTicket ticket) {
-            return source.canRebindPreparation(ticket) && witnessCurrent();
+            return source.canRebindPreparation(ticket) && witnessCurrent(ticket);
         }
 
-        private boolean witnessCurrent() {
+        private boolean witnessCurrent(RecipeExecutionTicket ticket) {
+            if (route != null && (!route.current() || !route.selector().equals(ticket.componentSelector(route.position())))) {
+                return false;
+            }
             return !acquired && !resolved && changes.stream().allMatch(
-                    change -> change.hatch().current() && flow.available(change.hatch().buffer()) >= change.amount());
+                    change -> change.hatch().current() && change.hatch().selector().equals(ticket.componentSelector(change.hatch().position())) && flow.available(change.hatch().buffer()) >= change.amount());
         }
 
         private Batch bind(RecipeExecutionTicket ticket) {
@@ -583,13 +778,13 @@ public final class BufferedRecipeExecution<D> {
         @Override
         public void acquire() {
             ticket.requireServerThread();
-            if (!ticket.sameTickStampCurrent() || !selected.witnessCurrent()) {
+            if (!ticket.sameTickStampCurrent() || !selected.witnessCurrent(ticket)) {
                 throw new IllegalStateException("Stale buffered resource selection");
             }
             selected.acquired = true;
             var phase = transaction.phase();
             for (var change : selected.changes) {
-                var lease = phase.enlist(change.hatch().buffer().acquire(), LongEnergyBuffer.Lease::resolve);
+                var lease = phase.enlist(change.hatch().buffer().reserve(change.hatch().identity()), LongEnergyBuffer.Lease::resolve);
                 if (!selected.flow.apply(lease, change.amount())) {
                     throw new IllegalStateException("Buffered resource allocation changed before commit");
                 }
@@ -598,15 +793,12 @@ public final class BufferedRecipeExecution<D> {
 
         @Override
         public void resolve(boolean commit) {
-            if (selected.resolved) {
-                throw new IllegalStateException("Buffered resource selection already resolved");
+            if (selected.resolved || commit && !selected.acquired) {
+                throw new IllegalStateException("Invalid buffered resource resolution");
             }
-            try {
-                transaction.resolve(commit);
-            } finally {
-                selected.resolved = true;
-                selected.committed = commit;
-            }
+            selected.resolved = true;
+            transaction.resolve(commit);
+            selected.committed = commit;
         }
 
         @Override
@@ -615,9 +807,7 @@ public final class BufferedRecipeExecution<D> {
                 throw new IllegalStateException("Unresolved buffered resource selection");
             }
             if (selected.committed) {
-                for (var change : selected.changes) {
-                    change.hatch().buffer().owner().setChanged();
-                }
+                RecipeResourceTransaction.publishAll(selected.changes, change -> change.hatch().buffer().publish(), error -> ModularMachine.LOGGER.warn("Failed to notify committed buffer", error));
             }
         }
     }

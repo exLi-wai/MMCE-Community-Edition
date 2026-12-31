@@ -118,6 +118,56 @@ public final class RegistryTickOrderGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty16", timeoutTicks = 40)
+    public static void nonDestructiveRouteFailureWinsRegardlessOfRegistrationOrder(GameTestHelper helper) {
+        var statuses = List.of(
+                List.of(RecipeResourceExecution.TickStatus.INSUFFICIENT, RecipeResourceExecution.TickStatus.MISSING_OUTPUT),
+                List.of(RecipeResourceExecution.TickStatus.MISSING_OUTPUT, RecipeResourceExecution.TickStatus.INSUFFICIENT));
+        for (var order : statuses) {
+            var work = new TickOutputWork();
+            var runIds = List.of(UUID.randomUUID());
+            var result = RecipeResourceExecutionRegistry.prepareOrderedTick(
+                    work,
+                    40,
+                    runIds,
+                    work.resourceOrder(40, runIds, List.of(0, 1)),
+                    token -> attempt(order.get(token)));
+            helper.assertTrue(
+                    result.status() == RecipeResourceExecution.TickStatus.MISSING_OUTPUT,
+                    "Missing output was hidden by an insufficient resource in order " + order);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty16", timeoutTicks = 40)
+    public static void completedShortageWaitsForTheOtherResourceThenReturnsTheFailure(GameTestHelper helper) {
+        var work = new TickOutputWork();
+        var runIds = List.of(UUID.randomUUID());
+        var result = RecipeResourceExecutionRegistry.prepareOrderedTick(
+                work,
+                50,
+                runIds,
+                work.resourceOrder(50, runIds, List.of(0, 1)),
+                token -> token == 0 ? attempt(RecipeResourceExecution.TickStatus.INSUFFICIENT) : attempt(RecipeResourceExecution.TickStatus.PENDING));
+
+        helper.assertTrue(
+                result.status() == RecipeResourceExecution.TickStatus.PENDING,
+                "An unresolved resource must keep the batch in a non-destructive wait state");
+        helper.assertTrue(
+                work.resourceOrder(51, runIds, List.of(0, 1)).pending().equals(List.of(1)),
+                "The unfinished resource must retain its continuation");
+        var completed = RecipeResourceExecutionRegistry.prepareOrderedTick(
+                work,
+                51,
+                runIds,
+                work.resourceOrder(51, runIds, List.of(0, 1)),
+                token -> attempt(RecipeResourceExecution.TickStatus.INSUFFICIENT));
+        helper.assertTrue(
+                completed.status() == RecipeResourceExecution.TickStatus.INSUFFICIENT,
+                "Once both resources finish, the confirmed shortage must leave PENDING");
+        helper.succeed();
+    }
+
     private static RecipeResourceExecutionRegistry.TickAttempt attempt(RecipeResourceExecution.TickStatus status) {
         return new RecipeResourceExecutionRegistry.TickAttempt(
                 RecipeResourceDefinitions.ITEM,

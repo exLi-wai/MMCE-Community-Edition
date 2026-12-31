@@ -350,14 +350,7 @@ public final class StarlightNativeAtomicGameTests {
 
         private void cleanup() {
             var level = helper.getLevel();
-            for (var position : placed) {
-                if (level.getBlockEntity(position) instanceof MachineHatchBlockEntity hatch) {
-                    for (int slot = 0; slot < hatch.resources().inventory().getSlots(); slot++) {
-                        hatch.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
-                    }
-                }
-                level.removeBlock(position, false);
-            }
+            NativeResourceFixtures.removeBlocks(level, placed);
             var in = origin.offset(-2, 1, 1);
             var out = origin.offset(18, 1, 1);
             level.setChunkForced(in.getX() >> 4, in.getZ() >> 4, false);

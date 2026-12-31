@@ -696,6 +696,10 @@ public final class MachineRegistries {
         }
     }
 
+    public static @Nullable BlockEntry<? extends MMBaseBlock<?>, ?> tickingRecipeHatch(String path) {
+        return TICKING_RECIPE_HATCHES.get(path);
+    }
+
     public static @Nullable String controllerId(ResourceLocation machine) {
         return GROUPS.controllerId(machine);
     }

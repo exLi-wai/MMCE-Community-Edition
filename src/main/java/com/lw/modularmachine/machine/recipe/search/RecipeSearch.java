@@ -126,6 +126,8 @@ public final class RecipeSearch implements AutoCloseable {
     private final List<RecipeSearch> groupSearches = new ArrayList<>();
     private final List<RecipeStartPlan> groupPlans = new ArrayList<>();
     private final List<CompletedGroup> completedGroups = new ArrayList<>();
+    private final List<ResourceFailure> resourceFailures = new ArrayList<>();
+    private boolean hasGroupResourceEvidence;
     private final BitSet finishedGroups = new BitSet();
     private RecipeStartPlan groupBest;
     private int groupBestIndex = -1;
@@ -225,6 +227,7 @@ public final class RecipeSearch implements AutoCloseable {
                                   BitSet itemCandidates,
                                   int firstIndependentFluid,
                                   BitSet admitted,
+                                  List<ResourceFailure> resourceFailures,
                                   GroupDiagnostic diagnostic) {
 
         private void include(RecipeSelectionProof proof, int limit, boolean parallel, int firstRank) {
@@ -235,6 +238,8 @@ public final class RecipeSearch implements AutoCloseable {
     }
 
     private record GroupIndexContinuation(RecipeExecutionTicket ticket, IndexGroupState state) {}
+
+    record ResourceFailure(RecipeSearchResource.FailureProof proof, int rank) {}
 
     /**
      * Completed groups only. Exceeding a retention limit never truncates this
@@ -1075,7 +1080,10 @@ public final class RecipeSearch implements AutoCloseable {
 
     /** Only the outer search knows which other groups could beat a local result. */
     private Result bindChoice(Result result, int budget, long deadline) {
-        if (!ownsPendingInputs || result.status() != RecipePlanner.Status.SELECTED || choiceBound == selected || resources.startupItems == null && !ticket.hasPatternGateways()) {
+        if (!ownsPendingInputs || result.status() != RecipePlanner.Status.SELECTED || choiceBound == selected) {
+            return result;
+        }
+        if (resources.startupItems == null && !ticket.hasPatternGateways() && resourceFailures.isEmpty() && !hasGroupResourceEvidence) {
             return result;
         }
         int rank = catalog.recipes().rankOf(selected.recipe().id());
@@ -1091,20 +1099,25 @@ public final class RecipeSearch implements AutoCloseable {
         int used = result.workUsed();
         int count = groups == null ? 1 : groupSearches.size();
         while (choiceCursor < count && used < budget && (used == 0 || !deadlineReached(deadline))) {
-            int index = choiceCursor++;
-            if (groups == null) {
+            int index = choiceCursor;
+            int limit = index < groupBestIndex ? rank + 1 : rank;
+            var group = groups == null ? null : completedGroups.get(index);
+            // Each failed resource can have many ports. Bind one check per
+            // unit, even when a legacy global strategy disabled the item index.
+            boolean boundCheck = pendingChoice.includeNextFailure(group == null ? resourceFailures : group.resourceFailures(), limit);
+            addResourceWork(1);
+            used++;
+            if (boundCheck) {
+                continue;
+            }
+            choiceCursor++;
+            if (group == null) {
                 if (parallel || rank > filter.firstRank) {
                     pendingChoice.include(ticket, quantities, indexedItemCandidates, admittedRanks, parallel, rank);
                 }
             } else {
-                completedGroups.get(index).include(
-                        pendingChoice,
-                        index < groupBestIndex ? rank + 1 : rank,
-                        parallel && index == groupBestIndex,
-                        filter.firstRank);
+                group.include(pendingChoice, limit, parallel && index == groupBestIndex, filter.firstRank);
             }
-            addResourceWork(1);
-            used++;
         }
         if (choiceCursor < count) {
             return new Result(RecipePlanner.Status.BUDGET_EXHAUSTED, Optional.empty(), used);
@@ -1268,6 +1281,7 @@ public final class RecipeSearch implements AutoCloseable {
             var changedKeys = changedItemKeysDuringRetry(true);
             if (changedKeys != null) {
                 continueForChangedItemKeys(changedKeys);
+                retainResourceFailures(resourceRetry);
                 if (retryOriginal != null) {
                     retryOriginal.close();
                     retryOriginal = null;
@@ -1289,12 +1303,14 @@ public final class RecipeSearch implements AutoCloseable {
                     retryParentCursorAdvanced = true;
                 }
                 retryRecipeId = null;
+                retainResourceFailures(resourceRetry);
                 closeResourceRetry();
                 retryParentCursorAdvanced = false;
                 return new Result(RecipePlanner.Status.BUDGET_EXHAUSTED, Optional.empty(), used);
             }
             var original = retryOriginal;
             retryOriginal = null;
+            retainResourceFailures(resourceRetry);
             closeResourceRetry();
             retryRecipeId = null;
             selected = original;
@@ -1350,6 +1366,18 @@ public final class RecipeSearch implements AutoCloseable {
                 pendingInputs,
                 indexGroupState(),
                 groupSlotIndex);
+    }
+
+    private void retainResourceFailures(RecipeSearch child) {
+        if (child != null && !child.resourceFailures.isEmpty()) {
+            resourceFailures.addAll(child.resourceFailures);
+        }
+    }
+
+    private void recordResourceFailure(RecipeSearchResource.FailureProof proof, String recipeId) {
+        if (proof != null) {
+            resourceFailures.add(new ResourceFailure(proof, catalog.recipes().rankOf(recipeId)));
+        }
     }
 
     private boolean rejectUnavailableRetry() {
@@ -1869,6 +1897,7 @@ public final class RecipeSearch implements AutoCloseable {
                 return new Result(RecipePlanner.Status.BUDGET_EXHAUSTED, Optional.empty(), used);
             }
             if (checkedInputs.status() == RecipeResourcePlanning.Status.REJECTED) {
+                recordResourceFailure(resourceInputs.failureProof(), generic.candidate().id());
                 clearResourceInputs();
                 clearSelectedInputs();
                 session.rejectSelected();
@@ -1889,6 +1918,7 @@ public final class RecipeSearch implements AutoCloseable {
                 return new Result(RecipePlanner.Status.BUDGET_EXHAUSTED, Optional.empty(), used);
             }
             if (planned.status() == RecipeResourcePlanning.Status.REJECTED) {
+                recordResourceFailure(resourcePlans.failureProof(), generic.candidate().id());
                 clearResourceInputs();
                 clearResourcePlans();
                 clearSelectedInputs();
@@ -2362,6 +2392,9 @@ public final class RecipeSearch implements AutoCloseable {
                 allDiagnosticRolesPresent = catalog.allDiagnosticRolesPresent(groupSearch.screeningRequirements, filter);
             }
             boolean retainedIndex = "RETAINED".equals(groupSearch.retention);
+            if (!groupSearch.resourceFailures.isEmpty()) {
+                hasGroupResourceEvidence = true;
+            }
             completedGroups.set(
                     groupCursor,
                     new CompletedGroup(
@@ -2370,6 +2403,7 @@ public final class RecipeSearch implements AutoCloseable {
                             retainedIndex && groupSearch.quantities != null ? groupSearch.indexedItemCandidates : null,
                             groupSearch.firstIndependentFluid(),
                             retainedIndex ? groupSearch.admittedRanks : new BitSet(),
+                            List.copyOf(groupSearch.resourceFailures),
                             groupSearch.diagnostic(groupCursor)));
             if (result.plan().isEmpty()) {
                 completedGroupWork += groupSearch.totalWork();

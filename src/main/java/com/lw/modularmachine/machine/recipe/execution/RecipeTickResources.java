@@ -20,7 +20,8 @@ record RecipeTickResources(
                            Status status,
                            EnergyTickPlanning.Result energy,
                            RecipeResourceExecutionRegistry.Prepared additional,
-                           ResourceFailure shortage) {
+                           ResourceFailure shortage)
+        implements AutoCloseable {
 
     enum Status {
         READY,
@@ -44,14 +45,15 @@ record RecipeTickResources(
     static RecipeTickResources prepare(StructureSubject owner, Object context, List<FrozenRecipeRun> runs) {
         var energy = EnergyTickPlanning.prepare(owner, context, runs);
         var status = energyStatus(energy);
-        if (status != Status.READY) {
-            return new RecipeTickResources(
-                    status,
-                    energy,
-                    null,
-                    status == Status.WAITING_ENERGY ? ResourceFailure.ENERGY : null);
+        if (status != Status.READY && status != Status.WAITING_ENERGY) {
+            return new RecipeTickResources(status, energy, null, null);
         }
+        // A shortage can discard an already paid run. All output routes must be
+        // clear and all pending work finished before making that decision.
         var tick = RecipeResourceExecutionRegistry.prepareTick(owner, runs);
+        if (status == Status.WAITING_ENERGY && (tick.status() == TickStatus.READY || tick.status() == TickStatus.INSUFFICIENT)) {
+            return new RecipeTickResources(status, energy, tick.prepared(), ResourceFailure.ENERGY);
+        }
         var type = tick.resource();
         boolean fluid = type == RecipeResourceDefinitions.FLUID;
         boolean chemical = type == RecipeResourceDefinitions.CHEMICAL;
@@ -60,9 +62,24 @@ record RecipeTickResources(
             case STALE -> Status.STALE;
             case PENDING -> Status.PENDING;
             case OUTPUT_BLOCKED -> Status.OUTPUT_BLOCKED;
-            case MISSING_INPUT -> fluid ? Status.MISSING_FLUID_INPUT : chemical ? Status.MISSING_CHEMICAL_INPUT : Status.MISSING_RESOURCE_INPUT;
-            case MISSING_OUTPUT -> type == RecipeResourceDefinitions.ITEM ? Status.OUTPUT_BLOCKED : fluid ? Status.MISSING_FLUID_OUTPUT : Status.MISSING_CHEMICAL_OUTPUT;
-            case INSUFFICIENT -> fluid ? Status.WAITING_FLUID : chemical ? Status.WAITING_CHEMICAL : Status.WAITING_RESOURCE;
+            case MISSING_INPUT -> {
+                if (fluid) {
+                    yield Status.MISSING_FLUID_INPUT;
+                }
+                yield chemical ? Status.MISSING_CHEMICAL_INPUT : Status.MISSING_RESOURCE_INPUT;
+            }
+            case MISSING_OUTPUT -> {
+                if (fluid) {
+                    yield Status.MISSING_FLUID_OUTPUT;
+                }
+                yield chemical ? Status.MISSING_CHEMICAL_OUTPUT : Status.OUTPUT_BLOCKED;
+            }
+            case INSUFFICIENT -> {
+                if (fluid) {
+                    yield Status.WAITING_FLUID;
+                }
+                yield chemical ? Status.WAITING_CHEMICAL : Status.WAITING_RESOURCE;
+            }
         };
         var shortage = tick.status() == TickStatus.INSUFFICIENT ? ResourceFailure.of(type.resourceType()) : null;
         return new RecipeTickResources(status, energy, tick.prepared(), shortage);
@@ -91,10 +108,31 @@ record RecipeTickResources(
     }
 
     boolean stillUnavailable(StructureSubject owner, List<FrozenRecipeRun> runs) {
-        if (shortage == ResourceFailure.ENERGY) {
-            return inputTicket() != null && RecipeCommitGuard.validate(inputTicket());
+        if (shortage == null || shortage == ResourceFailure.ENERGY && inputTicket() == null) {
+            return false;
+        }
+        if (!energy.outputs().current(inputTicket())) {
+            return false;
+        }
+        if (additional != null) {
+            return additional.current();
         }
         return RecipeResourceExecutionRegistry.stillUnavailable(owner, runs, shortage.type());
+    }
+
+    /** Only a ready attempt transfers the prepared participants to the payment transaction. */
+    @Override
+    public void close() {
+        if (status == Status.READY) {
+            return;
+        }
+        try {
+            energy.outputs().resolve(false);
+        } finally {
+            if (additional != null) {
+                additional.resolve(false);
+            }
+        }
     }
 
     static final class EnergyInputs {

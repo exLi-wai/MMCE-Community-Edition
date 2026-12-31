@@ -10,8 +10,10 @@ import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Internal final choice fence. A fresh debit witness alone says nothing about a
@@ -48,6 +50,9 @@ public final class RecipeSelectionProof {
     private final Object patternChoice;
     private final Map<Integer, PhysicalGroup> shared = new LinkedHashMap<>();
     private final List<PhysicalGroup> retries = new ArrayList<>();
+    private final Set<RecipeSearchResource.FailureProof> resourceExclusions = new LinkedHashSet<>();
+    private int failureCursor;
+    private int checkCursor;
     private PhysicalGroup pendingParallel;
     private int parallelRank;
     private boolean strictRoot;
@@ -83,7 +88,10 @@ public final class RecipeSelectionProof {
             group = new PhysicalGroup(ticket);
             retries.add(group);
         }
-        if (quantities == null) {
+        if (quantities == null || index == null || itemCandidates == null || admitted == null) {
+            // External global search strategies own the item enumeration. Keep a
+            // strict dependency fence for that view and attach typed resource
+            // failures separately, without attempting to read an absent index.
             group.strict = true;
             return;
         }
@@ -100,7 +108,7 @@ public final class RecipeSelectionProof {
             group.tankCandidates.set(rankLimit);
             // Only the winning view can enlarge the selected batch. Other views
             // sharing this group's physical hatches have independent quantity proofs.
-            if (ticket.patternSource() == null && index.exactParallelDemand(rankLimit)) {
+            if (ticket.patternSource() == null && index != null && index.exactParallelDemand(rankLimit)) {
                 group.exactParallel = exclusion;
             } else {
                 pendingParallel = group;
@@ -108,6 +116,27 @@ public final class RecipeSelectionProof {
             }
         }
         group.checkOutputs |= parallel || !earlierRanks.isEmpty();
+    }
+
+    /** Consume one check or skip one rank. A false result completes this group. */
+    boolean includeNextFailure(List<RecipeSearch.ResourceFailure> failures, int rankLimit) {
+        if (failureCursor == failures.size()) {
+            failureCursor = 0;
+            return false;
+        }
+        var failure = failures.get(failureCursor);
+        if (failure.rank() < rankLimit) {
+            var checks = failure.proof().checks();
+            if (checkCursor < checks.size()) {
+                resourceExclusions.add(checks.get(checkCursor++));
+                if (checkCursor < checks.size()) {
+                    return true;
+                }
+            }
+        }
+        checkCursor = 0;
+        failureCursor++;
+        return true;
     }
 
     // Use the plan's resumable allocation, not summed matcher counts: tags
@@ -134,6 +163,12 @@ public final class RecipeSelectionProof {
     public boolean current() {
         if (superseded || pendingParallel != null && !strictRoot) {
             return false;
+        }
+        for (var exclusion : resourceExclusions) {
+            if (!exclusion.current()) {
+                superseded = true;
+                return false;
+            }
         }
         for (var group : retries) {
             if (!current(group)) {

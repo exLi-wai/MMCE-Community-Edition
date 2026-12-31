@@ -3,6 +3,7 @@ package com.lw.modularmachine.blockentity.neovitae;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.machine.recipe.resource.buffered.RecipeBufferComponent;
 import com.lw.modularmachine.menu.hatch.LegacyHatchMenu;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -43,6 +44,7 @@ public final class LifeEssenceHatchBlockEntity extends MMBaseBlockEntity impleme
         buffer = addComponent(
                 new RecipeBufferComponent(
                         this,
+                        RecipeResourceDefinitions.LIFE_ESSENCE,
                         Integer.MAX_VALUE,
                         "life_essence",
                         state.is(MachineRegistries.LIFE_ESSENCE_INPUT.get()),

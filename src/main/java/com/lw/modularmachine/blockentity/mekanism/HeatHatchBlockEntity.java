@@ -4,6 +4,7 @@ import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.machine.recipe.resource.buffered.RecipeBufferComponent;
 import com.lw.modularmachine.registry.MachineRegistries;
 
@@ -34,6 +35,7 @@ public final class HeatHatchBlockEntity extends MMBaseBlockEntity implements Rec
         buffer = addComponent(
                 new RecipeBufferComponent(
                         this,
+                        RecipeResourceDefinitions.HEAT,
                         MachineConfig.heatHatchCapacity(),
                         "mekanism_heat",
                         state.is(MachineRegistries.HEAT_INPUT.get()),

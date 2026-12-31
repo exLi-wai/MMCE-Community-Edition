@@ -50,7 +50,7 @@ public final class LegacyHatchMenu extends AbstractContainerMenu implements Auxi
             if (title.getContents() instanceof TranslatableContents text) {
                 String prefix = "block.mmcece." + name().toLowerCase(Locale.ROOT) + "_";
                 if (text.getKey().startsWith(prefix)) {
-                    var block = MachineRegistries.TICKING_RECIPE_HATCHES.get(text.getKey().substring("block.mmcece.".length()));
+                    var block = MachineRegistries.tickingRecipeHatch(text.getKey().substring("block.mmcece.".length()));
                     if (block != null && block.isBound() && block.get().getDescriptionId().equals(text.getKey())) {
                         return block.id();
                     }

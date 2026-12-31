@@ -67,8 +67,7 @@ public record CompressedAirRecipeData(List<Amount> inputs, List<Amount> outputs)
         public static final Codec<Amount> CODEC = RecordCodecBuilder
                 .create(
                         instance -> instance
-                                .group(
-                                        Codec.floatRange(-1, 100).optionalFieldOf("pressure", 0.0F).forGetter(Amount::pressure),
+                                .group(Codec.floatRange(-1, 100).optionalFieldOf("pressure", 0.0F).forGetter(Amount::pressure),
                                         BufferedAmountRecipeData.AMOUNT.fieldOf("air").forGetter(Amount::air),
                                         Codec.STRING.optionalFieldOf("selector", "").forGetter(Amount::selector))
                                 .apply(instance, Amount::new));

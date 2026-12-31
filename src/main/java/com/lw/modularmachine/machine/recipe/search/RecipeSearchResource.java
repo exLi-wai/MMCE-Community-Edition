@@ -29,6 +29,22 @@ public interface RecipeSearchResource {
 
     Captured capture(RecipeExecutionTicket ticket, RecipeSearchResources resources);
 
+    /** Immutable negative observation used to recheck a better rejected candidate. */
+    interface FailureProof {
+
+        boolean current();
+
+        /** Independent checks can be bound incrementally and shared across rejected ranks. */
+        default List<FailureProof> checks() {
+            return List.of(this);
+        }
+    }
+
+    interface FailureWitness {
+
+        FailureProof failureProof();
+    }
+
     interface Replenishment extends RecipeResourcePlanning {
 
         boolean waiting();
@@ -203,6 +219,10 @@ public interface RecipeSearchResource {
 
         default boolean inputCurrent(String recipeId, MachineRecipe definition, RecipeResourcePlanning plan) {
             return available(recipeId, definition);
+        }
+
+        default FailureProof failureProof(RecipeResourcePlanning plan) {
+            return plan instanceof FailureWitness witness ? witness.failureProof() : null;
         }
 
         RecipeResourcePlanning outputs(String recipeId, MachineRecipe definition);

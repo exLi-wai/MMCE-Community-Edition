@@ -4,6 +4,7 @@ import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.machine.recipe.resource.buffered.RecipeBufferComponent;
 import com.lw.modularmachine.registry.MachineRegistries;
 
@@ -46,6 +47,7 @@ public final class SparkManaHatchBlockEntity extends MMBaseBlockEntity implement
         buffer = addComponent(
                 new RecipeBufferComponent(
                         this,
+                        RecipeResourceDefinitions.MANA,
                         MachineConfig.sparkManaCapacity(),
                         MANA,
                         state.is(MachineRegistries.SPARK_MANA_INPUT.get()),

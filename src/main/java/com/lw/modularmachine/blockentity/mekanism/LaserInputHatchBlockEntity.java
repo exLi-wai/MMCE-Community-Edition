@@ -2,6 +2,7 @@ package com.lw.modularmachine.blockentity.mekanism;
 
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.machine.recipe.resource.buffered.RecipeBufferComponent;
 import com.lw.modularmachine.registry.MachineRegistries;
 
@@ -22,6 +23,7 @@ public final class LaserInputHatchBlockEntity extends MMBaseBlockEntity implemen
         buffer = addComponent(
                 new RecipeBufferComponent(
                         this,
+                        RecipeResourceDefinitions.LASER,
                         MachineConfig.laserInputCapacity(),
                         "laser_energy",
                         true,

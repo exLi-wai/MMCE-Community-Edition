@@ -781,6 +781,39 @@ class MultiChannelRecipeTest {
     }
 
     @Test
+    void waitingForOtherResourcesDoesNotRebillCompletedEnergyWork() throws Exception {
+        install(HatchBuilder.create("powered").channel("items", HatchKind.ITEM_INPUT, HatchTier.ITEMS.getFirst())
+                .channel("power", HatchKind.ENERGY_INPUT, HatchTier.ENERGY.getFirst()).build());
+        var run = mock(FrozenRecipeRun.class, RETURNS_DEEP_STUBS);
+        when(run.runId()).thenReturn(UUID.randomUUID());
+        when(run.energyPerTick()).thenReturn(7L);
+        when(run.selectors().energyInput()).thenReturn("");
+        var work = TickOutputWork.forOwner(factory);
+        var ids = List.of(run.runId());
+        try {
+            var initial = EnergyTickPlanning.prepare(factory, run, List.of(run));
+            assertEquals(EnergyTickPlanning.InputStatus.INSUFFICIENT, initial.inputStatus());
+            work.deferResourceOrder(0, ids, List.of(1));
+            when(level.getGameTime()).thenReturn(1L);
+            work.begin(1);
+            int available = work.remainingWork();
+            var resumed = EnergyTickPlanning.prepare(factory, run, List.of(run));
+            assertEquals(EnergyTickPlanning.InputStatus.INSUFFICIENT, resumed.inputStatus());
+            assertNotSame(initial.ticket(), resumed.ticket());
+            assertEquals(available, work.remainingWork(), "A large FE plan must leave the next slice to pending resources");
+            assertEquals(7, host.channels.get(1).resources().energy().receiveEnergy(7, false));
+            work.deferResourceOrder(1, ids, List.of(1));
+            when(level.getGameTime()).thenReturn(2L);
+            var changed = EnergyTickPlanning.prepare(factory, run, List.of(run));
+            assertNotEquals(EnergyTickPlanning.InputStatus.INSUFFICIENT, changed.inputStatus());
+            when(level.getGameTime()).thenReturn(3L);
+            assertEquals(EnergyTickPlanning.InputStatus.READY, EnergyTickPlanning.prepare(factory, run, List.of(run)).inputStatus());
+        } finally {
+            TickOutputWork.forget(factory);
+        }
+    }
+
+    @Test
     void tickEnergyUsesEachChannelDespiteReversedLogicalOrder() throws Exception {
         install(HatchBuilder.create("powered").channel("items", HatchKind.ITEM_INPUT, HatchTier.ITEMS.getFirst())
                 .channel("z_in", HatchKind.ENERGY_INPUT, HatchTier.ENERGY.getFirst())

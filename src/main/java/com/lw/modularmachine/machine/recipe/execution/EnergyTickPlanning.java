@@ -72,12 +72,14 @@ final class EnergyTickPlanning {
         if (plan.requiresTicketValidation()) {
             // Detached allocation can finish on a later tick without another attach.
             if (!plan.sameStructure(owner.structureRegistration())) {
+                plan.invalidate();
                 return stale();
             }
             // The full commit ticket is captured once, after detached FE planning.
             ticket = RecipeResourceCapture.capture(owner, plan.captureMode(), plan).orElse(null);
             if (ticket == null) {
                 if (plan.imageMismatch()) {
+                    plan.invalidate();
                     return stale();
                 }
                 plan.captureUnavailable();
@@ -92,7 +94,7 @@ final class EnergyTickPlanning {
                 now,
                 Planning.class,
                 runs.getFirst().runId(),
-                previous -> previous.matches(runContext),
+                previous -> previous.matches(runContext, runs, work),
                 () -> new Planning(runContext, runs));
     }
 
@@ -232,8 +234,19 @@ final class EnergyTickPlanning {
             this.runs = runs;
         }
 
-        private boolean matches(Object currentContext) {
-            return phase != Phase.DONE && runContext == currentContext;
+        private boolean matches(Object currentContext, List<FrozenRecipeRun> currentRuns, TickOutputWork work) {
+            if (runContext != currentContext || !runs.equals(currentRuns)) {
+                return false;
+            }
+            if (phase != Phase.DONE) {
+                return true;
+            }
+            // Keep only the detached allocation while other resources finish. A
+            // fresh ticket still verifies hatch identity, credits and shortage.
+            return outputStatus == EnergyOutputTransactions.Status.READY && switch (inputStatus) {
+                case NONE, READY, INSUFFICIENT -> work.hasPendingResources(runs);
+                default -> false;
+            };
         }
 
         private boolean needsStructure() {
@@ -335,6 +348,7 @@ final class EnergyTickPlanning {
                 return EnergyTickPlanning.stale();
             }
             if (inputStatus == InputStatus.INSUFFICIENT && fresh != null && validationInputRemaining == 0) {
+                invalidate();
                 return EnergyTickPlanning.stale();
             }
             var outputCredits = new ArrayList<EnergyOutputTransactions.Credit>();
