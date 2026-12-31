@@ -1,5 +1,6 @@
 package com.lw.modularmachine.integration.kubejs.recipe;
 
+import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData.Amount;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import com.lw.modularmachine.integration.kubejs.recipe.KubeJSRecipeBuilder.RecipeBuilder;
@@ -251,6 +252,116 @@ class KubeJSRowEditingTest {
         assertFalse(repaired.rejected());
         adapters.seal();
         assertEquals(1, adapters.snapshot().get(MACHINE).size());
+    }
+
+    @Test
+    void rhinoResolvesAllFourOverloadsInEveryChemicalStageOnEachBuilder() {
+        var context = new ContextFactory().enter();
+        var scope = context.initStandardObjects();
+        var ordinary = ordinary();
+        var adapter = adapter();
+        context.addToScope(scope, "single", new ChemicalRequirement(GAS, 3, "single", 0.75));
+        context.addToScope(scope, "bulk", new ChemicalRequirement(GAS, 4, "bulk", 0.5));
+        for (var builder : List.of(ordinary, adapter)) {
+            context.addToScope(scope, "builder", builder);
+            assertEquals(Boolean.TRUE, context.evaluateString(scope, """
+                    ['Input', 'Output', 'PerTickInput', 'PerTickOutput'].every(function(stage, index) {
+                        var add = 'addChemical' + stage;
+                        return builder[add]('test:gas', 1000 + index).setTag('stage').setChance(0.25)
+                          [add]('test:gas', '9007199254740993').setChance(0.5)
+                          [add](single).setTag('edited')
+                          [add + 's']([bulk, single]) === builder;
+                    }) && typeof builder.appendChemical === 'undefined' &&
+                    typeof builder.chemicalAmount === 'undefined' && typeof builder.chemicalRows === 'undefined'
+                    """, "chemical-overloads", 1, null));
+            assertFalse(builder.rejected());
+        }
+        var regular = ordinary.declaration().resources().get(RecipeResourceDefinitions.CHEMICAL);
+        var rows = List.of(regular.inputs(), regular.outputs(), regular.perTick(), regular.perTickOutputs());
+        adapter.build();
+        assertFalse(adapter.rejected());
+        adapters.seal();
+        var imported = adapters.snapshot().get(MACHINE).getFirst().customization();
+        var importedRows = List.of(imported.chemicalInputs(), imported.chemicalOutputs(),
+                imported.chemicalPerTick(), imported.chemicalPerTickOutputs());
+        for (int index = 0; index < 4; index++) {
+            var expected = List.of(new ChemicalRequirement(GAS, 1000 + index, "stage", 0.25),
+                    new ChemicalRequirement(GAS, 9007199254740993L, "", 0.5),
+                    new ChemicalRequirement(GAS, 3, "edited", 0.75),
+                    new ChemicalRequirement(GAS, 4, "bulk", 0.5),
+                    new ChemicalRequirement(GAS, 3, "single", 0.75));
+            assertEquals(expected, rows.get(index));
+            assertEquals(expected, importedRows.get(index));
+        }
+    }
+
+    @Test
+    void rhinoRejectsUnsafeNumbersAndBulkEditsWithoutRevivingAClosedBuilder() {
+        var context = new ContextFactory().enter();
+        var scope = context.initStandardObjects();
+        context.addToScope(scope, "chemical", new ChemicalRequirement(GAS, 1));
+        for (String expression : List.of(
+                "builder.addChemicalInput('test:gas', 9007199254740992)",
+                "builder.addChemicalOutputs([chemical]).setChance(0.5)",
+                "builder.addChemicalInput(chemical).addChemicalPerTickInputs([]).setTag('stale')")) {
+            for (var builder : List.of(ordinary(), adapter())) {
+                context.addToScope(scope, "builder", builder);
+                assertEquals(Boolean.TRUE, context.evaluateString(scope, expression + " === builder", "chemical-rejection", 1, null));
+                assertTrue(builder.rejected(), expression);
+            }
+        }
+        var ordinary = ordinary().addChemicalOutput("test:gas", 0);
+        var adapter = adapter().addChemicalOutput("test:gas", 0);
+        assertTrue(ordinary.rejected());
+        assertTrue(adapter.rejected());
+        registration.finish();
+        adapters.seal();
+        for (var builder : List.of(ordinary, adapter)) {
+            assertThrows(IllegalStateException.class, () -> builder.addChemicalInput("test:gas", "bad"));
+            assertThrows(IllegalStateException.class, () -> builder.addChemicalOutputs(List.of()));
+        }
+    }
+
+    @Test
+    void chemicalAmountParsingAndNestedDiagnosticsStaySpecificToEachBuilder() {
+        var ordinary = ordinary();
+        ordinary.edit(() -> {
+            assertError("chemical amount requires an exact decimal integer string", () -> ordinary.addChemicalInput("bad id", "1e3"));
+            assertError("Large chemical amount values require an exact decimal string", () -> ordinary.addChemicalPerTickInput("bad id", 1e17));
+            assertError("Missing recipe argument or list entry", () -> ordinary.addChemicalOutputs(java.util.Collections.singletonList(null)));
+            return ordinary;
+        });
+        var adapter = adapter();
+        adapter.edit(() -> {
+            assertError("Adapter chemical amount requires an exact decimal integer", () -> adapter.addChemicalInput("bad id", "1.5"));
+            assertError("Large adapter chemical amounts require an exact decimal string", () -> adapter.addChemicalPerTickInput("bad id", 1e17));
+            assertError("Missing recipe argument or list entry", () -> adapter.addChemicalOutputs(java.util.Collections.singletonList(null)));
+            return adapter.addChemicalInput("test:gas", "1e3");
+        });
+        assertFalse(ordinary.rejected());
+        assertFalse(adapter.rejected());
+        adapter.build();
+        adapters.seal();
+        assertEquals(List.of(new ChemicalRequirement(GAS, 1000)), adapters.snapshot().get(MACHINE).getFirst().customization().chemicalInputs());
+    }
+
+    @Test
+    void bufferedScalarEditsTagOnlyTheChosenStage() {
+        var context = new ContextFactory().enter();
+        var scope = context.initStandardObjects();
+        for (var builder : List.of(ordinary(), adapter())) {
+            context.addToScope(scope, "builder", builder);
+            context.evaluateString(scope, """
+                    builder.addManaInput(1).setTag("in").addManaOutput(2).setTag("out")
+                      .addManaInput(3, true).setTag("tick_in").addManaOutput(4, true).setTag("tick_out")
+                    """, "buffered-scalar", 1, null);
+            assertFalse(builder.rejected());
+            var mana = builder.resources().get(RecipeResourceDefinitions.MANA);
+            assertEquals(List.of(new Amount(1, "in")), mana.inputs());
+            assertEquals(List.of(new Amount(2, "out")), mana.outputs());
+            assertEquals(List.of(new Amount(3, "tick_in")), mana.perTickInputs());
+            assertEquals(List.of(new Amount(4, "tick_out")), mana.perTickOutputs());
+        }
     }
 
     @Test

@@ -11,8 +11,11 @@ import com.lw.modularmachine.client.ui.template.UiTemplateLoader;
 import com.lw.modularmachine.integration.kubejs.gui.KubeJSGuiClientBridge;
 import com.lw.modularmachine.integration.kubejs.gui.KubeJSGuiInstaller;
 import com.lw.modularmachine.machine.controller.ControllerBlueprintInventory;
+import com.lw.modularmachine.machine.controller.script.ControllerScriptStateOwner;
+import com.lw.modularmachine.machine.orientation.ControllerPlacementData;
 import com.lw.modularmachine.machine.parallel.ParallelCapacity;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
+import com.lw.modularmachine.menu.TestMenuTypes;
 import com.lw.modularmachine.menu.controller.ControllerBlueprintMenu;
 import com.lw.modularmachine.menu.controller.FactoryControllerMenu;
 import com.lw.modularmachine.menu.controller.MachineControllerMenu;
@@ -22,6 +25,7 @@ import com.lw.modularmachine.menu.module.UiBindingValue;
 import com.lw.modularmachine.network.machine.MachinePayloads;
 import com.lw.modularmachine.network.machine.MachinePayloads.FactoryStatusThread;
 import com.lw.modularmachine.network.machine.ParallelControllerPayloads;
+import com.lw.modularmachine.registry.MachineMenu;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
@@ -124,7 +128,7 @@ class ControllerScreenTest {
 
     private void blueprintMenu(ControllerBlueprintMenu menu, boolean factory) throws ReflectiveOperationException {
         // Use the production slot factories, including the final blueprint handler, without deferred menu registration.
-        var backing = new ControllerBlueprintMenu(null, 1, inventory, handler, factory ? 112 : 8, factory ? 255 : 151, BLOCK) {
+        var backing = new ControllerBlueprintMenu(null, 1, inventory, mock(ControllerScriptStateOwner.class), handler, factory ? 112 : 8, factory ? 255 : 151, BLOCK) {
 
             @Override
             public boolean stillValid(Player player) {
@@ -151,6 +155,48 @@ class ControllerScreenTest {
         when(menu.status()).thenReturn(new MachinePayloads.ControllerStatusPayload(MachinePayloads.PROTOCOL_VERSION, BlockPos.ZERO, BLOCK,
                 1, structure, "NONE", "NORTH", 0, true, 0, 0, "RUNNING", "addon:test", "RUNNING", 5, 10, 4, 6, List.of()));
         return new MachineControllerScreen(menu, inventory, Component.empty());
+    }
+
+    @Test
+    void controllerSnapshotsBelongToTheCurrentMenuAndWaitForTheLocalBinding() throws ReflectiveOperationException {
+        var controller = mock(MachineControllerBlockEntity.class);
+        when(controller.getLevel()).thenReturn(minecraft.level);
+        when(controller.getBlockState()).thenReturn(Blocks.CHEST.defaultBlockState());
+        when(controller.getBlockPos()).thenReturn(BlockPos.ZERO);
+        when(controller.blueprintInventory()).thenReturn(handler);
+        when(controller.schemaSupported()).thenReturn(true);
+        when(minecraft.level.getBlockEntity(BlockPos.ZERO)).thenReturn(controller);
+        when(controller.machineId()).thenReturn(ControllerPlacementData.UNBOUND_MACHINE);
+        var menu = TestMenuTypes.construct(MachineMenu.CONTROLLER, () -> new MachineControllerMenu(3, inventory, controller));
+        minecraft.player.containerMenu = menu;
+        var unbound = snapshot(BlockPos.ZERO, ControllerPlacementData.UNBOUND_MACHINE, 1);
+        menu.acceptStatus(unbound);
+        assertSame(unbound, menu.status());
+        menu.acceptStatus(snapshot(BlockPos.ZERO.above(), BLOCK, 2));
+        assertSame(unbound, menu.status());
+
+        var bound = snapshot(BlockPos.ZERO, BLOCK, 2);
+        menu.acceptStatus(bound);
+        assertNull(menu.status());
+        when(controller.machineId()).thenReturn(BLOCK);
+        assertSame(bound, menu.status());
+        menu.acceptStatus(snapshot(BlockPos.ZERO, BLOCK, 1));
+        assertSame(bound, menu.status());
+
+        var next = TestMenuTypes.construct(MachineMenu.CONTROLLER, () -> new MachineControllerMenu(3, inventory, controller));
+        minecraft.player.containerMenu = next;
+        menu.acceptStatus(bound);
+        assertNull(menu.status());
+        assertNull(next.status());
+        next.acceptStatus(bound);
+        assertSame(bound, next.status());
+        when(minecraft.level.getBlockEntity(BlockPos.ZERO)).thenReturn(null);
+        assertNull(next.status());
+    }
+
+    private static MachinePayloads.ControllerStatusPayload snapshot(BlockPos position, ResourceLocation machine, long epoch) {
+        return new MachinePayloads.ControllerStatusPayload(MachinePayloads.PROTOCOL_VERSION, position, machine, epoch,
+                "CONFIRMED", "NONE", "NORTH", 0, true, 0, 0, "RUNNING", "addon:test", "RUNNING", 5, 10, 4, 6, List.of());
     }
 
     private static FactoryStatusThread row(int index) {

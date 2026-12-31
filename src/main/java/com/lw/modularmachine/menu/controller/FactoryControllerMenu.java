@@ -4,12 +4,11 @@ import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBloc
 import com.lw.modularmachine.menu.MenuBlockEntities;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.menu.module.MenuModuleSession;
+import com.lw.modularmachine.menu.module.MenuModuleSync;
 import com.lw.modularmachine.menu.module.MenuModuleView;
 import com.lw.modularmachine.menu.module.UiBindingPredicate;
 import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.gui.MenuModuleNetwork;
-import com.lw.modularmachine.network.gui.MenuModulePayloads;
-import com.lw.modularmachine.network.machine.ControllerGuiDataPayloads;
 import com.lw.modularmachine.network.machine.FactoryStatusSync;
 import com.lw.modularmachine.network.machine.MachinePayloads;
 import com.lw.modularmachine.network.machine.MachinePayloads.FactoryAction;
@@ -34,24 +33,10 @@ public final class FactoryControllerMenu extends ControllerBlueprintMenu impleme
     private final FactoryControllerBlockEntity factory;
     private static final int OPENING_VERSION = 1;
     private final UUID session;
-    private final Player viewer;
     private final MenuModuleView moduleView;
-    private MenuModuleSession modules;
-    private boolean checkedChannel;
+    private final MenuModuleSync moduleSync = new MenuModuleSync();
     private final FactoryStatusSync.Sender sender = new FactoryStatusSync.Sender();
     private final FactoryStatusSync.Receiver receiver = new FactoryStatusSync.Receiver();
-    private String guiCustomData = "{}";
-    private String lastSentGuiData;
-
-    public String guiCustomData() {
-        return guiCustomData;
-    }
-
-    public void acceptGuiData(ControllerGuiDataPayloads.Update update) {
-        if (update.containerId() == containerId && factory.getLevel() != null && update.dimension().equals(factory.getLevel().dimension().location()) && update.position().equals(factory.getBlockPos()) && update.machine().equals(factory.machineId())) {
-            guiCustomData = update.customData();
-        }
-    }
 
     public FactoryControllerMenu(int id, Inventory inventory, FriendlyByteBuf data) {
         this(id, inventory, readSession(data),
@@ -63,10 +48,9 @@ public final class FactoryControllerMenu extends ControllerBlueprintMenu impleme
     }
 
     private FactoryControllerMenu(int id, Inventory inventory, UUID session, FactoryControllerBlockEntity factory) {
-        super(MachineMenu.FACTORY_CONTROLLER.get(), id, inventory, factory.blueprintInventory(), 112, 255, ControllerMenu.blockId(factory));
+        super(MachineMenu.FACTORY_CONTROLLER.get(), id, inventory, factory, factory.blueprintInventory(), 112, 255, ControllerMenu.blockId(factory));
         this.factory = factory;
         this.session = session;
-        this.viewer = inventory.player;
         moduleView = viewer.level().isClientSide ? FactoryMenuModules.view() : null;
     }
 
@@ -77,7 +61,7 @@ public final class FactoryControllerMenu extends ControllerBlueprintMenu impleme
 
     @Override
     public MenuModuleSession serverModules(ServerPlayer player) {
-        return player == viewer && player.containerMenu == this ? modules : null;
+        return player == viewer && player.containerMenu == this ? moduleSync.session() : null;
     }
 
     long statusGeneration() {
@@ -113,7 +97,7 @@ public final class FactoryControllerMenu extends ControllerBlueprintMenu impleme
 
     @Override
     public void removed(Player player) {
-        modules = null;
+        moduleSync.close();
         sender.clear();
         receiver.clear();
         super.removed(player);
@@ -194,35 +178,15 @@ public final class FactoryControllerMenu extends ControllerBlueprintMenu impleme
         if (!(viewer instanceof ServerPlayer serverPlayer) || serverPlayer.containerMenu != this || !stillValid(viewer)) {
             return;
         }
-        var page = sender.poll(factory, serverPlayer.serverLevel().getGameTime(), serverPlayer.registryAccess());
+        long tick = serverPlayer.serverLevel().getGameTime();
+        var page = sender.poll(factory, tick, serverPlayer.registryAccess());
         if (page != null) {
             MachineNetwork.sendToPlayer(
                     serverPlayer,
                     MachinePayloads.FACTORY_STATUS_TYPE,
                     new MachinePayloads.FactoryStatusPage(containerId, session, factory.getBlockPos(), page));
         }
-        if (!checkedChannel) {
-            checkedChannel = true;
-            if (MenuModuleNetwork.supported(serverPlayer)) {
-                modules = FactoryMenuModules.server(this, serverPlayer);
-                MachineNetwork.sendToPlayer(serverPlayer, MenuModulePayloads.OPEN, modules.open());
-            }
-        }
-        if (modules != null) {
-            modules.broadcast(serverPlayer.serverLevel().getGameTime(), update -> MachineNetwork.sendToPlayer(serverPlayer, MenuModulePayloads.STATE, update));
-        }
-        String data = factory.scriptStateAvailable() ? factory.scriptState().snapshot().customData() : "{}";
-        if (!data.equals(lastSentGuiData)) {
-            lastSentGuiData = data;
-            MachineNetwork.sendToPlayer(
-                    serverPlayer,
-                    ControllerGuiDataPayloads.TYPE,
-                    new ControllerGuiDataPayloads.Update(
-                            containerId,
-                            factory.getLevel().dimension().location(),
-                            factory.getBlockPos(),
-                            factory.machineId(),
-                            data));
-        }
+        moduleSync.broadcast(serverPlayer, tick, player -> FactoryMenuModules.server(this, player));
+        sendGuiData(serverPlayer);
     }
 }

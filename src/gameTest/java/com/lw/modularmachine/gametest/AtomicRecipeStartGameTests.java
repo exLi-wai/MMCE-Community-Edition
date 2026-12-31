@@ -44,6 +44,8 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.fillItemSlots;
+import static com.lw.modularmachine.gametest.ProductionStructureFixture.hatch;
 import static com.lw.modularmachine.machine.component.HatchMenuFixtures.menuSlots;
 
 @GameTestHolder("mmcece")
@@ -167,7 +169,7 @@ public final class AtomicRecipeStartGameTests {
         var output = hatch(helper, controller, "item_out");
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
         input.resources().inventory().setStackInSlot(1, new ItemStack(Items.DIRT, 1));
-        fill(output, new ItemStack(Items.DIAMOND, 63));
+        fillItemSlots(output, new ItemStack(Items.DIAMOND, 63));
         long revision = input.resources().resourceRevision();
         var plan = plan(controller);
         helper.assertTrue(plan.recipe().id().endsWith("test_native_b"), "B occupancy did not select B before start");
@@ -185,7 +187,7 @@ public final class AtomicRecipeStartGameTests {
         helper.assertTrue(
                 plan.start(0) == AtomicRecipeStarter.Result.ALREADY_RUNNING && RecipeSearch.begin(controller).isEmpty(),
                 "Repeated start consumed twice or selected another recipe");
-        fill(output, ItemStack.EMPTY);
+        fillItemSlots(output, ItemStack.EMPTY);
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 5));
         for (int i = 0; i < 10; i++) {
             controller.serverTick();
@@ -335,11 +337,11 @@ public final class AtomicRecipeStartGameTests {
         var output = hatch(helper, controller, "item_out");
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
         var plan = plan(controller);
-        fill(output, new ItemStack(Items.STONE, 64));
+        fillItemSlots(output, new ItemStack(Items.STONE, 64));
         helper.assertTrue(
                 plan.start() == AtomicRecipeStarter.Result.STALE && input.resources().inventory().getStackInSlot(0).getCount() == 2 && controller.runningRecipe().isEmpty(),
                 "Changed output consumed an old plan");
-        fill(output, ItemStack.EMPTY);
+        fillItemSlots(output, ItemStack.EMPTY);
         var current = plan(controller);
         boolean denied = CompletableFuture.supplyAsync(() -> {
             try {
@@ -378,7 +380,7 @@ public final class AtomicRecipeStartGameTests {
         var p = origin(helper);
         for (var pose : MachineOrientation.all()) {
             clear(helper, p);
-            var controller = RecipeResourceTicketGameTests.build(helper, p, pose);
+            var controller = ProductionStructureFixture.buildRecipeResources(helper, p, pose);
             var input = hatch(helper, controller, "item_in");
             var output = hatch(helper, controller, "item_out");
             input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
@@ -486,7 +488,7 @@ public final class AtomicRecipeStartGameTests {
     private static MachineControllerBlockEntity standard(GameTestHelper helper) {
         var p = origin(helper);
         clear(helper, p);
-        return RecipeResourceTicketGameTests.build(helper, p, MachineOrientation.IDENTITY);
+        return ProductionStructureFixture.buildRecipeResources(helper, p, MachineOrientation.IDENTITY);
     }
 
     private static MachineControllerBlockEntity multi(GameTestHelper helper) {
@@ -554,29 +556,17 @@ public final class AtomicRecipeStartGameTests {
         return helper.absolutePos(new BlockPos(7, 5, 7));
     }
 
-    private static MachineHatchBlockEntity hatch(GameTestHelper h, MachineControllerBlockEntity c, String id) {
-        return RecipeResourceTicketGameTests.hatch(h, c, id);
-    }
-
     private static RecipeStartPlan plan(MachineControllerBlockEntity c) {
         return RecipeSearch.begin(c).orElseThrow().advance(10_000).plan().orElseThrow();
     }
 
     private static void confirm(GameTestHelper h, MachineControllerBlockEntity c) {
-        for (int i = 0; i < 200 && !c.canCommitProduction(); i++) {
-            StructureService.advance(h.getLevel(), 512, 64, 50_000_000L);
-        }
+        ProductionStructureFixture.advanceUntilReady(h, c);
         h.assertTrue(c.canCommitProduction(), c.statusMessage().getString());
     }
 
     private static ResourceLocation id(String path) {
         return ResourceLocation.fromNamespaceAndPath("mmcece", path);
-    }
-
-    private static void fill(MachineHatchBlockEntity hatch, ItemStack value) {
-        for (int i = 0; i < hatch.resources().inventory().getSlots(); i++) {
-            hatch.resources().inventory().setStackInSlot(i, value.copy());
-        }
     }
 
     private static void denied(GameTestHelper h, Runnable action) {

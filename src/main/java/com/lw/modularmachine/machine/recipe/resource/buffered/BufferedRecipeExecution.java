@@ -64,6 +64,10 @@ public final class BufferedRecipeExecution<D> {
         this.outputRows = outputRows;
     }
 
+    public RecipeResourceType<D> type() {
+        return type;
+    }
+
     public void register(Mods dependency, LongFunction<D> frozenData) {
         register(
                 dependency,

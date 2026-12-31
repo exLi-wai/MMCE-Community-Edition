@@ -14,7 +14,12 @@ import net.minecraft.core.NonNullList;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
+import net.minecraft.nbt.FloatTag;
+import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.LongTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.Bootstrap;
@@ -171,6 +176,61 @@ class StorageRestoreTest {
     }
 
     @Test
+    void invalidEnergyValuesStayQuarantinedWithoutLosingTheirOriginalTags() {
+        var definition = HatchBuilder.create("battery").energyInput("power", 2048).energyOutput("other", 2048).build();
+        var hatch = MultiChannelHostAndCapabilitiesTest.host(definition);
+        var saved = hatch.saveWithoutMetadata(registries);
+        saved.getCompound("mmcece_other").putLong("energy", 13);
+        for (Tag value : List.of(LongTag.valueOf(-1), LongTag.valueOf(Long.MIN_VALUE), IntTag.valueOf(1),
+                FloatTag.valueOf(1), DoubleTag.valueOf(1.75), DoubleTag.valueOf(Double.NaN),
+                DoubleTag.valueOf(Double.POSITIVE_INFINITY), FloatTag.valueOf(Float.NEGATIVE_INFINITY), StringTag.valueOf("bad"))) {
+            var damaged = saved.copy();
+            var raw = damaged.getCompound("mmcece_power");
+            raw.put("energy", value);
+            raw.putString("extra", "preserve");
+            hatch.loadWithComponents(damaged.copy(), registries);
+            assertFalse(hatch.resources("power").schemaSupported(), value::toString);
+            assertEquals(0, hatch.resources("power").energy().receiveEnergy(1, false));
+            assertEquals(13, hatch.resources("other").energy().committedAmount());
+            assertEquals(raw, hatch.saveWithoutMetadata(registries).getCompound("mmcece_power"));
+        }
+        for (long amount : new long[] { 0, 4096, Long.MAX_VALUE }) {
+            saved.getCompound("mmcece_power").putLong("energy", amount);
+            hatch.loadWithComponents(saved, registries);
+            assertTrue(hatch.resources("power").schemaSupported());
+            assertEquals(amount, hatch.resources("power").energy().committedAmount());
+            assertEquals(saved.getCompound("mmcece_power"), hatch.saveWithoutMetadata(registries).getCompound("mmcece_power"));
+        }
+    }
+
+    @Test
+    void malformedRemaindersPreserveTheEntireEnergyChannel() {
+        var hatch = MultiChannelHostAndCapabilitiesTest.host(HatchBuilder.create("battery").energyInput(2048).build());
+        var saved = hatch.saveWithoutMetadata(registries);
+        var raw = saved.getCompound("mmcece");
+        raw.putLong("energy", 4096);
+        for (Tag value : List.of(StringTag.valueOf("bad"), new CompoundTag(), fraction("-1", "2"),
+                fraction("1", "0"), fraction("1", "-2"), fraction("2", "2"), fraction("3", "2"), fraction("1.5", "2"))) {
+            raw.put("energy_fraction", value);
+            hatch.loadWithComponents(saved.copy(), registries);
+            assertFalse(hatch.resources().schemaSupported());
+            assertEquals(raw, hatch.saveWithoutMetadata(registries).getCompound("mmcece"));
+        }
+        raw.remove("energy");
+        raw.put("energy_fraction", fraction("1", "2"));
+        hatch.loadWithComponents(saved.copy(), registries);
+        assertFalse(hatch.resources().schemaSupported());
+        assertEquals(raw, hatch.saveWithoutMetadata(registries).getCompound("mmcece"));
+    }
+
+    private static CompoundTag fraction(String numerator, String denominator) {
+        var data = new CompoundTag();
+        data.putString("numerator", numerator);
+        data.putString("denominator", denominator);
+        return data;
+    }
+
+    @Test
     void laterDecodeFailuresPreserveEveryStoreAndAllowRetry() {
         var host = populated();
         var before = host.saveWithoutMetadata(registries);
@@ -178,7 +238,7 @@ class StorageRestoreTest {
         var chemicalView = host.chemicals.tank(0);
         var revisions = List.of(host.items, host.bulk, host.fluids, host.chemicals, host.energy).stream()
                 .map(StorageComponent::revision).toList();
-        for (String field : List.of("fluid", "chemical", "energy_fraction")) {
+        for (String field : List.of("fluid", "chemical", "energy", "energy_fraction")) {
             var invalid = before.copy();
             invalid.remove("bus");
             invalid.remove("bulk");
@@ -189,6 +249,7 @@ class StorageRestoreTest {
             switch (field) {
                 case "fluid" -> fluids.getCompound(1).putString("Fluid", "broken");
                 case "chemical" -> chemicals.getCompound(1).putLong("amount", -1);
+                case "energy" -> invalid.getCompound("battery").putDouble(field, 1.75);
                 case "energy_fraction" -> invalid.getCompound("battery").getCompound(field).putString("denominator", "0");
             }
             assertThrows(IllegalArgumentException.class, () -> host.loadWithComponents(invalid, registries), field);

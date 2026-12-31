@@ -12,7 +12,6 @@ import com.lw.modularmachine.machine.recipe.execution.AtomicRecipeStarter;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.RecipeResourceRegressionGameTests;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
-import com.lw.modularmachine.machine.structure.StructureService;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -202,9 +201,7 @@ public final class FeInputOutputLifecycleGameTests {
 
     private static void readyFixture(GameTestHelper helper, MachineControllerBlockEntity controller, Consumer<MachineControllerBlockEntity> next) {
         helper.runAfterDelay(2, () -> {
-            for (int attempt = 0; attempt < 200 && !controller.canCommitProduction(); attempt++) {
-                StructureService.advance(helper.getLevel(), 512, 64, 50_000_000L);
-            }
+            ProductionStructureFixture.advanceUntilReady(helper, controller);
             helper.assertTrue(controller.canCommitProduction(), "FE input/output structure failed to confirm");
             next.accept(controller);
         });

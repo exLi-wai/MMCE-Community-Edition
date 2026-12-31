@@ -15,6 +15,7 @@ import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.menu.PlayerInventorySlots.Position;
 import com.lw.modularmachine.menu.hatch.HatchItemSlots;
 import com.lw.modularmachine.menu.hatch.HatchMenuModules;
+import com.lw.modularmachine.menu.hatch.HatchModuleLayout;
 import com.lw.modularmachine.menu.hatch.MachineHatchMenu;
 import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.menu.module.UiBindingSource;
@@ -103,7 +104,7 @@ class HatchTemplateHostTest {
 
     private Host combined(ResourceLocation id, HatchDefinition definition, Map<String, HatchItemSlots.Size> counts) {
         var slots = HatchItemSlots.create(definition, counts);
-        var modules = HatchMenuModules.descriptors(definition);
+        var modules = HatchModuleLayout.of(definition).descriptors();
         UiBindingSource source = key -> values.getOrDefault(key, UiBindingValue.EMPTY);
         var actions = HatchUiActions.combined(definition, modules, source, (index, action, bytes) -> {
             var name = modules.get(index).instanceId();
@@ -239,6 +240,30 @@ class HatchTemplateHostTest {
             assertEquals(new Position(8, 84), positions.get(count));
             assertEquals(new Position(8, 142), positions.get(count + 27));
         }
+    }
+
+    @Test
+    void explicitColumnsOverrideAClassicAtlasUntilTheTemplateIsRemoved() {
+        var definition = HatchBuilder.create("classic").itemInput("main", HatchTier.ITEMS.get(2)).build();
+        var plan = SlotPlan.itemHatch(6, 6, true);
+        var host = single(id("classic"), definition, plan);
+        var original = open(host);
+        assertEquals(new Position(97, 18), original.positions().get(2));
+        assertEquals(new Position(97, 36), original.positions().get(5));
+        loader.reload(Map.of(host.hatchId(), """
+                {"window":{"width":220,"height":200},
+                 "rules":[{"id":"main","columns":2,"x":10,"y":10,"width":100,"height":72}]}
+                """));
+        var overridden = open(host);
+        assertFalse(overridden.legacy());
+        assertSame(plan, overridden.plan());
+        assertEquals(new Position(11, 29), overridden.positions().get(2));
+        assertEquals(new Position(29, 47), overridden.positions().get(5));
+        loader.reload(Map.of());
+        var restored = open(host);
+        assertTrue(restored.legacy());
+        assertSame(plan, restored.plan());
+        assertEquals(original.positions(), restored.positions());
     }
 
     @Test

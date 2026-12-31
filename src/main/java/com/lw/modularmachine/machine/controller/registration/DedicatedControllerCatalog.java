@@ -34,9 +34,6 @@ import java.util.stream.Collectors;
  */
 public final class DedicatedControllerCatalog {
 
-    private static final String CONTROLLER_OVERLAY = "mmcece:block/overlay/controllers/overlay_controller";
-    private static final String FACTORY_CONTROLLER_OVERLAY = "mmcece:block/overlay/controllers/overlay_factory_controller";
-
     /** Internal immutable resources for one controller appearance. */
     public record Appearance(ResourceLocation casing, ResourceLocation overlay, ResourceLocation model) {}
 
@@ -50,6 +47,10 @@ public final class DedicatedControllerCatalog {
                         ResourceLocation model,
                         Map<ControllerAppearanceState, Appearance> appearances) {
 
+        private static final ResourceLocation CASING = ResourceLocation.parse("mmcece:block/blockcasing_plain");
+        private static final ResourceLocation CONTROLLER_OVERLAY = ResourceLocation.parse("mmcece:block/overlay/controllers/overlay_controller");
+        private static final ResourceLocation FACTORY_CONTROLLER_OVERLAY = ResourceLocation.parse("mmcece:block/overlay/controllers/overlay_factory_controller");
+
         public Entry {
             var copied = new EnumMap<ControllerAppearanceState, Appearance>(ControllerAppearanceState.class);
             copied.putAll(appearances);
@@ -58,6 +59,13 @@ public final class DedicatedControllerCatalog {
 
         public Entry(String id, ResourceLocation machine, boolean factory, String name, ResourceLocation casing, ResourceLocation overlay, ResourceLocation model) {
             this(id, machine, factory, name, casing, overlay, model, Map.of());
+        }
+
+        /** Startup scripts also need these values before initializing the outer catalog freezes registration. */
+        public static Entry defaults(ResourceLocation machine, boolean factory) {
+            String prefix = factory ? "factory/" : "ordinary/";
+            String id = prefix + machine.getNamespace() + "/" + machine.getPath();
+            return new Entry(id, machine, factory, "", CASING, factory ? FACTORY_CONTROLLER_OVERLAY : CONTROLLER_OVERLAY, null);
         }
 
         public Appearance baseAppearance() {
@@ -69,8 +77,11 @@ public final class DedicatedControllerCatalog {
         }
 
         public String registryPath() {
-            return id.contains("/") ? (factory ? "factory_controller/" : "controller/") + machine
-                    .getNamespace() + "/" + machine.getPath() : (factory ? "factory_controller_" : "controller_") + id;
+            String block = factory ? "factory_controller" : "controller";
+            if (id.contains("/")) {
+                return block + "/" + machine.getNamespace() + "/" + machine.getPath();
+            }
+            return block + "_" + id;
         }
     }
 
@@ -178,16 +189,7 @@ public final class DedicatedControllerCatalog {
         for (var machine : MACHINES) {
             for (boolean factory : new boolean[] { false, true }) {
                 if (controllerEnabled(machine, factory)) {
-                    String id = (factory ? "factory/" : "ordinary/") + machine.id().getNamespace() + "/" + machine.id().getPath();
-                    var entry = ControllerStartup.resolve(
-                            new Entry(
-                                    id,
-                                    machine.id(),
-                                    factory,
-                                    "",
-                                    location("mmcece:block/blockcasing_plain"),
-                                    location(factory ? FACTORY_CONTROLLER_OVERLAY : CONTROLLER_OVERLAY),
-                                    null));
+                    var entry = ControllerStartup.resolve(Entry.defaults(machine.id(), factory));
                     if (!used.add(entry.id())) {
                         throw new IllegalArgumentException("Duplicate controller ID " + entry.id());
                     }
@@ -226,14 +228,6 @@ public final class DedicatedControllerCatalog {
         return Component.translatable(
                 entry.factory() ? "block.mmcece.registered_factory_controller" : "block.mmcece.registered_controller",
                 Component.translatable(translation(entry.machine())));
-    }
-
-    private static ResourceLocation location(String value) {
-        var location = ResourceLocation.parse(value);
-        if (location.getPath().isEmpty()) {
-            throw new IllegalArgumentException("Empty controller resource path");
-        }
-        return location;
     }
 
     private static int color(JsonObject root) {

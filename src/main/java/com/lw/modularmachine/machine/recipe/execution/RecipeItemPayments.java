@@ -282,9 +282,12 @@ public final class RecipeItemPayments {
             this.batch = batch;
             this.matchingSlots = matchingSlots;
             this.fixedDemand = fixedDemand;
-            if (recipe.itemPayments().isEmpty()) {
+            // Candidate-only catalogs declare ordinary inputs without native tool payments.
+            if (recipe == null) {
+                Objects.requireNonNull(candidate, "candidate");
+            }
+            if (recipe == null || recipe.itemPayments().isEmpty()) {
                 stage = Stage.ORDINARY;
-                return;
             }
         }
 

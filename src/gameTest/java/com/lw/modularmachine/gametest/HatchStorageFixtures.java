@@ -4,11 +4,19 @@ import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.machine.component.ResourceHatchComponent;
 
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
 
 public final class HatchStorageFixtures {
 
     private HatchStorageFixtures() {}
+
+    public static void fillItemSlots(MachineHatchBlockEntity hatch, ItemStack stack) {
+        var inventory = hatch.resources().inventory();
+        for (int slot = 0; slot < inventory.getSlots(); slot++) {
+            inventory.setStackInSlot(slot, stack.copy());
+        }
+    }
 
     public static void setFluid(ResourceHatchComponent hatch, FluidStack stack) {
         setFluid(hatch, 0, stack);

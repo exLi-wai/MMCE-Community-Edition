@@ -72,6 +72,9 @@ public final class ExternalHatchGameTestAddon {
         registerItem("powered_bus", hatches.poweredBus());
         registerItem("dual_input", hatches.dualInput());
         registerItem("energy_pair", hatches.energyPair());
+        for (var gauge : hatches.singleGauges()) {
+            registerItem(gauge.getId().getPath(), gauge);
+        }
     }
 
     private static RegisteredHatches declareHatches() {
@@ -104,7 +107,15 @@ public final class ExternalHatchGameTestAddon {
                 registerHatch(
                         "energy_pair",
                         channel("supply", ResourceType.ENERGY, HatchDirection.INPUT, "normal"),
-                        channel("return_power", ResourceType.ENERGY, HatchDirection.OUTPUT, "normal")));
+                        channel("return_power", ResourceType.ENERGY, HatchDirection.OUTPUT, "normal")),
+                List.of(
+                        singleGauge("custom_fluid", ResourceType.FLUID, 0),
+                        singleGauge("custom_energy", ResourceType.ENERGY, 64),
+                        singleGauge("custom_chemical", ResourceType.CHEMICAL, 0)));
+    }
+
+    private static DeferredBlock<? extends Block> singleGauge(String path, ResourceType type, long transfer) {
+        return registerHatch(path, HatchChannelDeclaration.custom("supply", type, HatchDirection.INPUT, "g".repeat(32), 1000, transfer));
     }
 
     private static DeferredBlock<? extends Block> registerHatch(String path, HatchChannelDeclaration... channels) {
@@ -267,7 +278,8 @@ public final class ExternalHatchGameTestAddon {
                              DeferredBlock<? extends Block> energyFluidHatch,
                              DeferredBlock<? extends Block> poweredBus,
                              DeferredBlock<? extends Block> dualInput,
-                             DeferredBlock<? extends Block> energyPair) {}
+                             DeferredBlock<? extends Block> energyPair,
+                             List<DeferredBlock<? extends Block>> singleGauges) {}
 
     private static void verifyHatch(
                                     GameTestHelper helper,

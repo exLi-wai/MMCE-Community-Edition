@@ -2,13 +2,13 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
+import com.lw.modularmachine.gametest.ProductionStructureFixture;
 import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredHatch;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
-import com.lw.modularmachine.machine.structure.StructureService;
 
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -122,9 +122,7 @@ public final class RecipeOutputPreparationGameTests {
         var input = hatch(helper, initial, HatchKind.ITEM_INPUT);
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 2));
         helper.runAfterDelay(2, () -> {
-            for (int attempt = 0; attempt < 200 && !owner.canCommitProduction(); attempt++) {
-                StructureService.advance(helper.getLevel(), 512, 64, 50_000_000L);
-            }
+            ProductionStructureFixture.advanceUntilReady(helper, owner);
             helper
                     .assertTrue(owner.canCommitProduction(), "The real ordinary controller must settle before capturing proofs");
             owner.refreshUpgradeSources();

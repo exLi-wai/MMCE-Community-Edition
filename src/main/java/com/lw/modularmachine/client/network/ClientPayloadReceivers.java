@@ -2,16 +2,18 @@ package com.lw.modularmachine.client.network;
 
 import com.lw.modularmachine.client.appearance.MachineColorHandlers;
 import com.lw.modularmachine.client.appearance.MachineVisibilityClient;
-import com.lw.modularmachine.client.controller.MachineControllerStatusClient;
 import com.lw.modularmachine.client.preview.model.ClientMachineCatalog;
 import com.lw.modularmachine.client.preview.render.WorldProjection;
 import com.lw.modularmachine.client.screen.network.NetworkHatchScreen;
 import com.lw.modularmachine.client.screen.network.PatternProviderScreen;
 import com.lw.modularmachine.client.selection.RangedSelectionExportClient;
+import com.lw.modularmachine.menu.controller.ControllerBlueprintMenu;
 import com.lw.modularmachine.menu.controller.FactoryControllerMenu;
 import com.lw.modularmachine.menu.controller.MachineControllerMenu;
 import com.lw.modularmachine.menu.controller.ParallelControllerMenu;
 import com.lw.modularmachine.menu.hatch.GroupInputMenu;
+import com.lw.modularmachine.menu.hatch.MachineResourceMenu;
+import com.lw.modularmachine.menu.upgrade.UpgradeBusMenu;
 import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.appearance.MachineColorPayloads;
 import com.lw.modularmachine.network.appearance.MachineVisibilityPayloads;
@@ -38,10 +40,10 @@ public final class ClientPayloadReceivers {
     private ClientPayloadReceivers() {}
 
     public static void registerStatusReceivers() {
-        MachineNetwork.bindClient(MachinePayloads.RESOURCE_STATUS_TYPE, MachineControllerStatusClient::receiveResource);
+        MachineNetwork.bindClient(MachinePayloads.RESOURCE_STATUS_TYPE, toMenu(MachineResourceMenu.class, MachineResourceMenu::acceptStatus));
         MachineNetwork.bindClient(MachinePayloads.FACTORY_RESULT_TYPE, toMenu(FactoryControllerMenu.class, FactoryControllerMenu::acceptResult));
-        MachineNetwork.bindClient(MachinePayloads.STATUS_TYPE, MachineControllerStatusClient::receive);
-        MachineNetwork.bindClient(MachinePayloads.FACTORY_STATUS_TYPE, MachineControllerStatusClient::receiveFactory);
+        MachineNetwork.bindClient(MachinePayloads.STATUS_TYPE, toMenu(MachineControllerMenu.class, MachineControllerMenu::acceptStatus));
+        MachineNetwork.bindClient(MachinePayloads.FACTORY_STATUS_TYPE, toMenu(FactoryControllerMenu.class, FactoryControllerMenu::acceptPage));
         registerComponentReceivers();
     }
 
@@ -51,10 +53,10 @@ public final class ClientPayloadReceivers {
         MachineNetwork.bindClient(NetworkHatchPayloads.STATUS, NetworkHatchScreen::receive);
         MachineNetwork.bindClient(PatternProviderPayloads.STATUS, PatternProviderScreen::receive);
         MachineNetwork.bindClient(RangedSelectionExportPayloads.REPLY, RangedSelectionExportClient::receive);
-        MachineNetwork.bindClient(UpgradeBusPayloads.TYPE, MachineControllerStatusClient::receiveUpgradeBus);
+        MachineNetwork.bindClient(UpgradeBusPayloads.TYPE, toMenu(UpgradeBusMenu.class, UpgradeBusMenu::acceptPage));
         MachineNetwork.bindClient(ParallelControllerPayloads.STATUS, toMenu(ParallelControllerMenu.class, ParallelControllerMenu::acceptStatus));
         MachineNetwork.bindClient(GroupInputPayloads.STATUS, toMenu(GroupInputMenu.class, GroupInputMenu::acceptStatus));
-        MachineNetwork.bindClient(ControllerGuiDataPayloads.TYPE, ClientPayloadReceivers::receiveControllerGuiData);
+        MachineNetwork.bindClient(ControllerGuiDataPayloads.TYPE, toMenu(ControllerBlueprintMenu.class, ControllerBlueprintMenu::acceptGuiData));
     }
 
     private static <M extends AbstractContainerMenu, P> Consumer<P> toMenu(
@@ -70,17 +72,5 @@ public final class ClientPayloadReceivers {
     public static void registerCatalogReceivers() {
         MachineNetwork.bindClient(MachineJeiPayloads.TYPE, ClientMachineCatalog::receive);
         MachineNetwork.bindClient(ProjectionPayloads.TYPE, WorldProjection::receive);
-    }
-
-    private static void receiveControllerGuiData(ControllerGuiDataPayloads.Update update) {
-        var player = Minecraft.getInstance().player;
-        if (player == null) {
-            return;
-        }
-        if (player.containerMenu instanceof MachineControllerMenu menu) {
-            menu.acceptGuiData(update);
-        } else if (player.containerMenu instanceof FactoryControllerMenu menu) {
-            menu.acceptGuiData(update);
-        }
     }
 }

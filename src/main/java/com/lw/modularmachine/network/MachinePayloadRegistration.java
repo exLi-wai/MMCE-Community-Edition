@@ -26,7 +26,10 @@ import com.lw.modularmachine.network.upgrade.UpgradeBusPages;
 import com.lw.modularmachine.network.upgrade.UpgradeBusPayloads;
 import com.lw.modularmachine.network.upgrade.UpgradeDescriptionPayloads;
 
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
@@ -91,16 +94,16 @@ public final class MachinePayloadRegistration {
                 endpoint(1, CLIENTBOUND, false, MachineColorPayloads.TYPE, MachineColorPayloads.CODEC, MachineColorPayloads.TYPE::handleClient),
                 endpoint(1, CLIENTBOUND, false, MachineVisibilityPayloads.TYPE, MachineVisibilityPayloads.CODEC, MachineVisibilityPayloads.TYPE::handleClient),
                 endpoint(1, CLIENTBOUND, false, ParallelControllerPayloads.STATUS, ParallelControllerPayloads.STATUS_CODEC, ParallelControllerPayloads.STATUS::handleClient),
-                endpoint(1, SERVERBOUND, false, ParallelControllerPayloads.ACTION, ParallelControllerPayloads.ACTION_CODEC, MachinePayloadRegistration::applyParallelController),
+                menuAction(ParallelControllerPayloads.ACTION, ParallelControllerPayloads.ACTION_CODEC, ParallelControllerMenu.class, ParallelControllerMenu::apply),
                 endpoint(1, CLIENTBOUND, false, GroupInputPayloads.STATUS, GroupInputPayloads.STATUS_CODEC, GroupInputPayloads.STATUS::handleClient),
-                endpoint(1, SERVERBOUND, false, GroupInputPayloads.ACTION, GroupInputPayloads.ACTION_CODEC, MachinePayloadRegistration::applyGroupInput),
+                menuAction(GroupInputPayloads.ACTION, GroupInputPayloads.ACTION_CODEC, GroupInputMenu.class, GroupInputMenu::apply),
                 endpoint(1, CLIENTBOUND, false, NetworkHatchPayloads.STATUS, NetworkHatchPayloads.STATUS_CODEC, NetworkHatchPayloads.STATUS::handleClient),
-                endpoint(1, SERVERBOUND, false, NetworkHatchPayloads.ACTION, NetworkHatchPayloads.ACTION_CODEC, MachinePayloadRegistration::applyNetworkHatch),
-                endpoint(1, SERVERBOUND, false, NetworkHatchPayloads.GHOST_ACTION, NetworkHatchPayloads.GHOST_ACTION_CODEC, MachinePayloadRegistration::applyNetworkHatchGhost),
+                menuAction(NetworkHatchPayloads.ACTION, NetworkHatchPayloads.ACTION_CODEC, NetworkHatchMenu.class, NetworkHatchMenu::apply),
+                menuAction(NetworkHatchPayloads.GHOST_ACTION, NetworkHatchPayloads.GHOST_ACTION_CODEC, NetworkHatchMenu.class, NetworkHatchMenu::apply),
                 endpoint(1, SERVERBOUND, false, NetworkHatchPayloads.RECIPE_ACTION, NetworkHatchPayloads.RECIPE_ACTION_CODEC, MachinePayloadRegistration::handleNetworkRecipe),
                 endpoint(1, CLIENTBOUND, false, NetworkHatchPayloads.RECIPE_RESULT, NetworkHatchPayloads.RECIPE_RESULT_CODEC, NetworkHatchPayloads.RECIPE_RESULT::handleClient),
                 endpoint(1, CLIENTBOUND, false, PatternProviderPayloads.STATUS, PatternProviderPayloads.STATUS_CODEC, PatternProviderPayloads.STATUS::handleClient),
-                endpoint(1, SERVERBOUND, false, PatternProviderPayloads.ACTION, PatternProviderPayloads.ACTION_CODEC, MachinePayloadRegistration::applyPatternProvider),
+                menuAction(PatternProviderPayloads.ACTION, PatternProviderPayloads.ACTION_CODEC, PatternProviderMenu.class, PatternProviderMenu::apply),
                 endpoint(1, SERVERBOUND, false, RangedSelectionExportPayloads.BEGIN, RangedSelectionExportPayloads.BEGIN_CODEC, MachinePayloadRegistration::beginSelectionExport),
                 endpoint(1, SERVERBOUND, false, RangedSelectionExportPayloads.CHUNK, RangedSelectionExportPayloads.CHUNK_CODEC, MachinePayloadRegistration::chunkSelectionExport),
                 endpoint(1, SERVERBOUND, false, RangedSelectionExportPayloads.CANCEL, RangedSelectionExportPayloads.CANCEL_CODEC, MachinePayloadRegistration::cancelSelectionExport),
@@ -125,28 +128,24 @@ public final class MachinePayloadRegistration {
         }
     }
 
-    private static void applyParallelController(ParallelControllerPayloads.Action payload, IPayloadContext context) {
-        if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof ParallelControllerMenu menu) {
-            menu.apply(player, payload);
-        }
+    @FunctionalInterface
+    private interface MenuAction<M extends AbstractContainerMenu, P> {
+
+        void apply(M menu, ServerPlayer player, P payload);
     }
 
-    private static void applyGroupInput(GroupInputPayloads.Action payload, IPayloadContext context) {
-        if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof GroupInputMenu menu) {
-            menu.apply(player, payload);
-        }
-    }
-
-    private static void applyNetworkHatch(NetworkHatchPayloads.Action payload, IPayloadContext context) {
-        if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof NetworkHatchMenu menu) {
-            menu.apply(player, payload);
-        }
-    }
-
-    private static void applyNetworkHatchGhost(NetworkHatchPayloads.GhostAction payload, IPayloadContext context) {
-        if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof NetworkHatchMenu menu) {
-            menu.apply(player, payload);
-        }
+    private static <M extends AbstractContainerMenu, P> MachineNetwork.Endpoint<P> menuAction(
+                                                                                              MachineNetwork.Message<P> message, StreamCodec<? super RegistryFriendlyByteBuf, P> codec,
+                                                                                              Class<M> menuType, MenuAction<M, P> action) {
+        // MachineNetwork has already queued the handler. Look up the active menu only now.
+        return endpoint(1, SERVERBOUND, false, message, codec, (payload, context) -> {
+            if (context.player() instanceof ServerPlayer player) {
+                var menu = player.containerMenu;
+                if (menuType.isInstance(menu)) {
+                    action.apply(menuType.cast(menu), player, payload);
+                }
+            }
+        });
     }
 
     private static void handleNetworkRecipe(NetworkHatchPayloads.RecipeAction payload, IPayloadContext context) {
@@ -156,12 +155,6 @@ public final class MachinePayloadRegistration {
                 MachineNetwork.sendToPlayer(player, NetworkHatchPayloads.RECIPE_RESULT,
                         new NetworkHatchPayloads.RecipeResult(payload.session(), payload.transferId(), applied));
             }
-        }
-    }
-
-    private static void applyPatternProvider(PatternProviderPayloads.Action payload, IPayloadContext context) {
-        if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof PatternProviderMenu menu) {
-            menu.apply(player, payload);
         }
     }
 

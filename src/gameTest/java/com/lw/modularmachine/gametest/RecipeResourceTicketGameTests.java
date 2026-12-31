@@ -42,6 +42,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
+import static com.lw.modularmachine.gametest.ProductionStructureFixture.hatch;
 import static com.lw.modularmachine.machine.component.HatchMenuFixtures.menuSlots;
 import static com.lw.modularmachine.machine.component.HatchMenuFixtures.resizeFluidTank;
 
@@ -49,13 +50,44 @@ import static com.lw.modularmachine.machine.component.HatchMenuFixtures.resizeFl
 @PrefixGameTestTemplate(false)
 public final class RecipeResourceTicketGameTests {
 
-    private static final int[][] OFFSETS = { { -1, 0, 1 }, { 1, 0, 1 }, { 0, 1, 1 }, { 0, -1, 1 }, { -1, 1, 1 }, { 1, -1, 1 } };
-    private static final String[] HATCHES = { "item_input_bus_normal", "item_output_bus_normal", "fluid_input_hatch_normal",
-            "fluid_output_hatch_normal", "energy_input_hatch_normal", "energy_output_hatch_normal" };
+    @GameTest(template = "empty16", timeoutTicks = 80)
+    public static void recipe_fixture_preserves_ready_proofs_part_ids_and_independent_stacks(GameTestHelper helper) {
+        var controller = ProductionStructureFixture.buildRecipeResources(helper, helper.absolutePos(new BlockPos(7, 5, 7)), MachineOrientation.IDENTITY);
+        var registration = controller.registration();
+        long revision = registration.verifier.revision();
+        ProductionStructureFixture.advanceUntilReady(helper, controller);
+        helper.assertTrue(
+                controller.canCommitProduction() && controller.registration() == registration && registration.verifier.revision() == revision,
+                "Reusing a ready structure changed its verification proof");
+        try {
+            hatch(helper, controller, "missing_part");
+            helper.fail("Looking up a missing part did not fail");
+        } catch (IllegalArgumentException expected) {
+            helper.assertTrue("missing_part".equals(expected.getMessage()), "Missing part failure lost the requested ID");
+        }
+
+        var output = hatch(helper, controller, "item_out");
+        var inventory = output.resources().inventory();
+        var stack = new ItemStack(Items.DIRT, 32);
+        HatchStorageFixtures.fillItemSlots(output, stack);
+        helper.assertTrue(inventory.getSlots() > 1, "Expected multiple slots for the copy check");
+        stack.setCount(1);
+        helper.assertTrue(inventory.getStackInSlot(0).getCount() == 32, "Slot zero retained the supplied stack");
+        var slots = menuSlots(output.resources());
+        slots.getStackInSlot(0).setCount(2);
+        slots.menuSlotChanged(0);
+        var first = inventory.getStackInSlot(0);
+        helper.assertTrue(first.is(Items.DIRT) && first.getCount() == 2, "Menu edit did not change slot zero");
+        for (int slot = 1; slot < inventory.getSlots(); slot++) {
+            var stored = inventory.getStackInSlot(slot);
+            helper.assertTrue(stored.is(Items.DIRT) && stored.getCount() == 32, "Shared or incorrect stack in slot " + slot);
+        }
+        helper.succeed();
+    }
 
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void full_resource_ticket_never_lends_input_slots_to_output_planning(GameTestHelper helper) {
-        var controller = build(helper, helper.absolutePos(new BlockPos(7, 5, 7)), MachineOrientation.IDENTITY);
+        var controller = ProductionStructureFixture.buildRecipeResources(helper, helper.absolutePos(new BlockPos(7, 5, 7)), MachineOrientation.IDENTITY);
         var input = hatch(helper, controller, "item_in");
         var output = hatch(helper, controller, "item_out");
         for (int slot = 2; slot < output.resources().inventory().getSlots(); slot++) {
@@ -115,7 +147,7 @@ public final class RecipeResourceTicketGameTests {
     public static void all_24_poses_keep_stable_part_ids_and_defensive_component_snapshots(GameTestHelper helper) {
         var origin = helper.absolutePos(new BlockPos(7, 5, 7));
         for (var orientation : MachineOrientation.all()) {
-            var controller = build(helper, origin, orientation);
+            var controller = ProductionStructureFixture.buildRecipeResources(helper, origin, orientation);
             var input = hatch(helper, controller, "item_in");
             var stack = new ItemStack(Items.DIRT, 3);
             stack.set(DataComponents.CUSTOM_NAME, Component.literal("keep components"));
@@ -137,14 +169,14 @@ public final class RecipeResourceTicketGameTests {
                             .equals("keep components"),
                     "Snapshot shares a nested component with real storage");
             helper.assertTrue(RecipeCommitGuard.validate(ticket), "Unchanged snapshot rejected");
-            clear(helper, origin, orientation);
+            ProductionStructureFixture.clearRecipeResources(helper, origin, orientation);
         }
         helper.succeed();
     }
 
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void input_output_fluid_and_energy_changes_expire_only_the_resource_ticket(GameTestHelper helper) {
-        var controller = build(helper, helper.absolutePos(new BlockPos(7, 5, 7)), MachineOrientation.IDENTITY);
+        var controller = ProductionStructureFixture.buildRecipeResources(helper, helper.absolutePos(new BlockPos(7, 5, 7)), MachineOrientation.IDENTITY);
         long structural = controller.registration().verifier.revision();
         for (String id : List.of("item_in", "item_out", "fluid_in", "fluid_out", "energy_in")) {
             var ticket = capture(helper, controller);
@@ -168,7 +200,7 @@ public final class RecipeResourceTicketGameTests {
 
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void silent_item_edits_invalidate_tickets_and_fluid_queries_are_detached(GameTestHelper helper) {
-        var controller = build(helper, helper.absolutePos(new BlockPos(7, 5, 7)), MachineOrientation.IDENTITY);
+        var controller = ProductionStructureFixture.buildRecipeResources(helper, helper.absolutePos(new BlockPos(7, 5, 7)), MachineOrientation.IDENTITY);
         var input = hatch(helper, controller, "item_in");
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
         var ticket = capture(helper, controller);
@@ -194,12 +226,12 @@ public final class RecipeResourceTicketGameTests {
 
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void rotation_and_reconfirmation_never_reauthorize_the_old_resource_ticket(GameTestHelper helper) {
-        var controller = build(helper, helper.absolutePos(new BlockPos(7, 5, 7)), MachineOrientation.IDENTITY);
+        var controller = ProductionStructureFixture.buildRecipeResources(helper, helper.absolutePos(new BlockPos(7, 5, 7)), MachineOrientation.IDENTITY);
         var ticket = capture(helper, controller);
         StructureService.reorient(controller, MachineOrientation.of(Direction.NORTH, 1));
         helper.assertTrue(!RecipeCommitGuard.validate(ticket), "Pending rotation retained ticket");
         StructureService.reorient(controller, MachineOrientation.IDENTITY);
-        confirm(helper, controller);
+        ProductionStructureFixture.confirm(helper, controller);
         helper.assertTrue(
                 !RecipeCommitGuard.validate(ticket) && RecipeCommitGuard.validate(capture(helper, controller)),
                 "Reconfirmed generation reused old resources");
@@ -208,7 +240,7 @@ public final class RecipeResourceTicketGameTests {
 
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void unnotified_tank_capacity_change_invalidates_the_resource_snapshot(GameTestHelper helper) {
-        var controller = build(helper, helper.absolutePos(new BlockPos(7, 5, 7)), MachineOrientation.IDENTITY);
+        var controller = ProductionStructureFixture.buildRecipeResources(helper, helper.absolutePos(new BlockPos(7, 5, 7)), MachineOrientation.IDENTITY);
         var hatch = hatch(helper, controller, "fluid_out");
         var ticket = capture(helper, controller);
         int before = hatch.resources().fluidTank().getCapacity();
@@ -220,14 +252,14 @@ public final class RecipeResourceTicketGameTests {
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void same_position_hatch_or_controller_replacement_cannot_reuse_old_identity(GameTestHelper helper) {
         var origin = helper.absolutePos(new BlockPos(7, 5, 7));
-        var controller = build(helper, origin, MachineOrientation.IDENTITY);
+        var controller = ProductionStructureFixture.buildRecipeResources(helper, origin, MachineOrientation.IDENTITY);
         var ticket = capture(helper, controller);
         var old = hatch(helper, controller, "item_out");
         var pos = old.getBlockPos();
         helper.getLevel().removeBlockEntity(pos);
         var replacement = MachineRegistries.HATCH_ENTITY.get().create(pos, old.getBlockState());
         helper.getLevel().setBlockEntity(replacement);
-        confirm(helper, controller);
+        ProductionStructureFixture.confirm(helper, controller);
         helper.assertTrue(!RecipeCommitGuard.validate(ticket), "Same revision/position but new port identity accepted");
         var fresh = capture(helper, controller);
         helper.getLevel().removeBlockEntity(origin);
@@ -235,7 +267,7 @@ public final class RecipeResourceTicketGameTests {
         helper.getLevel().setBlockEntity(newController);
         newController.onLoad();
         newController.bindMachine(id("test_recipe_resources"));
-        confirm(helper, newController);
+        ProductionStructureFixture.confirm(helper, newController);
         helper.assertTrue(!RecipeCommitGuard.validate(fresh), "New controller instance inherited old resource ticket");
         helper.succeed();
     }
@@ -243,7 +275,7 @@ public final class RecipeResourceTicketGameTests {
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void redstone_pending_and_invalid_structure_deny_capture_and_validation(GameTestHelper helper) {
         var origin = helper.absolutePos(new BlockPos(7, 5, 7));
-        var controller = build(helper, origin, MachineOrientation.IDENTITY);
+        var controller = ProductionStructureFixture.buildRecipeResources(helper, origin, MachineOrientation.IDENTITY);
         var ticket = capture(helper, controller);
         helper.getLevel().setBlockAndUpdate(
                 origin.north(),
@@ -254,7 +286,7 @@ public final class RecipeResourceTicketGameTests {
                 RecipeExecutionTicket.capture(controller).isEmpty() && !RecipeCommitGuard.validate(ticket),
                 "Redstone pause bypassed");
         helper.getLevel().setBlockAndUpdate(origin.north(), Blocks.AIR.defaultBlockState());
-        confirm(helper, controller);
+        ProductionStructureFixture.confirm(helper, controller);
         ticket = capture(helper, controller);
         helper.getLevel()
                 .setBlockAndUpdate(hatch(helper, controller, "item_out").getBlockPos(), Blocks.AIR.defaultBlockState());
@@ -271,7 +303,7 @@ public final class RecipeResourceTicketGameTests {
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void conservative_preflight_catches_untracked_world_damage(GameTestHelper helper) {
         var origin = helper.absolutePos(new BlockPos(7, 5, 7));
-        var controller = build(helper, origin, MachineOrientation.IDENTITY);
+        var controller = ProductionStructureFixture.buildRecipeResources(helper, origin, MachineOrientation.IDENTITY);
         var ticket = capture(helper, controller);
         var pos = hatch(helper, controller, "item_out").getBlockPos();
         var chunk = helper.getLevel().getChunkAt(pos);
@@ -285,7 +317,7 @@ public final class RecipeResourceTicketGameTests {
 
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void capture_and_validation_reject_workers_and_expire_across_ticks(GameTestHelper helper) {
-        var controller = build(helper, helper.absolutePos(new BlockPos(7, 5, 7)), MachineOrientation.IDENTITY);
+        var controller = ProductionStructureFixture.buildRecipeResources(helper, helper.absolutePos(new BlockPos(7, 5, 7)), MachineOrientation.IDENTITY);
         var ticket = capture(helper, controller);
         boolean rejected = CompletableFuture.supplyAsync(() -> {
             try {
@@ -328,7 +360,7 @@ public final class RecipeResourceTicketGameTests {
                         .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST));
         var controller = (MachineControllerBlockEntity) helper.getLevel().getBlockEntity(origin);
         controller.bindMachine(id("test_reentrant_machine"));
-        confirm(helper, controller);
+        ProductionStructureFixture.confirm(helper, controller);
         var ticket = capture(helper, controller);
         var source = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(inputPos);
         var called = new AtomicBoolean();
@@ -346,33 +378,9 @@ public final class RecipeResourceTicketGameTests {
         }
     }
 
-    static MachineControllerBlockEntity build(GameTestHelper helper, BlockPos origin, MachineOrientation orientation) {
-        helper.getLevel().setBlockAndUpdate(
-                origin,
-                MachineControllerBlock.withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), orientation));
-        for (int i = 0; i < OFFSETS.length; i++) {
-            helper.getLevel().setBlockAndUpdate(
-                    origin.offset(orientation.toWorldOffset(new BlockPos(OFFSETS[i][0], OFFSETS[i][1], OFFSETS[i][2]))),
-                    MachineRegistries.HATCHES.get(HATCHES[i]).get().defaultBlockState());
-        }
-        var controller = (MachineControllerBlockEntity) helper.getLevel().getBlockEntity(origin);
-        controller.bindMachine(id("test_recipe_resources"));
-        confirm(helper, controller);
-        return controller;
-    }
-
-    private static void clear(GameTestHelper helper, BlockPos origin, MachineOrientation orientation) {
-        for (var p : OFFSETS) {
-            helper.getLevel().setBlockAndUpdate(
-                    origin.offset(orientation.toWorldOffset(new BlockPos(p[0], p[1], p[2]))),
-                    Blocks.AIR.defaultBlockState());
-        }
-        helper.getLevel().setBlockAndUpdate(origin, Blocks.AIR.defaultBlockState());
-    }
-
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void invalid_machine_binding_and_worker_status_queries_leave_the_live_controller_unchanged(GameTestHelper helper) {
-        var controller = build(helper, helper.absolutePos(new BlockPos(7, 5, 7)), MachineOrientation.IDENTITY);
+        var controller = ProductionStructureFixture.buildRecipeResources(helper, helper.absolutePos(new BlockPos(7, 5, 7)), MachineOrientation.IDENTITY);
         var machine = controller.machineId();
         var registration = controller.registration();
         try {
@@ -409,16 +417,6 @@ public final class RecipeResourceTicketGameTests {
         return ticket.hatches().stream().filter(p -> p.logicalPartId().equals(part)).findFirst().orElseThrow();
     }
 
-    static MachineHatchBlockEntity hatch(GameTestHelper helper, MachineControllerBlockEntity controller, String part) {
-        var pattern = controller.registration().pattern;
-        for (int i = 0; i < pattern.definition.parts().size(); i++) {
-            if (pattern.definition.parts().get(i).id().equals(part)) {
-                return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(pattern.position(i));
-            }
-        }
-        throw new IllegalArgumentException(part);
-    }
-
     private static ResourceLocation id(String path) {
         return ResourceLocation.fromNamespaceAndPath("mmcece", path);
     }
@@ -450,12 +448,5 @@ public final class RecipeResourceTicketGameTests {
                 MachinePayloads.resourceStatus(fluidHatch).amount() == 400,
                 "Fluid status snapshot did not update after a tank change");
         helper.succeed();
-    }
-
-    private static void confirm(GameTestHelper helper, MachineControllerBlockEntity controller) {
-        for (int i = 0; i < 200 && !controller.canCommitProduction(); i++) {
-            StructureService.advance(helper.getLevel(), 512, 64, 50_000_000L);
-        }
-        helper.assertTrue(controller.canCommitProduction(), "Not confirmed: " + controller.statusMessage().getString());
     }
 }

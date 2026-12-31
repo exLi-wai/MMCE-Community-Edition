@@ -6,13 +6,13 @@ import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
+import com.lw.modularmachine.gametest.ProductionStructureFixture;
 import com.lw.modularmachine.machine.network.NetworkHatchResource;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
-import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
 
 import net.minecraft.core.BlockPos;
@@ -242,9 +242,7 @@ public final class PatternMirrorProductionGameTests {
     }
 
     private static void confirm(GameTestHelper helper, MachineControllerBlockEntity controller) {
-        for (int attempt = 0; attempt < 200 && !controller.canCommitProduction(); attempt++) {
-            StructureService.advance(helper.getLevel(), 512, 64, 50_000_000L);
-        }
+        ProductionStructureFixture.advanceUntilReady(helper, controller);
         helper.assertTrue(controller.canCommitProduction(), "The complete mirror machine must be structurally confirmed");
     }
 

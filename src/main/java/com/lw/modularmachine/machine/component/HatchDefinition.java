@@ -53,6 +53,13 @@ public record HatchDefinition(String id, List<HatchChannelSpec> channels, @Nulla
             }
         }
         HatchFeatures.validateLayout(id, byId);
+        if (channels.size() == 1) {
+            var channel = channels.getFirst();
+            var tier = channel.spec().tier().name();
+            if (!channel.network() && channel.hasGauge() && !HatchTier.validStatusName(tier)) {
+                throw new IllegalArgumentException("Invalid resource status tier for port " + id + ": " + tier);
+            }
+        }
     }
 
     public static HatchDefinition single(String id, HatchSpec spec) {

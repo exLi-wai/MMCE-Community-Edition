@@ -5,6 +5,7 @@ import com.lw.modularmachine.api.recipe.resource.RecipeResourceType;
 import com.lw.modularmachine.api.recipe.resource.RecipeResources;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
+import com.lw.modularmachine.machine.recipe.resource.buffered.BufferedRecipeExecution;
 import com.lw.modularmachine.machine.recipe.resource.buffered.BufferedRecipeResources;
 import com.lw.modularmachine.machine.recipe.resource.environment.EnvironmentConditionPlanning;
 import com.lw.modularmachine.machine.recipe.resource.environment.EnvironmentRecipeExecution;
@@ -48,12 +49,7 @@ public final class RecipeSearchResourceRegistry {
         register(ResourceLocation.fromNamespaceAndPath("mmcece", "fluid"), FluidRecipeSearchResource::new);
         register(ResourceLocation.fromNamespaceAndPath("mmcece", "chemical"), ChemicalRecipeSearchResource::new);
         register(ResourceLocation.fromNamespaceAndPath("mmcece", "energy"), EnergyRecipeSearchResource::new);
-        register(
-                RecipeResourceDefinitions.ENVIRONMENT,
-                CandidateRecipeResource.condition(
-                        RecipeResourceDefinitions.ENVIRONMENT,
-                        EnvironmentConditionPlanning.class,
-                        EnvironmentRecipeExecution::plan));
+        register(RecipeResourceDefinitions.ENVIRONMENT, CandidateRecipeResource.condition(RecipeResourceDefinitions.ENVIRONMENT, EnvironmentConditionPlanning.class, EnvironmentRecipeExecution::plan));
         register(RecipeResourceDefinitions.AURA_WORLD, WorldPoolResources.AURA::search);
         register(RecipeResourceDefinitions.WILL, WorldPoolResources.WILL::search);
         register(RecipeResourceDefinitions.VIS, WorldPoolResources.VIS::search);
@@ -61,31 +57,22 @@ public final class RecipeSearchResourceRegistry {
         register(RecipeResourceDefinitions.METEOR, MeteorExecution::search);
         register(RecipeResourceDefinitions.ESSENTIA, KeyedRecipeResources.ESSENTIA::search);
         register(RecipeResourceDefinitions.STARLIGHT, KeyedRecipeResources.STARLIGHT::search);
-        register(
-                RecipeResourceDefinitions.CONSTELLATION,
-                CandidateRecipeResource.condition(
-                        RecipeResourceDefinitions.CONSTELLATION,
-                        ConstellationConditionPlanning.class,
-                        ConstellationExecution::plan));
-        register(RecipeResourceDefinitions.LIFE_ESSENCE, BufferedRecipeResources.LIFE_ESSENCE::search);
-        register(RecipeResourceDefinitions.LASER, BufferedRecipeResources.LASER::search);
-        register(RecipeResourceDefinitions.EMBER, BufferedRecipeResources.EMBER::search);
-        register(RecipeResourceDefinitions.MANA, BufferedRecipeResources.MANA::search);
-        register(RecipeResourceDefinitions.AURA, BufferedRecipeResources.AURA::search);
-        register(RecipeResourceDefinitions.HEAT, BufferedRecipeResources.HEAT::search);
-        register(
-                RecipeResourceDefinitions.COMPRESSED_AIR,
-                catalog -> CandidateRecipeResource.planned(
-                        catalog,
-                        RecipeResourceDefinitions.COMPRESSED_AIR,
-                        data -> true,
-                        RecipeResourceExecution.Output.class,
-                        CompressedAirRecipeExecution::searchInputs,
-                        CompressedAirRecipeExecution::searchOutputs));
+        register(RecipeResourceDefinitions.CONSTELLATION, CandidateRecipeResource.condition(RecipeResourceDefinitions.CONSTELLATION, ConstellationConditionPlanning.class, ConstellationExecution::plan));
+        registerBuffered(BufferedRecipeResources.LIFE_ESSENCE);
+        registerBuffered(BufferedRecipeResources.LASER);
+        registerBuffered(BufferedRecipeResources.EMBER);
+        registerBuffered(BufferedRecipeResources.MANA);
+        registerBuffered(BufferedRecipeResources.AURA);
+        registerBuffered(BufferedRecipeResources.HEAT);
+        register(RecipeResourceDefinitions.COMPRESSED_AIR, catalog -> CandidateRecipeResource.planned(catalog, RecipeResourceDefinitions.COMPRESSED_AIR, data -> true, RecipeResourceExecution.Output.class, CompressedAirRecipeExecution::searchInputs, CompressedAirRecipeExecution::searchOutputs));
         BUILT_INS = Set.copyOf(FACTORIES.keySet());
     }
 
     private RecipeSearchResourceRegistry() {}
+
+    private static <D> void registerBuffered(BufferedRecipeExecution<D> execution) {
+        register(execution.type(), execution::search);
+    }
 
     @FunctionalInterface
     public interface Factory {

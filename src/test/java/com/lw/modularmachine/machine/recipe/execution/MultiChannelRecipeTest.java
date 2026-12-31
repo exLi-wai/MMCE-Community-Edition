@@ -33,6 +33,7 @@ import com.lw.modularmachine.machine.recipe.search.ItemOutputLayout;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
+import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredHatch;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchInvalidation;
 import com.lw.modularmachine.machine.structure.RecipeHatchStructure;
@@ -612,6 +613,63 @@ class MultiChannelRecipeTest {
             assertTrue(pay(ticket, progress.debits()));
             assertEquals(List.of(items, second), notifications);
             assertFalse(ticket.matchesLive());
+        }
+    }
+
+    @Test
+    void candidateOnlyPlanCannotRebindChangedInputEvenIfTheNewStackStillCoversIt() throws Exception {
+        install(DUPLEX);
+        var ticket = capture().forRecipeHatches(Set.of(new RequiredHatch(HatchKind.ITEM_INPUT, "")));
+        var key = ItemResourceKey.of(new ItemStack(Items.IRON_INGOT), registries);
+        var candidate = new RecipeCandidate<>(RECIPE.toString(), 0, List.of(new RecipeCandidate.Input<>(key, 2)), List.of());
+        var catalog = new RecipeCatalog(RECIPE, List.of(candidate));
+        try (var allocation = RecipeItemInputAllocation.begin(candidate, ticket, 1, true)) {
+            allocation.advance(1000);
+            var deductions = allocation.allocation().orElseThrow().deductions(new long[] { 2 });
+            var plan = new RecipeStartPlan(ticket, catalog, candidate, deductions, List.of(), 0, null);
+            try {
+                assertTrue(plan.validateForStart());
+                second.inventory().setStackInSlot(0, new ItemStack(Items.STONE));
+                assertTrue(plan.validateForStart());
+                items.inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 5));
+                assertTrue(ticket.refreshForResourcePreparation().isPresent());
+                assertFalse(plan.validateForStart());
+                assertEquals(5, items.inventory().getStackInSlot(0).getCount());
+            } finally {
+                plan.close();
+            }
+        }
+    }
+
+    @Test
+    void selectedCandidatesWithoutNativeDefinitionsStillReserveEachOrdinaryInput() throws Exception {
+        install(DUPLEX);
+        var ticket = capture();
+        var key = ItemResourceKey.of(new ItemStack(Items.IRON_INGOT), registries);
+        for (int extra : List.of(4, 5)) {
+            var candidate = new RecipeCandidate<>(
+                    RECIPE.toString(),
+                    0,
+                    List.of(new RecipeCandidate.Input<>(key, 2), new RecipeCandidate.Input<>(key, extra)),
+                    List.of());
+            var cursor = RecipeItemPayments.beginSelectedAllocation(ticket, candidate, null, null);
+            try {
+                assertEquals(0, cursor.advance(0));
+                assertFalse(cursor.complete());
+                for (int i = 0; i < 1000 && !cursor.complete(); i++) {
+                    assertEquals(1, cursor.advance(1));
+                }
+                assertTrue(cursor.complete());
+                if (extra == 4) {
+                    var deductions = cursor.allocation().orElseThrow().deductions(new long[] { 2, extra });
+                    assertEquals(6, deductions.stream().mapToLong(RecipeStartPlan.Deduction::count).sum());
+                } else {
+                    assertTrue(cursor.allocation().isEmpty());
+                }
+                assertEquals(6, items.inventory().getStackInSlot(0).getCount());
+            } finally {
+                cursor.close();
+            }
         }
     }
 

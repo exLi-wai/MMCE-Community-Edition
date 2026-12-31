@@ -1,7 +1,6 @@
 package com.lw.modularmachine.menu.hatch;
 
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.api.hatch.HatchFeatures.Module;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.machine.component.HatchConfigurationState;
 import com.lw.modularmachine.machine.component.HatchDefinition;
@@ -10,7 +9,6 @@ import com.lw.modularmachine.menu.module.MenuModule;
 import com.lw.modularmachine.menu.module.MenuModuleSession;
 import com.lw.modularmachine.menu.module.MenuModuleView;
 import com.lw.modularmachine.menu.module.ModuleCodecRegistry;
-import com.lw.modularmachine.menu.module.ModuleDescriptor;
 import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.menu.module.UiBindingSource;
 import com.lw.modularmachine.menu.module.UiBindingValue;
@@ -59,8 +57,8 @@ public final class HatchMenuModules {
 
     public static final int ACTIVATE = 0;
     private static final StreamCodec<FriendlyByteBuf, Boolean> CLICK = StreamCodec.of((buffer, ignored) -> {}, buffer -> true);
-    private static final ResourceLocation GAUGE_ID = ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "port_gauge");
-    private static final int GAUGE_VERSION = 3;
+    static final ResourceLocation GAUGE_ID = ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "port_gauge");
+    static final int GAUGE_VERSION = 3;
 
     private static ModuleCodecRegistry.Type<Reading, Boolean> gauge(ModuleCodecRegistry registry, RegistryAccess registries) {
         return registry.register(GAUGE_ID, GAUGE_VERSION,
@@ -143,23 +141,6 @@ public final class HatchMenuModules {
         }
     }
 
-    public static List<ModuleDescriptor> descriptors(HatchDefinition definition) {
-        var modules = new ArrayList<ModuleDescriptor>();
-        for (var channel : definition.channels()) {
-            for (var module : channel.modules()) {
-                String name = module.instanceId(channel.id());
-                modules.add(switch (module) {
-                    case GAUGE -> new ModuleDescriptor(GAUGE_ID, name, modules.size(), GAUGE_VERSION);
-                    case AUTO_IO -> AUTO_IO.descriptor(name, modules.size());
-                });
-            }
-        }
-        if (definition.supportsInputGroup()) {
-            modules.add(GROUP.descriptor(INPUT_GROUP, modules.size()));
-        }
-        return List.copyOf(modules);
-    }
-
     public static MenuModuleView view(SlotPlan plan, HatchDefinition definition) {
         return view(plan, definition, RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));
     }
@@ -167,31 +148,36 @@ public final class HatchMenuModules {
     public static MenuModuleView view(SlotPlan plan, HatchDefinition definition, RegistryAccess registries) {
         var registry = new ModuleCodecRegistry(REGISTRY);
         gauge(registry, registries);
-        return new MenuModuleView(registry, descriptors(definition), plan);
+        return new MenuModuleView(registry, HatchModuleLayout.of(definition).descriptors(), plan);
     }
 
     public static MenuModuleSession combined(int container, SlotPlan plan, MachineHatchBlockEntity host, ServerPlayer viewer) {
         var modules = new ArrayList<MenuModule<?, ?>>();
         var gauge = gauge(new ModuleCodecRegistry(), viewer.level().registryAccess());
-        for (var descriptor : descriptors(host.definition())) {
+        for (var entry : HatchModuleLayout.of(host.definition()).entries()) {
+            var descriptor = entry.descriptor();
             String name = descriptor.instanceId();
             int index = descriptor.moduleIndex();
-            if (INPUT_GROUP.equals(name)) {
-                var settings = host.inputGroup();
-                modules.add(GROUP.bind(name, index,
-                        () -> new MenuModule.Snapshot<>(settings.revision(), new Group(settings.number())),
-                        () -> host.inputGroupMenuValid(viewer),
-                        (revision, click) -> settings.revision() == revision && GroupInputMenu.open(viewer, host, GroupInputMenu.OPEN_BUTTON)));
-                continue;
-            }
-            String id = name.substring(name.indexOf('_') + 1);
-            if (Module.AUTO_IO.matches(name)) {
-                modules.add(faces(host, viewer, id, name, index));
-            } else {
-                var target = host.resources(id);
-                modules.add(gauge.bind(name, index, readings(target), () -> host.menuValid(viewer, id) && !viewer.isSpectator(),
-                        (revision, click) -> revision == target.resourceRevision() && target.interact(viewer, viewer.getMainHandItem().isEmpty() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND)));
-            }
+            modules.add(switch (entry) {
+                case HatchModuleLayout.InputGroup group -> {
+                    var settings = host.inputGroup();
+                    yield GROUP.bind(name, index,
+                            () -> new MenuModule.Snapshot<>(settings.revision(), new Group(settings.number())),
+                            () -> host.inputGroupMenuValid(viewer),
+                            (revision, click) -> settings.revision() == revision && GroupInputMenu.open(viewer, host, GroupInputMenu.OPEN_BUTTON));
+                }
+                case HatchModuleLayout.Channel channel -> {
+                    String id = channel.channel().id();
+                    yield switch (channel.module()) {
+                        case AUTO_IO -> faces(host, viewer, id, name, index);
+                        case GAUGE -> {
+                            var target = host.resources(id);
+                            yield gauge.bind(name, index, readings(target), () -> host.menuValid(viewer, id) && !viewer.isSpectator(),
+                                    (revision, click) -> revision == target.resourceRevision() && target.interact(viewer, viewer.getMainHandItem().isEmpty() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND));
+                        }
+                    };
+                }
+            });
         }
         return new MenuModuleSession(container, 1, modules, plan);
     }

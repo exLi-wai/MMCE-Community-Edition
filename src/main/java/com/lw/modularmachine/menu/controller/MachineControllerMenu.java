@@ -5,7 +5,6 @@ import com.lw.modularmachine.machine.controller.query.ControllerInspection;
 import com.lw.modularmachine.menu.MenuBlockEntities;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.network.MachineNetwork;
-import com.lw.modularmachine.network.machine.ControllerGuiDataPayloads;
 import com.lw.modularmachine.network.machine.MachinePayloads;
 import com.lw.modularmachine.registry.MachineMenu;
 
@@ -20,21 +19,8 @@ public final class MachineControllerMenu extends ControllerBlueprintMenu {
     public static final ResourceLocation DEFAULT_TEMPLATE = ResourceLocation.fromNamespaceAndPath("mmcece", "machine_controller");
 
     private final MachineControllerBlockEntity controller;
-    private final Player viewer;
     private MachinePayloads.ControllerStatusPayload status;
     private MachinePayloads.ControllerStatusPayload lastSentStatus;
-    private String guiCustomData = "{}";
-    private String lastSentGuiData;
-
-    public String guiCustomData() {
-        return guiCustomData;
-    }
-
-    public void acceptGuiData(ControllerGuiDataPayloads.Update update) {
-        if (update.containerId() == containerId && controller.getLevel() != null && update.dimension().equals(controller.getLevel().dimension().location()) && update.position().equals(controller.getBlockPos()) && update.machine().equals(controller.machineId())) {
-            guiCustomData = update.customData();
-        }
-    }
 
     public MachineControllerMenu(int id, Inventory inventory, FriendlyByteBuf data) {
         this(id, inventory,
@@ -42,9 +28,8 @@ public final class MachineControllerMenu extends ControllerBlueprintMenu {
     }
 
     public MachineControllerMenu(int id, Inventory inventory, MachineControllerBlockEntity controller) {
-        super(MachineMenu.CONTROLLER.get(), id, inventory, controller.blueprintInventory(), 8, 151, ControllerMenu.blockId(controller));
+        super(MachineMenu.CONTROLLER.get(), id, inventory, controller, controller.blueprintInventory(), 8, 151, ControllerMenu.blockId(controller));
         this.controller = controller;
-        this.viewer = inventory.player;
     }
 
     public MachineControllerBlockEntity controller() {
@@ -52,12 +37,19 @@ public final class MachineControllerMenu extends ControllerBlueprintMenu {
     }
 
     public void acceptStatus(MachinePayloads.ControllerStatusPayload status) {
-        if (status.position().equals(controller.getBlockPos())) {
+        if (viewer.containerMenu != this || !status.position().equals(controller.getBlockPos())) {
+            return;
+        }
+        if (this.status == null || status.definitionEpoch() >= this.status.definitionEpoch()) {
             this.status = status;
         }
     }
 
     public MachinePayloads.ControllerStatusPayload status() {
+        // A budgeted controller visual update can deliver the new machine ID after this snapshot.
+        if (status == null || viewer.containerMenu != this || !status.machineId().equals(controller.machineId()) || !stillValid(viewer)) {
+            return null;
+        }
         return status;
     }
 
@@ -69,7 +61,7 @@ public final class MachineControllerMenu extends ControllerBlueprintMenu {
     @Override
     public void broadcastChanges() {
         super.broadcastChanges();
-        if (!(viewer instanceof ServerPlayer serverPlayer) || !stillValid(viewer)) {
+        if (!(viewer instanceof ServerPlayer serverPlayer) || viewer.containerMenu != this || !stillValid(viewer)) {
             return;
         }
         var current = ControllerInspection.inspectForMenu(controller)
@@ -78,18 +70,6 @@ public final class MachineControllerMenu extends ControllerBlueprintMenu {
             lastSentStatus = current;
             MachineNetwork.sendToPlayer(serverPlayer, MachinePayloads.STATUS_TYPE, current);
         }
-        String data = controller.scriptStateAvailable() ? controller.scriptState().snapshot().customData() : "{}";
-        if (!data.equals(lastSentGuiData)) {
-            lastSentGuiData = data;
-            MachineNetwork.sendToPlayer(
-                    serverPlayer,
-                    ControllerGuiDataPayloads.TYPE,
-                    new ControllerGuiDataPayloads.Update(
-                            containerId,
-                            controller.getLevel().dimension().location(),
-                            controller.getBlockPos(),
-                            controller.machineId(),
-                            data));
-        }
+        sendGuiData(serverPlayer);
     }
 }

@@ -9,7 +9,6 @@ import com.lw.modularmachine.machine.recipe.execution.AtomicRecipeStarter;
 import com.lw.modularmachine.machine.recipe.execution.RecipeRunEngine;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
-import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
 
 import net.minecraft.core.BlockPos;
@@ -97,7 +96,7 @@ public final class RecipeEnergyLifecycleGameTests {
         reloadFixture(helper, RecipeEnergyLifecycleGameTests::buildFailureActionFixture, reset -> {
             try {
                 var resetEngine = new RecipeRunEngine();
-                var resetEnergy = RecipeResourceTicketGameTests.hatch(helper, reset, "energy_a");
+                var resetEnergy = ProductionStructureFixture.hatch(helper, reset, "energy_a");
                 resetEnergy.resources().energy().receiveEnergy(5, false);
                 start(helper, reset, Items.DIRT);
                 afterWorldTick(helper, helper.getLevel().getGameTime(), () -> {
@@ -138,9 +137,9 @@ public final class RecipeEnergyLifecycleGameTests {
     }
 
     private static void beginDecrease(GameTestHelper helper, MachineControllerBlockEntity decrease) {
-        var energy = RecipeResourceTicketGameTests.hatch(helper, decrease, "energy_a");
+        var energy = ProductionStructureFixture.hatch(helper, decrease, "energy_a");
         energy.resources().energy().receiveEnergy(15, false);
-        RecipeResourceTicketGameTests.hatch(helper, decrease, "item_in").resources().inventory()
+        ProductionStructureFixture.hatch(helper, decrease, "item_in").resources().inventory()
                 .setStackInSlot(0, new ItemStack(Items.MAGMA_BLOCK));
         var plan = RecipeSearch.begin(decrease).orElseThrow().advance(10_000).plan().orElseThrow();
         helper.assertTrue(
@@ -604,7 +603,7 @@ public final class RecipeEnergyLifecycleGameTests {
     }
 
     private static void start(GameTestHelper helper, MachineControllerBlockEntity controller, Item input) {
-        RecipeResourceTicketGameTests.hatch(helper, controller, "item_in").resources().inventory()
+        ProductionStructureFixture.hatch(helper, controller, "item_in").resources().inventory()
                 .setStackInSlot(0, new ItemStack(input));
         var search = RecipeSearch.begin(controller).orElseThrow();
         var plan = search.advance(10_000).plan().orElseThrow();
@@ -612,9 +611,7 @@ public final class RecipeEnergyLifecycleGameTests {
     }
 
     private static void confirm(GameTestHelper helper, MachineControllerBlockEntity controller) {
-        for (int index = 0; index < 200 && !controller.canCommitProduction(); index++) {
-            StructureService.advance(helper.getLevel(), 512, 64, 50_000_000L);
-        }
+        ProductionStructureFixture.advanceUntilReady(helper, controller);
         helper.assertTrue(controller.canCommitProduction(), "FE recipe structure failed to confirm");
     }
 

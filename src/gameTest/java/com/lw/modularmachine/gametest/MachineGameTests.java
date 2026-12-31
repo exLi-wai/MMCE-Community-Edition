@@ -52,9 +52,7 @@ public final class MachineGameTests {
     public static void saturated_saved_transfer_count_does_not_throw_after_committing_energy(GameTestHelper helper) {
         var controller = build(helper, new BlockPos(3, 2, 3), Direction.NORTH);
         helper.runAfterDelay(8, () -> {
-            for (int i = 0; i < 200 && !controller.canCommitProduction(); i++) {
-                StructureService.advance(helper.getLevel(), 512, 64, 50_000_000L);
-            }
+            ProductionStructureFixture.advanceUntilReady(helper, controller);
             helper.assertTrue(controller.canCommitProduction(), "Counter saturation fixture did not form");
             var saved = controller.saveWithoutMetadata(helper.getLevel().registryAccess());
             saved.getCompound("mmcece").putLong("successful_transfers", Long.MAX_VALUE);

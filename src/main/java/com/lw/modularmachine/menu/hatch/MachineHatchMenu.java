@@ -1,5 +1,6 @@
 package com.lw.modularmachine.menu.hatch;
 
+import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.component.HatchDefinition;
@@ -8,12 +9,11 @@ import com.lw.modularmachine.menu.MenuBlockEntities;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.menu.PlayerInventorySlots.Position;
 import com.lw.modularmachine.menu.module.MenuModuleSession;
+import com.lw.modularmachine.menu.module.MenuModuleSync;
 import com.lw.modularmachine.menu.module.MenuModuleView;
 import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.menu.module.SlotSemantic;
-import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.gui.MenuModuleNetwork;
-import com.lw.modularmachine.network.gui.MenuModulePayloads;
 import com.lw.modularmachine.registry.MachineMenu;
 
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -30,15 +30,17 @@ import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.BiFunction;
 
 public final class MachineHatchMenu extends AbstractContainerMenu implements HatchAutoIoMenu, MenuModuleNetwork.Host {
 
     public static final int OPEN_VERSION = 1;
     public static final int COMBINED_VERSION = 2;
-    private final HatchItemSlots combined;
-    private final Map<SlotPlan.Segment, IItemHandler> handlers = new LinkedHashMap<>();
+    private final Opening opening;
     private final PlayerInventorySlots.Layout layout = new PlayerInventorySlots.Layout();
 
     public static final int GRID_COLUMNS = 8;
@@ -47,20 +49,76 @@ public final class MachineHatchMenu extends AbstractContainerMenu implements Hat
     private static final int SCROLL_BUTTON_BASE = 1000;
     private final MachineHatchBlockEntity hatch;
     private final ResourceLocation hatchId;
-    private final IItemHandler items;
     private final int hatchSlots;
-    private final int writableSlots;
     private final boolean clientSide;
     private final FaceSettings faceSettings;
     private final boolean legacyLayout;
     private final Player viewer;
     private final SlotPlan slotPlan;
     private final MenuModuleView moduleView;
-    private MenuModuleSession session;
-    private boolean checkedChannel;
+    private final MenuModuleSync moduleSync = new MenuModuleSync();
     private int scrollRow;
 
-    private record OpenData(MachineHatchBlockEntity hatch, int slots, int writableSlots, HatchItemSlots combined) {}
+    private sealed interface Opening {
+
+        MachineHatchBlockEntity hatch();
+
+        boolean currentLayout();
+
+        record Single(MachineHatchBlockEntity hatch, IItemHandler items, int writableSlots) implements Opening {
+
+            static Single client(MachineHatchBlockEntity hatch, int slots, int writable) {
+                if (slots <= 0 || slots > MachineConfig.MAX_RETAINED_ITEM_BUS_SLOTS || writable <= 0 || writable > MachineConfig.MAX_ITEM_BUS_SLOTS || writable > slots) {
+                    throw new IllegalStateException("Invalid machine port menu slot count");
+                }
+                int limit = hatch.resources().spec().itemSlotLimit();
+                return new Single(hatch, clientInventory(slots, writable, limit), writable);
+            }
+
+            static Single fromInventory(Inventory inventory, MachineHatchBlockEntity hatch, MenuInventory items) {
+                Objects.requireNonNull(items);
+                int writable = hatch.resources().inventory().writableSlots();
+                if (inventory.player.level().isClientSide) {
+                    return client(hatch, items.getSlots(), writable);
+                }
+                return new Single(hatch, items, writable);
+            }
+
+            @Override
+            public boolean currentLayout() {
+                return !(items instanceof MenuInventory inventory) || inventory.currentLayout();
+            }
+        }
+
+        record Combined(MachineHatchBlockEntity hatch, HatchItemSlots slots, Map<SlotPlan.Segment, IItemHandler> handlers) implements Opening {
+
+            static Combined client(MachineHatchBlockEntity hatch, HatchItemSlots slots) {
+                return bind(hatch, slots, (name, segment) -> clientInventory(segment.end() - segment.start(),
+                        segment.writableEnd() - segment.start(), hatch.resources(name).spec().itemSlotLimit()));
+            }
+
+            static Combined server(MachineHatchBlockEntity hatch, HatchItemSlots slots, MachineHatchBlockEntity.ItemMenuAccess access) {
+                Objects.requireNonNull(access);
+                return bind(hatch, slots, (name, segment) -> hatch.resources(name).menuInventory(access));
+            }
+
+            private static Combined bind(MachineHatchBlockEntity hatch, HatchItemSlots slots, BiFunction<String, SlotPlan.Segment, IItemHandler> inventory) {
+                var handlers = new LinkedHashMap<SlotPlan.Segment, IItemHandler>();
+                slots.channels().forEach((name, segment) -> handlers.put(segment, inventory.apply(name, segment)));
+                return new Combined(hatch, slots, Collections.unmodifiableMap(handlers));
+            }
+
+            @Override
+            public boolean currentLayout() {
+                for (var handler : handlers.values()) {
+                    if (handler instanceof MenuInventory inventory && !inventory.currentLayout()) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+        }
+    }
 
     public static void writeCombined(FriendlyByteBuf buffer, MachineHatchBlockEntity hatch) {
         writeCombined(buffer, hatch, HatchItemSlots.capture(hatch));
@@ -73,15 +131,21 @@ public final class MachineHatchMenu extends AbstractContainerMenu implements Hat
     }
 
     public static MachineHatchMenu combined(int id, Inventory inventory, MachineHatchBlockEntity hatch, MachineHatchBlockEntity.ItemMenuAccess access) {
-        var slots = HatchItemSlots.tryCapture(hatch).orElse(null);
-        return slots == null ? null : new MachineHatchMenu(id, inventory, hatch, null, 0, slots, access);
+        var slots = HatchItemSlots.tryCapture(hatch);
+        if (slots.isEmpty()) {
+            return null;
+        }
+        if (inventory.player.level().isClientSide) {
+            return new MachineHatchMenu(id, inventory, Opening.Combined.client(hatch, slots.get()));
+        }
+        return new MachineHatchMenu(id, inventory, Opening.Combined.server(hatch, slots.get(), access));
     }
 
     public MachineHatchMenu(int id, Inventory inventory, FriendlyByteBuf data) {
         this(id, inventory, readOpenData(inventory, data));
     }
 
-    private static OpenData readOpenData(Inventory inventory, FriendlyByteBuf data) {
+    private static Opening readOpenData(Inventory inventory, FriendlyByteBuf data) {
         if (data == null) {
             throw new IllegalStateException("Missing opening data for machine port menu");
         }
@@ -94,49 +158,40 @@ public final class MachineHatchMenu extends AbstractContainerMenu implements Hat
             throw new IllegalStateException("Port menu does not match host");
         }
         if (version == COMBINED_VERSION) {
-            return new OpenData(hatch, 0, 0, HatchItemSlots.read(hatch.definition(), data));
+            return Opening.Combined.client(hatch, HatchItemSlots.read(hatch.definition(), data));
         }
-        int slots = data.readVarInt();
-        int writable = data.readVarInt();
-        if (slots <= 0 || slots > MachineConfig.MAX_RETAINED_ITEM_BUS_SLOTS || writable <= 0 || writable > MachineConfig.MAX_ITEM_BUS_SLOTS || writable > slots) {
-            throw new IllegalStateException("Invalid machine port menu slot count");
+        if (hatch.definition().singleChannel().resource() != ResourceType.ITEM) {
+            throw new IllegalStateException("Item menu requires an item port");
         }
-        return new OpenData(hatch, slots, writable, null);
-    }
-
-    private MachineHatchMenu(int id, Inventory inventory, OpenData data) {
-        this(id, inventory, data.hatch(), data.combined() == null ? clientInventory(data.slots(), data.writableSlots(), data.hatch().resources().spec().itemSlotLimit()) : null, data.writableSlots(), data.combined(), null);
+        return Opening.Single.client(hatch, data.readVarInt(), data.readVarInt());
     }
 
     public MachineHatchMenu(int id, Inventory inventory, MachineHatchBlockEntity hatch, MenuInventory items) {
-        this(id, inventory, hatch, items, hatch.resources().inventory().writableSlots(), null, null);
+        this(id, inventory, Opening.Single.fromInventory(inventory, hatch, items));
     }
 
-    private MachineHatchMenu(int id, Inventory inventory, MachineHatchBlockEntity hatch, IItemHandler items, int writableSlots, HatchItemSlots combined, MachineHatchBlockEntity.ItemMenuAccess access) {
+    private MachineHatchMenu(int id, Inventory inventory, Opening opening) {
         super(MachineMenu.HATCH.get(), id);
-        this.hatch = hatch;
+        this.opening = opening;
+        hatch = opening.hatch();
         hatchId = BuiltInRegistries.BLOCK.getKey(hatch.getBlockState().getBlock());
-        this.items = items;
-        this.writableSlots = writableSlots;
-        clientSide = inventory.player.level().isClientSide;
-        this.combined = combined;
         viewer = inventory.player;
+        clientSide = viewer.level().isClientSide;
         faceSettings = new FaceSettings(hatch, viewer);
-        if (combined == null) {
-            addDataSlot(faceSettings);
-            hatchSlots = items.getSlots();
-            slotPlan = SlotPlan.itemHatch(hatchSlots, writableSlots, inputHatch());
-            moduleView = clientSide ? HatchMenuModules.view(slotPlan) : null;
-            legacyLayout = hatch.resources().spec().classicItemLayout(hatchSlots, writableSlots);
-        } else {
-            hatchSlots = combined.count();
-            slotPlan = combined.plan();
-            moduleView = clientSide ? HatchMenuModules.view(slotPlan, hatch.definition(), viewer.level().registryAccess()) : null;
-            legacyLayout = false;
-            combined.channels().forEach((name, segment) -> {
-                var handler = clientSide ? clientInventory(segment.end() - segment.start(), segment.writableEnd() - segment.start(), hatch.resources(name).spec().itemSlotLimit()) : hatch.resources(name).menuInventory(access);
-                handlers.put(segment, handler);
-            });
+        switch (opening) {
+            case Opening.Single single -> {
+                addDataSlot(faceSettings);
+                hatchSlots = single.items().getSlots();
+                slotPlan = SlotPlan.itemHatch(hatchSlots, single.writableSlots(), inputHatch());
+                moduleView = clientSide ? HatchMenuModules.view(slotPlan) : null;
+                legacyLayout = hatch.resources().spec().classicItemLayout(hatchSlots, single.writableSlots());
+            }
+            case Opening.Combined combined -> {
+                hatchSlots = combined.slots().count();
+                slotPlan = combined.slots().plan();
+                moduleView = clientSide ? HatchMenuModules.view(slotPlan, hatch.definition(), viewer.level().registryAccess()) : null;
+                legacyLayout = false;
+            }
         }
         for (int i = 0; i < hatchSlots; i++) {
             addSlot(hatchSlot(i));
@@ -164,7 +219,7 @@ public final class MachineHatchMenu extends AbstractContainerMenu implements Hat
     }
 
     public HatchItemSlots combinedSlots() {
-        return combined;
+        return opening instanceof Opening.Combined combined ? combined.slots() : null;
     }
 
     public SlotPlan slotPlan() {
@@ -183,16 +238,18 @@ public final class MachineHatchMenu extends AbstractContainerMenu implements Hat
 
     @Override
     public boolean canGroupInput() {
-        return combined == null && HatchAutoIoMenu.super.canGroupInput();
+        return opening instanceof Opening.Single && HatchAutoIoMenu.super.canGroupInput();
     }
 
     @Override
     public boolean canConfigureAutoIo() {
-        return combined == null && HatchAutoIoMenu.super.canConfigureAutoIo();
+        return opening instanceof Opening.Single && HatchAutoIoMenu.super.canConfigureAutoIo();
     }
 
     public int rows() {
-        return legacyLayout ? (hatchSlots + 8) / 9 : (hatchSlots + GRID_COLUMNS - 1) / GRID_COLUMNS;
+        int columns = legacyLayout ? ClassicItemLayout.forTier(tierName()).columns() : GRID_COLUMNS;
+
+        return Math.ceilDiv(hatchSlots, columns);
     }
 
     @Override
@@ -202,23 +259,27 @@ public final class MachineHatchMenu extends AbstractContainerMenu implements Hat
 
     @Override
     public MenuModuleSession serverModules(ServerPlayer player) {
-        return player == viewer ? session : null;
+        return player == viewer && player.containerMenu == this ? moduleSync.session() : null;
     }
 
     private void broadcastModules() {
         if (!(viewer instanceof ServerPlayer player) || player.containerMenu != this || !stillValid(player)) {
             return;
         }
-        if (!checkedChannel) {
-            checkedChannel = true;
-            if (MenuModuleNetwork.supported(player)) {
-                session = combined == null ? HatchMenuModules.server(containerId, slotPlan, hatch, player) : HatchMenuModules.combined(containerId, slotPlan, hatch, player);
-                MachineNetwork.sendToPlayer(player, MenuModulePayloads.OPEN, session.open());
-            }
+        moduleSync.broadcast(player, player.level().getGameTime(), this::createModules);
+    }
+
+    private MenuModuleSession createModules(ServerPlayer player) {
+        if (opening instanceof Opening.Single) {
+            return HatchMenuModules.server(containerId, slotPlan, hatch, player);
         }
-        if (session != null) {
-            session.broadcast(player.level().getGameTime(), update -> MachineNetwork.sendToPlayer(player, MenuModulePayloads.STATE, update));
-        }
+        return HatchMenuModules.combined(containerId, slotPlan, hatch, player);
+    }
+
+    @Override
+    public void removed(Player player) {
+        moduleSync.close();
+        super.removed(player);
     }
 
     @Override
@@ -233,7 +294,7 @@ public final class MachineHatchMenu extends AbstractContainerMenu implements Hat
 
     @Override
     public boolean clickMenuButton(Player player, int button) {
-        if (combined != null || !stillValid(player)) {
+        if (opening instanceof Opening.Combined || !stillValid(player)) {
             return false;
         }
         if (button >= SCROLL_BUTTON_BASE && button < FIRST_FACE_BUTTON) {
@@ -252,7 +313,7 @@ public final class MachineHatchMenu extends AbstractContainerMenu implements Hat
     }
 
     public int writableSlots() {
-        return writableSlots;
+        return opening instanceof Opening.Single single ? single.writableSlots() : 0;
     }
 
     public boolean legacyLayout() {
@@ -337,25 +398,28 @@ public final class MachineHatchMenu extends AbstractContainerMenu implements Hat
     }
 
     private Slot hatchSlot(int index) {
-        if (combined != null || !visibleHatchSlot(index)) {
+        if (opening instanceof Opening.Combined || !visibleHatchSlot(index)) {
             return hatchSlot(index, PlayerInventorySlots.Layout.HIDDEN);
         }
         if (legacyLayout) {
-            var point = itemPosition(hatch.resources().tier().name(), index);
-            return hatchSlot(index, new Position(point[0], point[1]));
+            return hatchSlot(index, ClassicItemLayout.forTier(tierName()).position(index));
         }
         return hatchSlot(index, new Position(17 + index % GRID_COLUMNS * 18, 8 + (index / GRID_COLUMNS - scrollRow) * 18));
     }
 
-    private Slot hatchSlot(int index, Position position) {
-        var segment = slotPlan.segment(index);
-        var backing = combined == null ? items : handlers.get(segment);
-        int local = index - segment.start();
+    private Slot hatchSlot(int menuIndex, Position position) {
+        var segment = slotPlan.segment(menuIndex);
+        var backing = switch (opening) {
+            case Opening.Single single -> single.items();
+            case Opening.Combined combined -> combined.handlers().get(segment);
+        };
+        // SlotItemHandler.index is local to the handler. Permissions and visibility use the menu index.
+        int local = menuIndex - segment.start();
         return new SlotItemHandler(backing, local, position.x(), position.y()) {
 
             @Override
             public boolean mayPlace(ItemStack stack) {
-                return (combined == null || slotPlan.writable(index)) && super.mayPlace(stack);
+                return slotPlan.writable(menuIndex) && super.mayPlace(stack);
             }
 
             @Override
@@ -368,7 +432,7 @@ public final class MachineHatchMenu extends AbstractContainerMenu implements Hat
 
             @Override
             public boolean isActive() {
-                return visibleHatchSlot(index);
+                return visibleHatchSlot(menuIndex);
             }
 
             @Override
@@ -379,7 +443,7 @@ public final class MachineHatchMenu extends AbstractContainerMenu implements Hat
     }
 
     private boolean visibleHatchSlot(int index) {
-        if (combined != null || layout.mapped()) {
+        if (opening instanceof Opening.Combined || layout.mapped()) {
             return !clientSide || layout.active(index);
         }
         int first = scrollRow * GRID_COLUMNS;
@@ -411,30 +475,13 @@ public final class MachineHatchMenu extends AbstractContainerMenu implements Hat
     }
 
     public static int[] itemPosition(String tier, int index) {
-        return switch (tier) {
-            case "tiny" -> new int[] { 81, 30 };
-            case "small" -> new int[] { 70 + index % 2 * 18, 18 + index / 2 * 18 };
-            case "normal" -> new int[] { 61 + index % 3 * 18, 18 + index / 3 * 18 };
-            case "reinforced" -> new int[] { 61 + index % 3 * 18, 13 + index / 3 * 18 };
-            case "big" -> new int[] { 52 + index % 4 * 18, 18 + index / 4 * 18 };
-            case "huge" -> new int[] { 53 + index % 4 * 18, 8 + index / 4 * 18 };
-            case "ludicrous" -> new int[] { 17 + index % 8 * 18, 8 + index / 8 * 18 };
-            default -> new int[] { 8 + index % 9 * 18, 18 + index / 9 * 18 };
-        };
-    }
-
-    private boolean currentLayout() {
-        for (var handler : handlers.values()) {
-            if (handler instanceof MenuInventory menu && !menu.currentLayout()) {
-                return false;
-            }
-        }
-        return !(items instanceof MenuInventory inventory) || inventory.currentLayout();
+        var point = ClassicItemLayout.forTier(tier).position(index);
+        return new int[] { point.x(), point.y() };
     }
 
     @Override
     public void broadcastChanges() {
-        if (currentLayout()) {
+        if (opening.currentLayout()) {
             super.broadcastChanges();
             broadcastModules();
         }
@@ -442,7 +489,7 @@ public final class MachineHatchMenu extends AbstractContainerMenu implements Hat
 
     @Override
     public void broadcastFullState() {
-        if (currentLayout()) {
+        if (opening.currentLayout()) {
             super.broadcastFullState();
             broadcastModules();
         }
@@ -450,7 +497,13 @@ public final class MachineHatchMenu extends AbstractContainerMenu implements Hat
 
     @Override
     public boolean stillValid(Player player) {
-        return currentLayout() && (combined == null ? hatch.menuValid(player) : hatch.hostValid(player) && combined.channels().keySet().stream().allMatch(id -> hatch.menuValid(player, id)));
+        if (!opening.currentLayout()) {
+            return false;
+        }
+        return switch (opening) {
+            case Opening.Single single -> hatch.menuValid(player);
+            case Opening.Combined combined -> hatch.hostValid(player) && combined.slots().channels().keySet().stream().allMatch(id -> hatch.menuValid(player, id));
+        };
     }
 
     @Override
@@ -465,9 +518,9 @@ public final class MachineHatchMenu extends AbstractContainerMenu implements Hat
         ItemStack stack = slot.getItem();
         ItemStack original = stack.copy();
         var route = slotPlan.segment(index).quickMove();
-        if (combined != null && index >= hatchSlots) {
+        if (opening instanceof Opening.Combined combined && index >= hatchSlots) {
             boolean moved = false;
-            for (var segment : combined.channels().values()) {
+            for (var segment : combined.slots().channels().values()) {
                 if (segment.semantic() == SlotSemantic.INPUT && !stack.isEmpty()) {
                     moved |= moveItemStackTo(stack, segment.start(), segment.writableEnd(), false);
                 }

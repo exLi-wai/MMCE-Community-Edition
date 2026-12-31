@@ -1,7 +1,7 @@
 package com.lw.modularmachine.client.screen.hatch;
 
 import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.client.controller.MachineControllerStatusClient;
+import com.lw.modularmachine.api.hatch.HatchFeatures.Module;
 import com.lw.modularmachine.client.resource.ChemicalDisplay;
 import com.lw.modularmachine.client.resource.HatchEnergyBar;
 import com.lw.modularmachine.client.ui.AbsoluteLayer;
@@ -34,13 +34,12 @@ public final class MachineResourceScreen extends HatchAutoIoScreen<MachineResour
 
     public MachineResourceScreen(MachineResourceMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
-        MachineControllerStatusClient.attach(this);
     }
 
     @Override
     protected HatchUiAutoAssembler.Host host() {
         var definition = menu.hatch().definition();
-        String prefix = "gauge_" + definition.singleChannel().id() + ".";
+        String prefix = Module.GAUGE.instanceId(definition.singleChannel().id()) + ".";
         var gauge = new Action(() -> mayAct() && holdingItem() && menu.status() != null, this::interact);
         return new HatchUiAutoAssembler.Host(menu.hatchId(), definition, PlayerInventorySlots.PLAYER_ONLY, Map.of(), key -> {
             var status = menu.status();

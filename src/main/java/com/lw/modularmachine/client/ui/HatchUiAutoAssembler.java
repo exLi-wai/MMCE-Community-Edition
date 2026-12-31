@@ -10,6 +10,7 @@ import com.lw.modularmachine.client.ui.template.UiTemplateLoader;
 import com.lw.modularmachine.machine.component.HatchChannelSpec;
 import com.lw.modularmachine.machine.component.HatchDefinition;
 import com.lw.modularmachine.menu.PlayerInventorySlots.Position;
+import com.lw.modularmachine.menu.hatch.ClassicItemLayout;
 import com.lw.modularmachine.menu.hatch.HatchMenuModules;
 import com.lw.modularmachine.menu.hatch.MachineHatchMenu;
 import com.lw.modularmachine.menu.module.SlotPlan;
@@ -268,17 +269,9 @@ public final class HatchUiAutoAssembler {
 
     private static UiBounds itemArea(HatchChannelSpec channel, SlotPlan.Segment segment, UiBounds parent, boolean single, boolean tabs, boolean classic) {
         if (classic) {
-            var tier = channel.spec().tier().name();
-            int[] first = MachineHatchMenu.itemPosition(tier, 0);
-            int columns = switch (tier) {
-                case "tiny" -> 1;
-                case "small" -> 2;
-                case "normal", "reinforced" -> 3;
-                case "big", "huge" -> 4;
-                default -> 8;
-            };
-            var grid = SlotGrid.forCount(columns, segment.end() - segment.start());
-            return new UiBounds(first[0] - SlotGrid.INSET, first[1] - SlotGrid.INSET, grid.width(), grid.height());
+            var layout = ClassicItemLayout.forTier(channel.spec().tier().name());
+            var grid = SlotGrid.forCount(layout.columns(), segment.end() - segment.start());
+            return new UiBounds(layout.x() - SlotGrid.INSET, layout.y() - SlotGrid.INSET, grid.width(), grid.height());
         }
         if (tabs) {
             return new UiBounds(7, 2, parent.width() - 15, parent.height() - 5);

@@ -7,7 +7,7 @@ import com.lw.modularmachine.machine.component.HatchBuilder;
 import com.lw.modularmachine.machine.component.HatchDefinition;
 import com.lw.modularmachine.menu.PlayerInventorySlots.Position;
 import com.lw.modularmachine.menu.hatch.HatchItemSlots;
-import com.lw.modularmachine.menu.hatch.HatchMenuModules;
+import com.lw.modularmachine.menu.hatch.HatchModuleLayout;
 import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.menu.module.SlotSemantic;
 import com.lw.modularmachine.menu.module.UiBindingPredicate;
@@ -147,7 +147,7 @@ class UiLayoutAndBlueprintTest {
             }
         }
         var actions = definition.hasSingleChannel() ? HatchUiActions.single(definition, null, null, null, () -> false, face -> fail()) : HatchUiActions.combined(
-                definition, HatchMenuModules.descriptors(definition), bindings, send, () -> true, () -> true, Action.DISABLED);
+                definition, HatchModuleLayout.of(definition).descriptors(), bindings, send, () -> true, () -> true, Action.DISABLED);
         var host = new HatchUiAutoAssembler.Host(ID, definition, plan, segments, bindings, actions);
         return assembler.assemble(host, 176, 166, screen -> {});
     }
@@ -167,7 +167,7 @@ class UiLayoutAndBlueprintTest {
         var assembler = new HatchUiAutoAssembler();
         var definition = HatchBuilder.create("multi").fluidInput("liquid", 8000, 2)
                 .chemicalOutput("gas", 1000L, 2).itemInput("items", 9).energyOutput("power", 4000, 100).build();
-        var modules = HatchMenuModules.descriptors(definition);
+        var modules = HatchModuleLayout.of(definition).descriptors();
         var events = new ArrayList<String>();
         var capacity = new UiBindingValue.LongValue(1000);
         var bindings = UiBindingSource.snapshot(Map.of("gauge_liquid.capacity", capacity, "gauge_liquid_2.capacity", capacity,
@@ -194,7 +194,7 @@ class UiLayoutAndBlueprintTest {
     void hundredTankTabsScrollAndDispatchToTheLastPhysicalTank() {
         var definition = HatchBuilder.create("large").fluidInput("fluid", 100000, 100)
                 .itemInput("items", 64).chemicalInput("chemical", 100000, 100).build();
-        var modules = HatchMenuModules.descriptors(definition);
+        var modules = HatchModuleLayout.of(definition).descriptors();
         var events = new ArrayList<String>();
         var capacity = new UiBindingValue.LongValue(100000);
         var bindings = UiBindingSource.snapshot(Map.of("gauge_fluid_100.capacity", capacity, "gauge_chemical_100.capacity", capacity));
@@ -250,7 +250,7 @@ class UiLayoutAndBlueprintTest {
         assertEquals(new Position(88, 36), single.positions().get(3));
         var mixed = ITEMS.fluidInput("water", HatchTier.FLUIDS.getFirst()).build();
         var events = new ArrayList<Integer>();
-        var modules = HatchMenuModules.descriptors(mixed);
+        var modules = HatchModuleLayout.of(mixed).descriptors();
         var readings = UiBindingSource.snapshot(Map.of("gauge_water.capacity", new UiBindingValue.LongValue(100), "input_group.value", new UiBindingValue.LongValue(3)));
         var screen = assemble(assembler, mixed, plan, readings, (index, id, data) -> events.add(index));
         assertEquals(4, machine(screen).size());
@@ -265,7 +265,7 @@ class UiLayoutAndBlueprintTest {
         var duplex = ITEMS.itemOutput("out", HatchTier.ITEMS.getFirst()).build();
         var slots = HatchItemSlots.create(duplex, Map.of("items", new HatchItemSlots.Size(4, 4), "out", new HatchItemSlots.Size(1, 0)));
         var duplexActions = new ArrayList<String>();
-        var duplexModules = HatchMenuModules.descriptors(duplex);
+        var duplexModules = HatchModuleLayout.of(duplex).descriptors();
         var both = assemble(assembler, duplex, slots.plan(), readings, (index, id, data) -> duplexActions.add(duplexModules.get(index).instanceId()));
         assertEquals(4, machine(both).size());
         assertTrue(both.root().dispatch(press(182, 10)));

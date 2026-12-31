@@ -34,9 +34,6 @@ public final class MachineResourceMenu extends PlayerInventoryMenu implements Ha
         hatchId = BuiltInRegistries.BLOCK.getKey(hatch.getBlockState().getBlock());
         faceSettings = new FaceSettings(hatch, inventory.player);
         addDataSlot(faceSettings);
-        if (viewer instanceof ServerPlayer player) {
-            sendStatus(player);
-        }
     }
 
     public MachineHatchBlockEntity hatch() {
@@ -59,13 +56,14 @@ public final class MachineResourceMenu extends PlayerInventoryMenu implements Ha
     }
 
     public void acceptStatus(MachinePayloads.ResourceHatchStatusPayload status) {
-        if (status.position().equals(hatch.getBlockPos()) && status.kind() == hatch.resources().kind()) {
+        var target = hatch.resources();
+        if (viewer.containerMenu == this && status.position().equals(hatch.getBlockPos()) && status.kind() == target.kind() && status.tier().equals(target.tier().name())) {
             this.status = status;
         }
     }
 
     public MachinePayloads.ResourceHatchStatusPayload status() {
-        return status;
+        return viewer.containerMenu == this && stillValid(viewer) ? status : null;
     }
 
     @Override
@@ -76,7 +74,8 @@ public final class MachineResourceMenu extends PlayerInventoryMenu implements Ha
     @Override
     public void broadcastChanges() {
         super.broadcastChanges();
-        if (!(viewer instanceof ServerPlayer serverPlayer) || !(hatch.getLevel() instanceof ServerLevel) || !stillValid(viewer)) {
+        // initMenu broadcasts before ServerPlayer installs this menu. Leave the first revision unsent until then.
+        if (!(viewer instanceof ServerPlayer serverPlayer) || !(hatch.getLevel() instanceof ServerLevel) || viewer.containerMenu != this) {
             return;
         }
         if (sentRevision != hatch.resources().resourceRevision()) {
@@ -90,15 +89,13 @@ public final class MachineResourceMenu extends PlayerInventoryMenu implements Ha
             return false;
         }
         boolean changed = target.interact(player, hand);
-        if (player.containerMenu == this) {
-            sendStatus(player);
-        }
+        sendStatus(player);
         return changed;
     }
 
     private void sendStatus(ServerPlayer player) {
         var target = hatch.resources();
-        if (player != viewer || target.resourceTransactionInProgress() || !stillValid(player)) {
+        if (player != viewer || player.containerMenu != this || target.resourceTransactionInProgress() || !stillValid(player)) {
             return;
         }
         long revision = target.resourceRevision();

@@ -517,9 +517,7 @@ public final class ControllerPlayerInteractionGameTests {
     }
 
     private static void confirm(GameTestHelper helper, MachineControllerBlockEntity controller) {
-        for (int i = 0; i < 200 && !controller.canCommitProduction(); i++) {
-            StructureService.advance(helper.getLevel(), 512, 64, 50_000_000L);
-        }
+        ProductionStructureFixture.advanceUntilReady(helper, controller);
         helper.assertTrue(controller.canCommitProduction(), controller.statusMessage().getString());
     }
 }

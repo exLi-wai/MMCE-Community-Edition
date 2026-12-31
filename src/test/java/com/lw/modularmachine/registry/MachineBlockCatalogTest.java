@@ -10,6 +10,7 @@ import com.lw.modularmachine.item.controller.MachineControllerItem;
 import com.lw.modularmachine.registry.MachineBlockCatalog.BlockPresentation;
 import com.lw.modularmachine.registry.MachineBlockCatalog.CreativeSection;
 import com.lw.modularmachine.util.Mods;
+import com.lw.modularmachine.util.json.JsonIO;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.resources.ResourceLocation;
@@ -18,6 +19,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.fml.ModList;
+import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.fml.loading.LoadingModList;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -27,10 +29,13 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.mockito.ArgumentCaptor;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -133,6 +138,50 @@ final class MachineBlockCatalogTest {
             assertTrue(family.hasMachineTint(block), section.name());
             assertEquals(Set.of(holder.id()), family.visibilityModels());
             assertEquals(casingFamilies.contains(section) ? Map.of(block, holder.id()) : Map.of(), family.casingModels());
+        }
+    }
+
+    @Test
+    void publishedLanguagesContainEveryRegisteredKeyAndExplicitTranslation() throws Throwable {
+        var mods = mock(ModList.class);
+        for (var mod : Mods.values()) {
+            when(mods.isLoaded(mod.modid)).thenReturn(true);
+        }
+        try (var isolated = new IsolatedModClasses(); var modList = mockStatic(ModList.class)) {
+            modList.when(ModList::get).thenReturn(mods);
+            var check = isolated.loadClass(PublishedLanguages.class.getName()).asSubclass(Executable.class);
+            check.getConstructor().newInstance().execute();
+        }
+    }
+
+    public static final class PublishedLanguages implements Executable {
+
+        @Override
+        public void execute() throws IOException {
+            MachineRegistries.prepareRegistration();
+            var catalog = MachineRegistrar.REGISTRATE.languages();
+            var keys = new LinkedHashMap<String, Set<String>>();
+            for (var locale : catalog.locales()) {
+                var path = "assets/mmcece/lang/" + locale + ".json";
+                var resources = Collections.list(getClass().getClassLoader().getResources(path));
+                assertEquals(1, resources.size(), path);
+                try (var input = resources.getFirst().openStream()) {
+                    var published = JsonIO.parseUtf8(input.readAllBytes()).getAsJsonObject();
+                    keys.put(locale, published.keySet());
+                    for (String key : catalog.defaults(locale).keySet()) {
+                        // This hatch is registered only for development testing.
+                        if (!FMLEnvironment.production && key.equals("block.mmcece.quad_input_hatch")) {
+                            continue;
+                        }
+                        assertTrue(published.has(key), () -> path + " missing " + key);
+                    }
+                    catalog.translations(locale).forEach((key, translation) -> {
+                        assertTrue(published.has(key), () -> path + " missing " + key);
+                        assertEquals(translation, published.get(key).getAsString(), () -> path + " " + key);
+                    });
+                }
+            }
+            assertEquals(keys.get("en_us"), keys.get("zh_cn"));
         }
     }
 

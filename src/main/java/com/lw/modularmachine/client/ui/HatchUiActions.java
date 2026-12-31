@@ -4,6 +4,7 @@ import com.lw.modularmachine.api.hatch.HatchFeatures.Module;
 import com.lw.modularmachine.client.ui.template.UiControls.Action;
 import com.lw.modularmachine.machine.component.HatchDefinition;
 import com.lw.modularmachine.menu.hatch.HatchMenuModules;
+import com.lw.modularmachine.menu.hatch.HatchModuleLayout;
 import com.lw.modularmachine.menu.module.ModuleDescriptor;
 import com.lw.modularmachine.menu.module.UiBindingPredicate;
 import com.lw.modularmachine.menu.module.UiBindingSource;
@@ -55,36 +56,44 @@ public record HatchUiActions(Map<String, Action> buttons, UiRoot.Actions send) {
     }
 
     public static HatchUiActions combined(HatchDefinition definition, List<ModuleDescriptor> modules, UiBindingSource source, UiRoot.Actions send, BooleanSupplier allowed, BooleanSupplier holding, Action settings) {
-        if (definition.hasSingleChannel() || !HatchMenuModules.descriptors(definition).equals(modules)) {
+        var layout = HatchModuleLayout.of(definition);
+        if (definition.hasSingleChannel() || !layout.descriptors().equals(modules)) {
             throw new IllegalArgumentException("Unexpected port modules");
         }
         var buttons = new HashMap<String, Action>();
-        for (var descriptor : modules) {
-            String name = descriptor.instanceId();
-            int index = descriptor.moduleIndex();
-            if (Module.AUTO_IO.matches(name)) {
-                buttons.put("auto_io.open", settings);
-                var editable = UiBindingPredicate.flag(name + ".editable");
-                for (var face : Direction.values()) {
-                    buttons.put(name + "." + face.getName(), new Action(() -> allowed.getAsBoolean() && editable.test(source), () -> {
-                        boolean enabled = (source.integer(name + ".mask") & (1 << face.get3DDataValue())) == 0;
-                        var change = new HatchMenuModules.SetFace(face, enabled);
-                        send.send(index, HatchMenuModules.SET_FACE, HatchMenuModules.AUTO_IO.encodeAction(HatchMenuModules.SET_FACE, change));
-                    }));
+        for (var entry : layout.entries()) {
+            String name = entry.descriptor().instanceId();
+            int index = entry.descriptor().moduleIndex();
+            switch (entry) {
+                case HatchModuleLayout.InputGroup group -> {
+                    var ready = UiBindingPredicate.exists(name + ".value");
+                    buttons.put(name + ".open", new Action(() -> allowed.getAsBoolean() && ready.test(source), () -> send.send(index, HatchMenuModules.ACTIVATE, new byte[0])));
                 }
-            } else if (HatchMenuModules.INPUT_GROUP.equals(name)) {
-                var ready = UiBindingPredicate.exists(name + ".value");
-                buttons.put(name + ".open", new Action(() -> allowed.getAsBoolean() && ready.test(source), () -> send.send(index, HatchMenuModules.ACTIVATE, new byte[0])));
-            } else {
-                var channel = definition.channel(name.substring(name.indexOf('_') + 1)).orElseThrow();
-                var supported = UiBindingPredicate.compare(name + ".capacity", UiBindingPredicate.Comparison.GT, new UiBindingValue.LongValue(0));
-                Action activate = Action.DISABLED;
-                if (channel.spec().supportsContainer()) {
-                    activate = new Action(
-                            () -> allowed.getAsBoolean() && holding.getAsBoolean() && supported.test(source),
-                            () -> send.send(index, HatchMenuModules.ACTIVATE, new byte[0]));
+                case HatchModuleLayout.Channel binding -> {
+                    switch (binding.module()) {
+                        case AUTO_IO -> {
+                            buttons.put("auto_io.open", settings);
+                            var editable = UiBindingPredicate.flag(name + ".editable");
+                            for (var face : Direction.values()) {
+                                buttons.put(name + "." + face.getName(), new Action(() -> allowed.getAsBoolean() && editable.test(source), () -> {
+                                    boolean enabled = (source.integer(name + ".mask") & (1 << face.get3DDataValue())) == 0;
+                                    var change = new HatchMenuModules.SetFace(face, enabled);
+                                    send.send(index, HatchMenuModules.SET_FACE, HatchMenuModules.AUTO_IO.encodeAction(HatchMenuModules.SET_FACE, change));
+                                }));
+                            }
+                        }
+                        case GAUGE -> {
+                            var supported = UiBindingPredicate.compare(name + ".capacity", UiBindingPredicate.Comparison.GT, new UiBindingValue.LongValue(0));
+                            Action activate = Action.DISABLED;
+                            if (binding.channel().supportsContainer()) {
+                                activate = new Action(
+                                        () -> allowed.getAsBoolean() && holding.getAsBoolean() && supported.test(source),
+                                        () -> send.send(index, HatchMenuModules.ACTIVATE, new byte[0]));
+                            }
+                            buttons.put(name + ".activate", activate);
+                        }
+                    }
                 }
-                buttons.put(name + ".activate", activate);
             }
         }
         return new HatchUiActions(buttons, send);

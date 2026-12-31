@@ -45,6 +45,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.fillItemSlots;
+import static com.lw.modularmachine.gametest.ProductionStructureFixture.hatch;
 import static com.lw.modularmachine.machine.component.HatchMenuFixtures.menuSlots;
 
 @GameTestHolder("mmcece")
@@ -218,7 +220,7 @@ public final class ItemRunLifecycleGameTests {
         var controller = build(h, MachineOrientation.IDENTITY);
         start(h, controller, Items.SAND);
         var output = hatch(h, controller, "output");
-        fill(output, new ItemStack(Items.STONE, 64));
+        fillItemSlots(output, new ItemStack(Items.STONE, 64));
         output.resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
         after(h, 14, () -> {
             var pending = controller.runningRecipe().orElseThrow();
@@ -252,7 +254,7 @@ public final class ItemRunLifecycleGameTests {
         var c = build(h, MachineOrientation.IDENTITY);
         start(h, c, Items.SAND);
         var output = hatch(h, c, "output");
-        fill(output, new ItemStack(Items.STONE, 64));
+        fillItemSlots(output, new ItemStack(Items.STONE, 64));
         output.resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
         after(h, 14, () -> {
             var pending = c.runningRecipe().orElseThrow();
@@ -306,7 +308,7 @@ public final class ItemRunLifecycleGameTests {
         var c = build(h, MachineOrientation.IDENTITY);
         start(h, c, Items.GRAVEL);
         var output = hatch(h, c, "output");
-        fill(output, new ItemStack(Items.STONE, 64));
+        fillItemSlots(output, new ItemStack(Items.STONE, 64));
         output.resources().inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 63));
         after(h, 14, () -> {
             h.assertTrue(
@@ -447,7 +449,7 @@ public final class ItemRunLifecycleGameTests {
         var controller = build(h, MachineOrientation.IDENTITY);
         start(h, controller, Items.SAND);
         var output = hatch(h, controller, "output");
-        fill(output, new ItemStack(Items.STONE, 64));
+        fillItemSlots(output, new ItemStack(Items.STONE, 64));
         output.resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
         after(h, 14, () -> {
             var pending = controller.runningRecipe().orElseThrow();
@@ -498,7 +500,7 @@ public final class ItemRunLifecycleGameTests {
         var aInput = hatch(h, a, "input");
         var bInput = hatch(h, b, "input");
         h.assertTrue(output == hatch(h, b, "output"), "Finish fixture does not share a physical output");
-        fill(output, new ItemStack(Items.STONE, 64));
+        fillItemSlots(output, new ItemStack(Items.STONE, 64));
         output.resources().inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 63));
         start(h, a, Items.DIRT);
         start(h, b, Items.DIRT);
@@ -615,16 +617,6 @@ public final class ItemRunLifecycleGameTests {
         h.assertTrue(plan.orElseThrow().start() == AtomicRecipeStarter.Result.STARTED, "Lifecycle start did not commit");
     }
 
-    private static MachineHatchBlockEntity hatch(GameTestHelper h, MachineControllerBlockEntity c, String id) {
-        return RecipeResourceTicketGameTests.hatch(h, c, id);
-    }
-
-    private static void fill(MachineHatchBlockEntity p, ItemStack value) {
-        for (int i = 0; i < p.resources().inventory().getSlots(); i++) {
-            p.resources().inventory().setStackInSlot(i, value.copy());
-        }
-    }
-
     private static int count(MachineHatchBlockEntity p, Item item) {
         int count = 0;
         for (int i = 0; i < p.resources().inventory().getSlots(); i++) {
@@ -637,9 +629,7 @@ public final class ItemRunLifecycleGameTests {
     }
 
     private static void confirm(GameTestHelper h, MachineControllerBlockEntity c) {
-        for (int i = 0; i < 200 && !c.canCommitProduction(); i++) {
-            StructureService.advance(h.getLevel(), 512, 64, 50_000_000L);
-        }
+        ProductionStructureFixture.advanceUntilReady(h, c);
         h.assertTrue(c.canCommitProduction(), "Lifecycle structure failed: " + c.statusMessage().getString());
     }
 

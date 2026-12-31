@@ -70,12 +70,11 @@ jobs:
 
       - name: Run server game tests
         id: gametest
-        continue-on-error: true
         timeout-minutes: 30
         run: ./gradlew runGameTestServer --init-script gradle/core-gametest.init.gradle --no-configuration-cache --console=plain --stacktrace
 
       - name: Upload game test logs
-        if: steps.gametest.outcome == 'failure'
+        if: failure() && steps.gametest.outcome == 'failure'
         uses: actions/upload-artifact@v4
         with:
           name: gametest-logs

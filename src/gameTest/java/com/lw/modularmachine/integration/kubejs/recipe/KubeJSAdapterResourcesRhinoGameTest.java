@@ -360,12 +360,20 @@ public final class KubeJSAdapterResourcesRhinoGameTest {
         var adapter = registration.create("mmcece:ae", "minecraft:furnace");
         context.addToScope(scope, "builder", adapter);
         context.addToScope(scope, "chemical", KubeJSRecipeBuilder.chemical("mekanism:oxygen", 1));
-        var bulk = context.evaluateString(scope, """
-                try { builder.addChemicalOutputs([chemical]).setChance(0.5); false }
-                catch (error) { String(error).includes('Adapter chance requires the last single') }
-                """, "adapter-chemical-bulk", 1, null);
-        helper.assertValueEqual(bulk, true, "Bulk appends clear the last row");
+        adapter.edit(() -> {
+            var bulk = context.evaluateString(scope, """
+                    try { builder.addChemicalOutputs([chemical]).setChance(0.5); false }
+                    catch (error) { String(error).includes('Adapter chance requires the last single') }
+                    """, "adapter-chemical-bulk", 1, null);
+            helper.assertValueEqual(bulk, true, "Bulk appends clear the last row");
+            return adapter;
+        });
+        helper.assertTrue(!adapter.rejected(), "The nested error was handled by the script");
+        context.evaluateString(scope, "builder.addChemicalOutputs([chemical]).setChance(0.5)", "adapter-chemical-reject", 1, null);
+        helper.assertTrue(adapter.rejected(), "An invalid top-level edit rejects the declaration");
+        adapter.build();
         registration.seal();
+        helper.assertTrue(registration.snapshot().isEmpty(), "Rejected adapter must not be published");
         var sealed = context.evaluateString(scope, """
                 try { builder.addChemicalInput('mekanism:oxygen', 1); false }
                 catch (error) { String(error).includes('Recipe adapter registration is closed') }

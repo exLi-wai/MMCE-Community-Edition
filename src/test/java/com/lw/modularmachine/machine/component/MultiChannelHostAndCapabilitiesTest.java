@@ -13,28 +13,32 @@ import com.lw.modularmachine.machine.configuration.ConfigurationSnapshot;
 import com.lw.modularmachine.machine.configuration.ConfigurationTarget;
 import com.lw.modularmachine.machine.parallel.ParallelConfigurationData;
 import com.lw.modularmachine.machine.structure.StructureChangeRouter;
+import com.lw.modularmachine.menu.TestMenuTypes;
 import com.lw.modularmachine.menu.hatch.GroupInputMenu;
 import com.lw.modularmachine.menu.hatch.HatchItemSlots;
 import com.lw.modularmachine.menu.hatch.HatchMenuModules;
+import com.lw.modularmachine.menu.hatch.HatchModuleLayout;
 import com.lw.modularmachine.menu.hatch.MachineHatchMenu;
+import com.lw.modularmachine.menu.hatch.MachineResourceMenu;
 import com.lw.modularmachine.menu.module.UiBindingValue.BooleanValue;
 import com.lw.modularmachine.menu.module.UiBindingValue.FluidValue;
 import com.lw.modularmachine.network.MachineNetwork;
 import com.lw.modularmachine.network.appearance.MachineColorPayloads;
+import com.lw.modularmachine.network.gui.MenuModuleNetwork;
 import com.lw.modularmachine.network.gui.MenuModulePayloads;
 import com.lw.modularmachine.network.hatch.GroupInputPayloads;
+import com.lw.modularmachine.network.machine.MachinePayloads;
 import com.lw.modularmachine.registry.MachineMenu;
-import com.lw.modularmachine.registry.MachineRegistries;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.Holder;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.Bootstrap;
@@ -44,7 +48,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.DyedItemColor;
@@ -59,7 +62,7 @@ import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.capability.IFluidHandlerItem;
 import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
 import net.neoforged.neoforge.items.ItemStackHandler;
-import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import io.netty.buffer.Unpooled;
 import org.junit.jupiter.api.BeforeAll;
@@ -69,8 +72,10 @@ import org.mockito.ArgumentCaptor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -100,7 +105,7 @@ class MultiChannelHostAndCapabilitiesTest {
         syncedRegistries = new RegistryAccess.ImmutableRegistryAccess(List.of(fluids, components));
     }
 
-    private static MachineHatchBlockEntity host(HatchDefinition definition) {
+    static MachineHatchBlockEntity host(HatchDefinition definition) {
         var host = new MachineHatchBlockEntity(BlockEntityType.CHEST, BlockPos.ZERO, Blocks.CHEST.defaultBlockState(), definition);
         var level = mock(ServerLevel.class);
         var server = mock(MinecraftServer.class);
@@ -112,6 +117,30 @@ class MultiChannelHostAndCapabilitiesTest {
         when(level.getBlockState(BlockPos.ZERO)).thenReturn(Blocks.CHEST.defaultBlockState());
         host.setLevel(level);
         return host;
+    }
+
+    @Test
+    void singleResourceStatusKeepsTheDeclaredTierAcrossTheWire() {
+        for (var kind : List.of(HatchKind.FLUID_INPUT, HatchKind.CHEMICAL_OUTPUT, HatchKind.ENERGY_INPUT)) {
+            long transfer = kind.resource() == ResourceType.ENERGY ? 100 : 0;
+            for (String name : List.of("_", "a".repeat(31) + "_")) {
+                var hatch = host(HatchDefinition.single("tank", kind, new HatchTier(name, 1000, transfer)));
+                var snapshot = MachinePayloads.resourceStatus(hatch);
+                var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), syncedRegistries);
+                try {
+                    MachinePayloads.RESOURCE_STATUS_CODEC.encode(buffer, snapshot);
+                    var decoded = MachinePayloads.RESOURCE_STATUS_CODEC.decode(buffer);
+                    assertEquals(name, decoded.tier());
+                    assertEquals(kind, decoded.kind());
+                    assertEquals(1, decoded.version());
+                    assertFalse(buffer.isReadable());
+                } finally {
+                    buffer.release();
+                }
+            }
+            assertThrows(IllegalArgumentException.class, () -> new MachinePayloads.ResourceHatchStatusPayload(
+                    1, BlockPos.ZERO, kind, "x".repeat(33), 0, 1000, transfer, FluidStack.EMPTY, ChemicalStackData.EMPTY));
+        }
     }
 
     @Test
@@ -593,26 +622,151 @@ class MultiChannelHostAndCapabilitiesTest {
         var client = HatchMenuModules.view(plan, hatch.definition(), syncedRegistries);
         client.accept(server.open());
         server.broadcast(1, client::accept);
-        var group = HatchMenuModules.descriptors(hatch.definition()).stream()
+        var group = HatchModuleLayout.of(hatch.definition()).descriptors().stream()
                 .filter(d -> HatchMenuModules.INPUT_GROUP.equals(d.instanceId())).findFirst().orElseThrow();
         var data = HatchMenuModules.GROUP.encodeAction(HatchMenuModules.ACTIVATE, true);
         return server.apply(client.request(group.moduleIndex(), HatchMenuModules.ACTIVATE, data), 1).code();
     }
 
     private static GroupInputMenu groupMenu(MachineHatchBlockEntity hatch, ServerPlayer viewer) throws ReflectiveOperationException {
-        // Vanilla bootstrap has no mod registration event. Supply only the menu type during construction.
-        MachineRegistries.prepareRegistration();
-        var type = MachineMenu.GROUP_INPUT.holder();
-        var holder = DeferredHolder.class.getDeclaredField("holder");
-        holder.setAccessible(true);
-        var previous = holder.get(type);
-        try {
-            holder.set(type, Holder.direct(MenuType.GENERIC_9x1));
-            var menu = new GroupInputMenu(4, new Inventory(viewer), hatch);
+        var menu = TestMenuTypes.construct(MachineMenu.GROUP_INPUT, () -> new GroupInputMenu(4, new Inventory(viewer), hatch));
+        viewer.containerMenu = menu;
+        return menu;
+    }
+
+    private static MachineHatchMenu itemMenu(MachineHatchBlockEntity hatch, ServerPlayer viewer) throws ReflectiveOperationException {
+        return TestMenuTypes.construct(MachineMenu.HATCH, () -> (MachineHatchMenu) hatch.createMenu(3, new Inventory(viewer), viewer));
+    }
+
+    @Test
+    void hatchProbesOnceAndKeepsOneOrderedSessionForBothBroadcasts() throws ReflectiveOperationException {
+        var open = MenuModulePayloads.OPEN;
+        var state = MenuModulePayloads.STATE;
+        for (var definition : List.of(INPUT.build(), MIXED)) {
+            var hatch = host(definition);
+            var viewer = groupViewer(hatch);
+            var menu = itemMenu(hatch, viewer);
+            var messages = new ArrayList<MenuModulePayloads.Message>();
+            try (var network = mockStatic(MachineNetwork.class)) {
+                network.when(() -> MachineNetwork.hasTransport(viewer)).thenReturn(true);
+                network.when(() -> MachineNetwork.sendToPlayer(eq(viewer), eq(open), any())).thenAnswer(call -> messages.add(call.getArgument(2)));
+                network.when(() -> MachineNetwork.sendToPlayer(eq(viewer), eq(state), any())).thenAnswer(call -> messages.add(call.getArgument(2)));
+                menu.broadcastFullState();
+                network.verifyNoInteractions();
+                viewer.containerMenu = menu;
+                menu.broadcastFullState();
+                var session = menu.serverModules(viewer);
+                assertNotNull(session);
+                menu.broadcastChanges();
+                menu.broadcastFullState();
+                assertSame(session, menu.serverModules(viewer));
+                network.verify(() -> MachineNetwork.hasTransport(viewer));
+                assertSame(session.open(), messages.getFirst());
+                assertEquals(1 + session.open().modules().size(), messages.size());
+                for (int i = 1; i < messages.size(); i++) {
+                    var update = assertInstanceOf(MenuModulePayloads.ModuleStateUpdate.class, messages.get(i));
+                    assertTrue(session.open().matches(update));
+                    assertEquals(i - 1, update.moduleIndex());
+                }
+                var identity = session.open();
+                var request = new MenuModulePayloads.ModuleResyncRequest(3, identity.session(), identity.generation(), 0, 0);
+                var context = mock(IPayloadContext.class);
+                when(context.player()).thenReturn(viewer);
+                MenuModuleNetwork.handle(request, context);
+                network.verify(() -> MachineNetwork.reply(eq(context), eq(state), any()));
+                menu.removed(viewer);
+                assertNull(menu.serverModules(viewer));
+                menu.broadcastFullState();
+                MenuModuleNetwork.handle(request, context);
+                assertNull(menu.serverModules(viewer));
+                var reopened = itemMenu(hatch, viewer);
+                viewer.containerMenu = reopened;
+                reopened.broadcastChanges();
+                assertNotEquals(identity.session(), reopened.serverModules(viewer).open().session());
+                MenuModuleNetwork.handle(request, context);
+                network.verify(() -> MachineNetwork.reply(eq(context), eq(state), any()));
+                network.verify(() -> MachineNetwork.sendToPlayer(eq(viewer), eq(open), any()), times(2));
+            }
+        }
+    }
+
+    @Test
+    void unsupportedAndConcurrentViewersNeverBorrowAnotherMenusSession() throws ReflectiveOperationException {
+        var hatch = host(MIXED);
+        var first = groupViewer(hatch);
+        var second = groupViewer(hatch);
+        var open = MenuModulePayloads.OPEN;
+        var unsupported = itemMenu(hatch, first);
+        var menu = itemMenu(hatch, first);
+        var other = itemMenu(hatch, second);
+        first.containerMenu = unsupported;
+        second.containerMenu = other;
+        try (var network = mockStatic(MachineNetwork.class)) {
+            network.when(() -> MachineNetwork.hasTransport(first)).thenReturn(false, true);
+            network.when(() -> MachineNetwork.hasTransport(second)).thenReturn(true);
+            unsupported.broadcastChanges();
+            unsupported.broadcastFullState();
+            assertNull(unsupported.serverModules(first));
+            network.verify(() -> MachineNetwork.hasTransport(first));
+            network.verify(() -> MachineNetwork.sendToPlayer(eq(first), eq(open), any()), never());
+            network.verifyNoMoreInteractions();
+
+            first.containerMenu = menu;
+            menu.broadcastChanges();
+            other.broadcastChanges();
+            assertNull(menu.serverModules(second));
+            assertNull(other.serverModules(first));
+            var secondSession = other.serverModules(second);
+            assertNotEquals(menu.serverModules(first).open().session(), secondSession.open().session());
+            first.containerMenu = unsupported;
+            assertNull(menu.serverModules(first));
+            menu.removed(first);
+            assertSame(secondSession, other.serverModules(second));
+        }
+    }
+
+    @Test
+    void resourceStatusStartsOnlyOnTheCurrentIdleMenuAndIsDeduplicated() throws ReflectiveOperationException {
+        var hatch = host(HatchDefinition.single("tank", HatchKind.FLUID_INPUT, HatchTier.FLUIDS.get(2)));
+        var viewer = groupViewer(hatch);
+        var target = hatch.resources();
+        var type = MachinePayloads.RESOURCE_STATUS_TYPE;
+        try (var network = mockStatic(MachineNetwork.class)) {
+            var menu = TestMenuTypes.construct(MachineMenu.RESOURCE, () -> new MachineResourceMenu(5, new Inventory(viewer), hatch));
+            // ServerPlayer.initMenu invokes broadcastChanges before assigning containerMenu.
+            menu.broadcastChanges();
+            network.verifyNoInteractions();
             viewer.containerMenu = menu;
-            return menu;
-        } finally {
-            holder.set(type, previous);
+            try (var lease = target.fluids().acquire(target.resourceRevision(), 0)) {
+                menu.broadcastChanges();
+                network.verifyNoInteractions();
+            }
+            menu.broadcastChanges();
+            menu.broadcastChanges();
+            var sent = ArgumentCaptor.forClass(MachinePayloads.ResourceHatchStatusPayload.class);
+            network.verify(() -> MachineNetwork.sendToPlayer(eq(viewer), eq(type), sent.capture()));
+            var first = sent.getValue();
+            menu.acceptStatus(first);
+            menu.acceptStatus(new MachinePayloads.ResourceHatchStatusPayload(1, BlockPos.ZERO.above(), first.kind(), first.tier(),
+                    0, first.capacity(), 0, FluidStack.EMPTY, ChemicalStackData.EMPTY));
+            menu.acceptStatus(new MachinePayloads.ResourceHatchStatusPayload(1, BlockPos.ZERO, HatchKind.FLUID_OUTPUT, first.tier(),
+                    0, first.capacity(), 0, FluidStack.EMPTY, ChemicalStackData.EMPTY));
+            menu.acceptStatus(new MachinePayloads.ResourceHatchStatusPayload(1, BlockPos.ZERO, first.kind(), "other",
+                    0, first.capacity(), 0, FluidStack.EMPTY, ChemicalStackData.EMPTY));
+            assertSame(first, menu.status());
+
+            var next = TestMenuTypes.construct(MachineMenu.RESOURCE, () -> new MachineResourceMenu(6, new Inventory(viewer), hatch));
+            viewer.containerMenu = next;
+            assertNull(next.status());
+            assertNull(menu.status());
+            next.broadcastChanges();
+            network.verify(() -> MachineNetwork.sendToPlayer(eq(viewer), eq(type), any()), times(2));
+            assertEquals(15, target.fluids().fill(new FluidStack(Fluids.WATER, 15), IFluidHandler.FluidAction.EXECUTE));
+            menu.broadcastChanges();
+            next.broadcastChanges();
+            next.broadcastChanges();
+            network.verify(() -> MachineNetwork.sendToPlayer(eq(viewer), eq(type), sent.capture()), times(3));
+            assertEquals(15, sent.getValue().amount());
         }
     }
 
@@ -1195,7 +1349,7 @@ class MultiChannelHostAndCapabilitiesTest {
         when(viewer.mayBuild()).thenReturn(true);
         when(level.mayInteract(viewer, BlockPos.ZERO)).thenReturn(true);
         var plan = HatchItemSlots.capture(hatch).plan();
-        assertEquals(List.of("io_items", "gauge_fluids", "io_fluids", "input_group"), HatchMenuModules.descriptors(MIXED).stream().map(d -> d.instanceId()).toList());
+        assertEquals(List.of("io_items", "gauge_fluids", "io_fluids", "input_group"), HatchModuleLayout.of(MIXED).descriptors().stream().map(d -> d.instanceId()).toList());
         var server = HatchMenuModules.combined(3, plan, hatch, viewer);
         var client = HatchMenuModules.view(plan, MIXED, syncedRegistries);
         client.accept(server.open());
@@ -1222,6 +1376,101 @@ class MultiChannelHostAndCapabilitiesTest {
     }
 
     @Test
+    void itemOpeningUsesTheOriginalBytesAndNeverSharesTheMenuInventoryWithTheReader() throws ReflectiveOperationException {
+        var single = host(HatchDefinition.single("single", HatchKind.ITEM_INPUT, TINY));
+        var combined = host(DUPLEX);
+        var stack = new ItemStack(Items.DIRT, 3);
+        for (var hatch : List.of(single, combined)) {
+            boolean one = hatch == single;
+            var viewer = groupViewer(hatch);
+            var original = itemMenu(hatch, viewer);
+            assertTrue(original.stillValid(viewer));
+            var saved = hatch.saveWithoutMetadata(registries);
+            var retained = new ItemStackHandler(2);
+            retained.setStackInSlot(1, new ItemStack(Items.DIAMOND, 5));
+            var key = one ? "mmcece" : "mmcece_items";
+            saved.getCompound(key).put("items", retained.serializeNBT(registries));
+            hatch.loadWithComponents(saved, registries);
+            assertFalse(original.stillValid(viewer));
+            if (!one) {
+                hatch.resources("out").inventory().setStackInSlot(0, new ItemStack(Items.COAL));
+            }
+            var server = itemMenu(hatch, viewer);
+            hatch.openMenu(viewer);
+            ArgumentCaptor<Consumer<RegistryFriendlyByteBuf>> writer = ArgumentCaptor.captor();
+            verify(viewer).openMenu(same(hatch), writer.capture());
+            var data = new RegistryFriendlyByteBuf(Unpooled.buffer(), syncedRegistries);
+            try {
+                writer.getValue().accept(data);
+                byte[] expected;
+                if (one) {
+                    expected = new byte[] { 1, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1 };
+                } else {
+                    expected = new byte[] { 2, 0, 0, 0, 0, 0, 0, 0, 0,
+                            2, 5, 'i', 't', 'e', 'm', 's', 2, 1, 3, 'o', 'u', 't', 1, 0 };
+                }
+                var bytes = new byte[data.readableBytes()];
+                data.getBytes(data.readerIndex(), bytes);
+                assertArrayEquals(expected, bytes);
+                var replica = TestMenuTypes.construct(MachineMenu.HATCH, () -> new MachineHatchMenu(3, new Inventory(viewer), data));
+                assertFalse(data.isReadable());
+                assertEquals(server.slotPlan(), replica.slotPlan());
+                assertEquals(server.combinedSlots(), replica.combinedSlots());
+                assertEquals(one ? 2 : 3, replica.hatchSlots());
+                assertEquals(one ? 1 : 0, replica.writableSlots());
+                assertFalse(replica.legacyLayout());
+                assertTrue(replica.getSlot(0).mayPlace(stack));
+                assertFalse(replica.getSlot(1).mayPlace(stack));
+                assertTrue(replica.getSlot(1).getItem().isEmpty());
+                assertEquals(5, server.getSlot(1).getItem().getCount());
+                assertFalse(server.getSlot(1).mayPlace(stack));
+                replica.getSlot(0).set(stack.copy());
+                assertTrue(server.getSlot(0).getItem().isEmpty());
+                if (!one) {
+                    assertTrue(server.getSlot(2).getItem().is(Items.COAL));
+                    assertFalse(server.getSlot(2).mayPlace(stack));
+                    assertTrue(replica.getSlot(2).getItem().isEmpty());
+                    assertFalse(replica.getSlot(2).mayPlace(stack));
+                }
+            } finally {
+                data.release();
+            }
+        }
+    }
+
+    @Test
+    void malformedItemOpeningsFailBeforeAnyMenuCanBind() {
+        var single = host(HatchDefinition.single("single", HatchKind.ITEM_INPUT, TINY));
+        var combined = host(DUPLEX);
+        var fluid = host(HatchDefinition.single("tank", HatchKind.FLUID_INPUT, HatchTier.FLUIDS.getFirst()));
+        assertInvalidOpening(fluid, IllegalStateException.class, data -> data.writeVarInt(1).writeBlockPos(BlockPos.ZERO).writeVarInt(1).writeVarInt(1));
+        assertInvalidOpening(single, IllegalStateException.class, data -> data.writeVarInt(3));
+        assertInvalidOpening(single, IllegalStateException.class, data -> data.writeVarInt(2).writeBlockPos(BlockPos.ZERO));
+        assertInvalidOpening(combined, IllegalStateException.class, data -> data.writeVarInt(1).writeBlockPos(BlockPos.ZERO));
+        for (var counts : List.of(new int[] { 0, 0 }, new int[] { 1, 0 }, new int[] { 2, 3 }, new int[] { 8193, 1 }, new int[] { 1025, 1025 })) {
+            assertInvalidOpening(single, IllegalStateException.class,
+                    data -> data.writeVarInt(1).writeBlockPos(BlockPos.ZERO).writeVarInt(counts[0]).writeVarInt(counts[1]));
+        }
+        assertInvalidOpening(combined, IllegalArgumentException.class, data -> data.writeVarInt(2).writeBlockPos(BlockPos.ZERO)
+                .writeVarInt(2).writeUtf("items").writeVarInt(1).writeVarInt(1).writeUtf("items").writeVarInt(1).writeVarInt(1));
+        assertInvalidOpening(combined, IllegalArgumentException.class, data -> data.writeVarInt(2).writeBlockPos(BlockPos.ZERO)
+                .writeVarInt(1).writeUtf("out").writeVarInt(1).writeVarInt(1));
+        assertInvalidOpening(combined, NoSuchElementException.class, data -> data.writeVarInt(2).writeBlockPos(BlockPos.ZERO)
+                .writeVarInt(1).writeUtf("missing").writeVarInt(1).writeVarInt(1));
+    }
+
+    private static void assertInvalidOpening(MachineHatchBlockEntity hatch, Class<? extends RuntimeException> failure, Consumer<FriendlyByteBuf> writer) {
+        var data = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            writer.accept(data);
+            var inventory = new Inventory(groupViewer(hatch));
+            assertThrows(failure, () -> TestMenuTypes.construct(MachineMenu.HATCH, () -> new MachineHatchMenu(3, inventory, data)));
+        } finally {
+            data.release();
+        }
+    }
+
+    @Test
     void openingPlanAndRevisionsStayBoundToEachChannel() {
         var hatch = host(DUPLEX);
         var plan = HatchItemSlots.capture(hatch);
@@ -1237,7 +1486,7 @@ class MultiChannelHostAndCapabilitiesTest {
         } finally {
             buffer.release();
         }
-        assertEquals(List.of("io_items", "io_out", "input_group"), HatchMenuModules.descriptors(DUPLEX).stream().map(d -> d.instanceId()).toList());
+        assertEquals(List.of("io_items", "io_out", "input_group"), HatchModuleLayout.of(DUPLEX).descriptors().stream().map(d -> d.instanceId()).toList());
         var settings = hatch.resources("items").configuration();
         assertTrue(settings.setAutoIoEnabled(Direction.UP, false));
         assertEquals(1, settings.autoIoRevision());

@@ -102,9 +102,7 @@ public final class RecipeAdapterGameTests {
         var output = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(outputPosition);
         controller.bindMachine(machine);
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
-        for (int attempt = 0; attempt < 200 && !controller.canCommitProduction(); attempt++) {
-            StructureService.advance(helper.getLevel(), 512, 64, 50_000_000L);
-        }
+        ProductionStructureFixture.advanceUntilReady(helper, controller);
         helper.succeedWhen(() -> {
             StructureService.advance(helper.getLevel(), 512, 64, 50_000_000L);
             helper.assertTrue(controller.canCommitProduction(), "Missing-resource fixture must be structurally confirmed");

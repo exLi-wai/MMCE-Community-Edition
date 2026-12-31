@@ -8,7 +8,6 @@ import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.client.screen.network.NetworkHatchScreen;
 import com.lw.modularmachine.client.screen.network.PatternProviderScreen;
 import com.lw.modularmachine.client.ui.NativeWidgetElement;
-import com.lw.modularmachine.client.ui.UiBounds;
 import com.lw.modularmachine.client.ui.UiLayer;
 import com.lw.modularmachine.client.ui.UiRoot;
 import com.lw.modularmachine.client.ui.template.UiTemplateLoader;
@@ -31,44 +30,25 @@ import com.lw.modularmachine.network.hatch.NetworkHatchPayloads.Operation;
 import com.lw.modularmachine.network.hatch.PatternProviderPayloads;
 import com.lw.modularmachine.storage.TransactionalItemStackHandler;
 
-import net.minecraft.SharedConstants;
-import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Options;
-import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.multiplayer.MultiPlayerGameMode;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.FormattedText;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.Bootstrap;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraft.util.FormattedCharSequence;
-import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.flag.FeatureFlags;
-import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
-import net.neoforged.fml.loading.LoadingModList;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
 import dev.emi.emi.api.EmiExclusionArea;
 import dev.emi.emi.api.EmiRegistry;
 import dev.emi.emi.api.stack.EmiIngredient;
@@ -78,10 +58,10 @@ import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.handlers.IGuiContainerHandler;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.registration.IGuiHandlerRegistration;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.lwjgl.glfw.GLFW;
@@ -97,6 +77,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
+import static com.lw.modularmachine.client.screen.ScreenTestFixture.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -106,95 +87,17 @@ class NetworkScreenTest {
     private static final UiTemplateLoader LOADER = UiTemplateLoader.INSTANCE;
     private static final ResourceLocation BLOCK = ResourceLocation.parse("minecraft:stone");
     private static final UUID SESSION = new UUID(1, 2);
-    private final Minecraft minecraft = mock(Minecraft.class, RETURNS_DEEP_STUBS);
-    private final Font font = mock(Font.class);
-    private final GuiGraphics graphics = mock(GuiGraphics.class);
-    private Inventory inventory;
+    @RegisterExtension
+    final ScreenTestFixture fixture = new ScreenTestFixture();
 
     @BeforeAll
     static void bootstrap() {
-        if (LoadingModList.get() == null) {
-            LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
+        ScreenTestFixture.bootstrap();
     }
 
     @BeforeEach
-    void client() throws ReflectiveOperationException {
-        minecraft.level = mock(ClientLevel.class);
-        minecraft.player = mock(LocalPlayer.class);
-        minecraft.gameMode = mock(MultiPlayerGameMode.class);
-        set(Level.class, minecraft.level, "isClientSide", true);
-        when(minecraft.level.enabledFeatures()).thenReturn(FeatureFlags.DEFAULT_FLAGS);
-        set(Minecraft.class, minecraft, "font", font);
-        set(Minecraft.class, minecraft, "options", mock(Options.class, RETURNS_DEEP_STUBS));
-        set(Options.class, minecraft.options, "keyPickItem", mock(KeyMapping.class));
-        when(minecraft.options.touchscreen().get()).thenReturn(false);
-        when(minecraft.player.level()).thenReturn(minecraft.level);
-        when(minecraft.player.isAlive()).thenReturn(true);
-        inventory = new Inventory(minecraft.player);
-        when(minecraft.player.getInventory()).thenReturn(inventory);
-        when(minecraft.isSameThread()).thenReturn(true);
-        when(font.plainSubstrByWidth(anyString(), anyInt())).thenAnswer(call -> call.getArgument(0));
-        when(font.plainSubstrByWidth(anyString(), anyInt(), anyBoolean())).thenAnswer(call -> call.getArgument(0));
-        when(font.split(any(FormattedText.class), anyInt())).thenReturn(List.of(FormattedCharSequence.EMPTY));
-        when(graphics.pose()).thenReturn(new PoseStack());
-        when(graphics.guiHeight()).thenReturn(300);
-        when(graphics.guiWidth()).thenReturn(400);
-    }
-
-    private static void set(Class<?> type, Object target, String name, Object value) throws ReflectiveOperationException {
-        var field = type.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(target, value);
-    }
-
-    @AfterEach
-    void clear() {
-        LOADER.reload(Map.of());
-    }
-
-    private void render(AuxiliaryScreen<?> screen, int x, int y) {
-        try (var client = mockStatic(Minecraft.class, CALLS_REAL_METHODS);
-                var buffers = mockConstruction(Tesselator.class);
-                var renderer = mockStatic(RenderSystem.class)) {
-            client.when(Minecraft::getInstance).thenReturn(minecraft);
-            renderer.when(RenderSystem::getShaderColor).thenReturn(new float[] { 1, 1, 1, 1 });
-            screen.render(graphics, x, y, 0);
-        }
-    }
-
-    private static void position(AbstractContainerMenu menu, int index, int x, int y) {
-        var slot = menu.slots.get(index);
-        assertEquals(index, slot.index);
-        assertEquals(x, slot.x);
-        assertEquals(y, slot.y);
-        assertTrue(slot.isActive());
-    }
-
-    private static void playerSlots(AbstractContainerMenu menu, int start, int x, int y, int hotbarX, int hotbarY) {
-        assertEquals(start + 36, menu.slots.size());
-        for (int index = 0; index < 36; index++) {
-            position(menu, start + index, (index < 27 ? x : hotbarX) + index % 9 * 18, index < 27 ? y + index / 9 * 18 : hotbarY);
-            assertEquals((index + 9) % 36, menu.slots.get(start + index).getContainerSlot());
-        }
-    }
-
-    private static boolean hasArea(AuxiliaryScreen<?> screen, int x, int y, int w, int h) {
-        var expected = new UiBounds(screen.getGuiLeft() + x, screen.getGuiTop() + y, w, h);
-        return screen.uiRoot.layout().stream().anyMatch(p -> p.bounds().equals(expected));
-    }
-
-    private static String binding(AuxiliaryScreen<?> screen, String key) {
-        return screen.binding(key).text();
-    }
-
-    private static void click(AuxiliaryScreen<?> screen, int x, int y, int button) {
-        x += screen.getGuiLeft();
-        y += screen.getGuiTop();
-        assertTrue(screen.mouseClicked(x, y, button));
-        assertTrue(screen.mouseReleased(x, y, button));
+    void livePlayer() {
+        when(fixture.minecraft.player.isAlive()).thenReturn(true);
     }
 
     private static final String HATCH = """
@@ -231,35 +134,35 @@ class NetworkScreenTest {
         when(block.inputGroup().canGroupInput()).thenReturn(kind.isInput());
         when(block.getBlockState()).thenReturn(Blocks.STONE.defaultBlockState());
         when(block.getBlockPos()).thenReturn(BlockPos.ZERO);
-        when(block.menuValid(minecraft.player)).thenReturn(true);
-        var menu = spy(NetworkScreenMenuFactory.hatch(3, inventory, block));
+        when(block.menuValid(fixture.minecraft.player)).thenReturn(true);
+        var menu = spy(NetworkScreenMenuFactory.hatch(3, fixture.inventory, block));
         doNothing().when(menu).request(any(), anyInt(), anyInt());
         doNothing().when(menu).requestGhost(anyInt(), any(), any(), anyLong());
         assertEquals(BLOCK, menu.templateId());
-        return open(new NetworkHatchScreen(menu, inventory, Component.literal("Network")));
+        return open(new NetworkHatchScreen(menu, fixture.inventory, Component.literal("Network")));
     }
 
     private PatternProviderScreen provider() throws Exception {
         var block = mock(PatternProviderBlockEntity.class);
         when(block.getBlockState()).thenReturn(Blocks.STONE.defaultBlockState());
         when(block.getBlockPos()).thenReturn(BlockPos.ZERO);
-        when(block.getLevel()).thenReturn(minecraft.level);
-        when(minecraft.level.getBlockEntity(BlockPos.ZERO)).thenReturn(block);
+        when(block.getLevel()).thenReturn(fixture.minecraft.level);
+        when(fixture.minecraft.level.getBlockEntity(BlockPos.ZERO)).thenReturn(block);
         when(block.patternInventory()).thenReturn(new ItemStackHandler(36));
         when(block.independentItems()).thenReturn(new TransactionalItemStackHandler(2, () -> {}, () -> {}, () -> {}));
         when(block.canMutate()).thenReturn(true);
-        when(minecraft.player.mayBuild()).thenReturn(true);
-        when(minecraft.level.mayInteract(minecraft.player, BlockPos.ZERO)).thenReturn(true);
-        var menu = spy(NetworkScreenMenuFactory.provider(3, inventory, block));
+        when(fixture.minecraft.player.mayBuild()).thenReturn(true);
+        when(fixture.minecraft.level.mayInteract(fixture.minecraft.player, BlockPos.ZERO)).thenReturn(true);
+        var menu = spy(NetworkScreenMenuFactory.provider(3, fixture.inventory, block));
         doNothing().when(menu).request(any(), anyInt(), anyInt());
         assertEquals(BLOCK, menu.templateId());
-        return open(new PatternProviderScreen(menu, inventory, Component.literal("Provider")));
+        return open(new PatternProviderScreen(menu, fixture.inventory, Component.literal("Provider")));
     }
 
     private <S extends AuxiliaryScreen<?>> S open(S screen) {
-        minecraft.screen = screen;
-        minecraft.player.containerMenu = screen.getMenu();
-        screen.init(minecraft, 400, 300);
+        fixture.minecraft.screen = screen;
+        fixture.minecraft.player.containerMenu = screen.getMenu();
+        screen.init(fixture.minecraft, 400, 300);
         assertNotNull(screen.uiRoot);
         return screen;
     }
@@ -324,9 +227,9 @@ class NetworkScreenTest {
             assertEquals(0, screen.ghostArea(0).getWidth());
             assertTrue(screen.uiExclusionAreas().isEmpty());
         }
-        render(screen, 0, 0);
+        fixture.render(screen, 0, 0);
         String texture = input ? "interface" : "me_output";
-        verify(graphics).blit(ResourceLocation.parse("mmcece:textures/gui/" + texture + ".png"), 0, 0, 0, 0, 176, height, 256, 256);
+        verify(fixture.graphics).blit(ResourceLocation.parse("mmcece:textures/gui/" + texture + ".png"), 0, 0, 0, 0, 176, height, 256, 256);
     }
 
     @Test
@@ -371,9 +274,9 @@ class NetworkScreenTest {
         assertEquals(2, screen.ghostSlotAt(157, 90));
         assertEquals(-1, screen.ghostSlotAt(120, 99));
         assertEquals(72, ((Button) screen.children().get(2)).getY());
-        render(screen, 158, 91);
-        verify(graphics).renderComponentTooltip(eq(font), anyList(), eq(158), eq(91));
-        verify(graphics).drawString(font, Component.literal("INPUT/9/1"), 0, 0, 0xFFFFFFFF, true);
+        fixture.render(screen, 158, 91);
+        verify(fixture.graphics).renderComponentTooltip(eq(fixture.font), anyList(), eq(158), eq(91));
+        verify(fixture.graphics).drawString(fixture.font, Component.literal("INPUT/9/1"), 0, 0, 0xFFFFFFFF, true);
         var held = new ItemStack(Items.DIAMOND, 4);
         menu.setCarried(held);
         click(screen, 88, 65, 0);
@@ -407,7 +310,7 @@ class NetworkScreenTest {
         menu.setCarried(held);
         status(screen, 1, true, true, 6);
         try (var client = mockStatic(Minecraft.class, CALLS_REAL_METHODS); var keys = mockStatic(Screen.class)) {
-            client.when(Minecraft::getInstance).thenReturn(minecraft);
+            client.when(Minecraft::getInstance).thenReturn(fixture.minecraft);
             assertTrue(screen.mouseScrolled(158, 101, 0, 1));
             assertFalse(screen.canAcceptGhosts());
             assertEquals(new Bounds(112, 91, 176, 112), bounds(screen.uiExclusionAreas().getFirst()));
@@ -450,9 +353,9 @@ class NetworkScreenTest {
             assertInstanceOf(SlotItemHandler.class, menu.getSlot(i));
         }
         status(screen, 1, true, 3);
-        render(screen, 253, 80);
-        verify(graphics).blit(ResourceLocation.parse("mmcece:textures/gui/mepatternprovider.png"), 0, 0, 0, 0, 256, 196, 256, 256);
-        verify(graphics).renderComponentTooltip(eq(font), anyList(), eq(253), eq(80));
+        fixture.render(screen, 253, 80);
+        verify(fixture.graphics).blit(ResourceLocation.parse("mmcece:textures/gui/mepatternprovider.png"), 0, 0, 0, 0, 256, 196, 256, 256);
+        verify(fixture.graphics).renderComponentTooltip(eq(fixture.font), anyList(), eq(253), eq(80));
         click(screen, 215, 7, 0);
         click(screen, 232, 172, 1);
         assertTrue(screen.mouseScrolled(253, 80, 0, -1));
@@ -481,8 +384,8 @@ class NetworkScreenTest {
         assertSame(menu.provider().independentItems(), ((SlotItemHandler) menu.getSlot(37)).getItemHandler());
         assertEquals("1", binding(screen, "pattern.entry_count"));
         assertEquals("8000", binding(screen, "pattern.fluid_capacity"));
-        render(screen, 0, 0);
-        verify(graphics).drawString(font, Component.literal("3/12"), 0, 0, 0xFFFFFFFF, true);
+        fixture.render(screen, 0, 0);
+        verify(fixture.graphics).drawString(fixture.font, Component.literal("3/12"), 0, 0, 0xFFFFFFFF, true);
         try (var keys = mockStatic(Screen.class)) {
             click(screen, 48, 50, 0);
             click(screen, 84, 31, 0);
@@ -514,9 +417,9 @@ class NetworkScreenTest {
         assertEquals(5, menu.provider().independentItems().getStackInSlot(1).getCount());
         status(screen, 4, true, 3);
         screen.tick();
-        assertEquals(5, menu.quickMoveStack(minecraft.player, 37).getCount());
-        assertEquals(5, inventory.getItem(8).getCount());
-        assertEquals(5, menu.quickMoveStack(minecraft.player, 73).getCount());
+        assertEquals(5, menu.quickMoveStack(fixture.minecraft.player, 37).getCount());
+        assertEquals(5, fixture.inventory.getItem(8).getCount());
+        assertEquals(5, menu.quickMoveStack(fixture.minecraft.player, 73).getCount());
         assertEquals(5, menu.getSlot(0).getItem().getCount());
     }
 
@@ -548,7 +451,7 @@ class NetworkScreenTest {
         when(prototype.getComponentChanges()).thenReturn(DataComponentPatch.EMPTY);
         when(ingredient.getEmiStacks()).thenReturn(List.of(prototype));
         try (var client = mockStatic(Minecraft.class, CALLS_REAL_METHODS)) {
-            client.when(Minecraft::getInstance).thenReturn(minecraft);
+            client.when(Minecraft::getInstance).thenReturn(fixture.minecraft);
             // The headless bootstrap leaves NeoForge's input bus stopped.
             var shutdown = NeoForge.EVENT_BUS.getClass().getDeclaredField("shutdown");
             shutdown.setAccessible(true);
@@ -559,8 +462,8 @@ class NetworkScreenTest {
             } finally {
                 shutdown.setBoolean(NeoForge.EVENT_BUS, stopped);
             }
-            emi.render(screen, ingredient, graphics, 175, 90, 0);
-            verify(graphics).fill(175, 90, 191, 106, 0x8822BB33);
+            emi.render(screen, ingredient, fixture.graphics, 175, 90, 0);
+            verify(fixture.graphics).fill(175, 90, 191, 106, 0x8822BB33);
             assertTrue(emi.dropStack(screen, ingredient, 175, 90));
             verify(menu).requestGhost(3, item(), SESSION, 6);
             assertFalse(emi.dropStack(screen, ingredient, 173, 90));
@@ -583,7 +486,7 @@ class NetworkScreenTest {
         var screen = hatch(HatchKind.ITEM_INPUT);
         var menu = screen.getMenu();
         var held = new ItemStack(Items.APPLE, 8);
-        inventory.setItem(9, held);
+        fixture.inventory.setItem(9, held);
         status(screen, 1, true, true, 6);
         for (var invalid : List.of("{", HATCH.replace("network.clear_2", "network.clear_9"), HATCH.replace("network.mark_6", "pattern.return_all"),
                 HATCH.replace("\"y\":62", "\"y\":92"), HATCH.replace("\"y\":206", "\"y\":151"), HATCH.replace("\"floating\":true", "\"floating\":false"))) {
@@ -601,8 +504,8 @@ class NetworkScreenTest {
             assertSame(held, menu.getSlot(0).getItem());
             playerSlots(menu, 0, 8, 123, 8, 181);
         }
-        assertEquals(8, menu.quickMoveStack(minecraft.player, 0).getCount());
-        assertEquals(8, inventory.getItem(0).getCount());
+        assertEquals(8, menu.quickMoveStack(fixture.minecraft.player, 0).getCount());
+        assertEquals(8, fixture.inventory.getItem(0).getCount());
     }
 
     @Test
@@ -647,7 +550,7 @@ class NetworkScreenTest {
         var screen = hatch(HatchKind.ITEM_INPUT);
         var menu = screen.getMenu();
         var stack = new ItemStack(Items.APPLE);
-        inventory.setItem(0, stack);
+        fixture.inventory.setItem(0, stack);
         var draws = new AtomicInteger();
         var clicks = new AtomicInteger();
         var original = menu.slots.get(27);
@@ -673,7 +576,7 @@ class NetworkScreenTest {
                 return true;
             });
             status(screen, 1, false, true, 5);
-            render(screen, 0, 0);
+            fixture.render(screen, 0, 0);
             assertEquals(260, screen.getXSize());
             position(menu, 27, 29, 207);
             assertEquals(1, draws.get());
@@ -696,7 +599,7 @@ class NetworkScreenTest {
         exclusion.getValue().addExclusionArea(screen, restored::add);
         assertEquals(1, restored.size());
         assertEquals(restored, handler.getValue().getGuiExtraAreas(screen).stream().map(NetworkScreenTest::bounds).toList());
-        render(screen, 0, 0);
+        fixture.render(screen, 0, 0);
         assertEquals(1, draws.get());
         position(menu, 27, original.x, original.y);
         assertSame(stack, menu.slots.get(27).getItem());
@@ -731,7 +634,7 @@ class NetworkScreenTest {
             });
         })) {
             status(screen, 1, false, true, 5);
-            render(screen, 0, 0);
+            fixture.render(screen, 0, 0);
             assertEquals(1, draws.get());
             assertEquals(207, menu.slots.getLast().y);
             click(screen, -35, 9, 0);
@@ -745,11 +648,11 @@ class NetworkScreenTest {
             assertEquals(actual, handler.getValue().getGuiExtraAreas(screen).stream().map(NetworkScreenTest::bounds).toList());
             assertTrue(actual.contains(new Bounds(20, 30, 38, 12)));
             assertTrue(actual.contains(new Bounds(18, 55, 20, 8)));
-            render(screen, 0, 0);
+            fixture.render(screen, 0, 0);
             assertEquals(2, draws.get());
         }
         LOADER.reload(Map.of());
-        render(screen, 0, 0);
+        fixture.render(screen, 0, 0);
         assertEquals(2, draws.get());
         assertEquals(originalY, menu.slots.getLast().y);
         assertEquals(1, handler.getValue().getGuiExtraAreas(screen).size());
@@ -776,7 +679,7 @@ class NetworkScreenTest {
         verify(emi).addExclusionArea(eq(type), exclusion.capture());
         var menu = screen.getMenu();
         var player = new ItemStack(Items.APPLE, 2);
-        inventory.setItem(0, player);
+        fixture.inventory.setItem(0, player);
         int originalY = menu.slots.getLast().y;
         for (boolean custom : List.of(true, false)) {
             var manager = mock(ResourceManager.class);
@@ -813,7 +716,7 @@ class NetworkScreenTest {
         var emi = NetworkHatchEmiDragDropHandler.INSTANCE;
         var ingredient = mock(EmiIngredient.class);
         try (var client = mockStatic(Minecraft.class, CALLS_REAL_METHODS)) {
-            client.when(Minecraft::getInstance).thenReturn(minecraft);
+            client.when(Minecraft::getInstance).thenReturn(fixture.minecraft);
             var shutdown = NeoForge.EVENT_BUS.getClass().getDeclaredField("shutdown");
             shutdown.setAccessible(true);
             boolean stopped = shutdown.getBoolean(NeoForge.EVENT_BUS);
@@ -821,7 +724,7 @@ class NetworkScreenTest {
                 NeoForge.EVENT_BUS.start();
                 NeoForge.EVENT_BUS.post(new InputEvent.MouseButton.Pre(0, GLFW.GLFW_PRESS, 0));
                 LOADER.reload(Map.of(BLOCK, HATCH));
-                emi.render(screen, ingredient, graphics, 175, 90, 0);
+                emi.render(screen, ingredient, fixture.graphics, 175, 90, 0);
                 assertEquals(260, screen.getXSize());
                 assertTrue(emi.dropStack(screen, ingredient, 175, 90));
                 verifyNoInteractions(ingredient);
@@ -864,22 +767,22 @@ class NetworkScreenTest {
         var atlas = ResourceLocation.parse("ae2:textures/guis/states.png");
         var screen = hatch(HatchKind.ITEM_INPUT);
         status(screen, 1, true, true, 6);
-        render(screen, 0, 0);
-        verify(graphics, never()).blit(eq(atlas), anyInt(), anyInt(), eq(192F), eq(192F), eq(18), eq(18), eq(256), eq(256));
-        clearInvocations(graphics);
+        fixture.render(screen, 0, 0);
+        verify(fixture.graphics, never()).blit(eq(atlas), anyInt(), anyInt(), eq(192F), eq(192F), eq(18), eq(18), eq(256), eq(256));
+        clearInvocations(fixture.graphics);
         String template = """
                 {"window":{"width":260,"height":246},"rules":[
                  {"id":"network.ghost","x":10,"y":56,"width":72,"height":54,"columns":4},
                  {"id":"network.buffer","x":10,"y":114,"width":162,"height":18}]}
                 """;
         LOADER.reload(Map.of(BLOCK, template));
-        render(screen, 0, 0);
+        fixture.render(screen, 0, 0);
         assertEquals(new Bounds(81, 120, 16, 16), bounds(screen.ghostArea(8)));
         assertEquals(8, screen.ghostSlotAt(81, 120));
         assertEquals(-1, screen.ghostSlotAt(99, 120));
-        verify(graphics).blit(atlas, 0, 36, 192, 192, 18, 18, 256, 256);
-        verify(graphics, never()).blit(atlas, 18, 36, 192, 192, 18, 18, 256, 256);
-        verify(graphics, times(2)).renderItem(any(), eq(37), eq(1));
+        verify(fixture.graphics).blit(atlas, 0, 36, 192, 192, 18, 18, 256, 256);
+        verify(fixture.graphics, never()).blit(atlas, 18, 36, 192, 192, 18, 18, 256, 256);
+        verify(fixture.graphics, times(2)).renderItem(any(), eq(37), eq(1));
         assertEquals(36, screen.getMenu().slots.size());
     }
 
@@ -890,18 +793,18 @@ class NetworkScreenTest {
         var atlas = ResourceLocation.parse("ae2:textures/guis/states.png");
         var cache = ResourceLocation.parse("mmcece:textures/gui/mepatternprovider.png");
         LOADER.reload(Map.of(BLOCK, PROVIDER));
-        render(screen, 0, 0);
-        verify(graphics).blit(atlas, -1, -1, 192, 192, 18, 18, 256, 256);
-        verify(graphics).blit(cache, 0, 0, 220, 232, 18, 18, 256, 256);
-        clearInvocations(graphics);
+        fixture.render(screen, 0, 0);
+        verify(fixture.graphics).blit(atlas, -1, -1, 192, 192, 18, 18, 256, 256);
+        verify(fixture.graphics).blit(cache, 0, 0, 220, 232, 18, 18, 256, 256);
+        clearInvocations(fixture.graphics);
         var themed = PROVIDER.replace("\"background\"", "\"slot\"");
         LOADER.reload(Map.of(BLOCK, themed));
-        render(screen, 0, 0);
-        verify(graphics, never()).blit(atlas, -1, -1, 192, 192, 18, 18, 256, 256);
+        fixture.render(screen, 0, 0);
+        verify(fixture.graphics, never()).blit(atlas, -1, -1, 192, 192, 18, 18, 256, 256);
         var plate = ResourceLocation.parse("test:textures/plate.png");
-        verify(graphics).blit(plate, -1, -1, 3, 3, 0, 0, 3, 3, 256, 256);
-        verify(graphics).blit(plate, 14, 14, 3, 3, 15, 15, 3, 3, 256, 256);
-        verify(graphics).blit(cache, 0, 0, 220, 232, 18, 18, 256, 256);
+        verify(fixture.graphics).blit(plate, -1, -1, 3, 3, 0, 0, 3, 3, 256, 256);
+        verify(fixture.graphics).blit(plate, 14, 14, 3, 3, 15, 15, 3, 3, 256, 256);
+        verify(fixture.graphics).blit(cache, 0, 0, 220, 232, 18, 18, 256, 256);
     }
 
     @Test
@@ -914,7 +817,7 @@ class NetworkScreenTest {
         var apple = new NetworkHatchResource.Item(new ItemStack(Items.APPLE));
         choices.add(apple);
         try (var client = mockStatic(Minecraft.class, CALLS_REAL_METHODS)) {
-            client.when(Minecraft::getInstance).thenReturn(minecraft);
+            client.when(Minecraft::getInstance).thenReturn(fixture.minecraft);
             screen.chooseGhost(2, choices, SESSION, 6);
             var area = screen.uiExclusionAreas().getLast();
             int x = area.getX() + 4;
@@ -925,10 +828,10 @@ class NetworkScreenTest {
             assertTrue(screen.hasGhostPicker());
             // 55 choices force pagination. The second page has one complete row and one last cell.
             y += 18;
-            screen.renderGhostPicker(graphics, x, y);
-            verify(graphics).blit(ResourceLocation.parse("ae2:textures/guis/states.png"), 4, 24, 192, 192, 18, 18, 256, 256);
-            verify(graphics).fill(5, 43, 21, 59, 200, 0x80FFFFFF);
-            verify(graphics, never()).blit(ResourceLocation.parse("ae2:textures/guis/states.png"), 22, 42, 192, 192, 18, 18, 256, 256);
+            screen.renderGhostPicker(fixture.graphics, x, y);
+            verify(fixture.graphics).blit(ResourceLocation.parse("ae2:textures/guis/states.png"), 4, 24, 192, 192, 18, 18, 256, 256);
+            verify(fixture.graphics).fill(5, 43, 21, 59, 200, 0x80FFFFFF);
+            verify(fixture.graphics, never()).blit(ResourceLocation.parse("ae2:textures/guis/states.png"), 22, 42, 192, 192, 18, 18, 256, 256);
             assertTrue(screen.mouseClicked(x + 18, y, 0));
             assertTrue(screen.mouseReleased(x + 18, y, 0));
             assertTrue(screen.mouseClicked(x, y, 0));
@@ -950,7 +853,7 @@ class NetworkScreenTest {
         status(screen, 1, true, true, 6);
         var choices = List.<NetworkHatchResource>of(item(), new NetworkHatchResource.Item(new ItemStack(Items.APPLE)));
         try (var client = mockStatic(Minecraft.class, CALLS_REAL_METHODS); var keys = mockStatic(Screen.class)) {
-            client.when(Minecraft::getInstance).thenReturn(minecraft);
+            client.when(Minecraft::getInstance).thenReturn(fixture.minecraft);
             screen.chooseGhost(2, choices, SESSION, 6);
             assertTrue(screen.mouseClicked(157, 101, 1));
             assertTrue(screen.keyPressed(GLFW.GLFW_KEY_ESCAPE, 0, 0));
@@ -964,7 +867,7 @@ class NetworkScreenTest {
             verify(screen.getMenu()).request(Operation.SET_AMOUNT, 2, 9);
             verify(screen.getMenu(), times(1)).request(any(), anyInt(), anyInt());
             verify(screen.getMenu(), never()).requestGhost(anyInt(), any(), any(), anyLong());
-            verifyNoInteractions(minecraft.gameMode);
+            verifyNoInteractions(fixture.minecraft.gameMode);
         }
     }
 
@@ -982,14 +885,14 @@ class NetworkScreenTest {
         assertTrue(screen.mouseDragged(x, y, 0, 1, 0));
         assertTrue(screen.mouseDragged(next, y, 0, next - x, 0));
         assertTrue(screen.mouseReleased(next, y, 0));
-        verify(minecraft.gameMode).handleInventoryMouseClick(menu.containerId, first.index, 1, ClickType.QUICK_CRAFT, minecraft.player);
-        verify(minecraft.gameMode).handleInventoryMouseClick(menu.containerId, second.index, 1, ClickType.QUICK_CRAFT, minecraft.player);
-        verify(minecraft.gameMode, times(4)).handleInventoryMouseClick(anyInt(), anyInt(), anyInt(), eq(ClickType.QUICK_CRAFT), same(minecraft.player));
-        clearInvocations(minecraft.gameMode);
+        verify(fixture.minecraft.gameMode).handleInventoryMouseClick(menu.containerId, first.index, 1, ClickType.QUICK_CRAFT, fixture.minecraft.player);
+        verify(fixture.minecraft.gameMode).handleInventoryMouseClick(menu.containerId, second.index, 1, ClickType.QUICK_CRAFT, fixture.minecraft.player);
+        verify(fixture.minecraft.gameMode, times(4)).handleInventoryMouseClick(anyInt(), anyInt(), anyInt(), eq(ClickType.QUICK_CRAFT), same(fixture.minecraft.player));
+        clearInvocations(fixture.minecraft.gameMode);
         assertTrue(screen.mouseClicked(next, y, 0));
         assertTrue(screen.mouseDragged(x, y, 0, x - next, 0));
         LOADER.reload(Map.of());
         assertTrue(screen.mouseReleased(x, y, 0));
-        verifyNoInteractions(minecraft.gameMode);
+        verifyNoInteractions(fixture.minecraft.gameMode);
     }
 }

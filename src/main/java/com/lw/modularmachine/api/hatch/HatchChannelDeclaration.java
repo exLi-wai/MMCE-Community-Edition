@@ -20,7 +20,7 @@ public record HatchChannelDeclaration(
         Objects.requireNonNull(direction, "direction");
         Objects.requireNonNull(tier, "tier");
         HatchTier.validateLimits(resource, capacity, transferLimit);
-        if (!tier.matches("[a-z_]+")) {
+        if (!HatchTier.validName(tier)) {
             throw new IllegalArgumentException("Invalid port tier name: " + tier);
         }
     }

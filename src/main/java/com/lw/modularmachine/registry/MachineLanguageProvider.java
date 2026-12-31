@@ -18,7 +18,6 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 
@@ -40,21 +39,24 @@ final class MachineLanguageProvider implements DataProvider {
     @Override
     public CompletableFuture<?> run(CachedOutput cache) {
         var path = languageFile();
-        var translations = new TreeMap<String, String>();
-        boolean generated = Files.isRegularFile(path);
+        var translations = new TreeMap<>(catalog.defaults(locale));
         try {
-            byte[] source = generated ? Files.readAllBytes(path) : readBundledTranslations();
-            if (source != null && !readTranslations(source, translations)) {
-                if (generated) {
-                    // Datagen purges unclaimed files. Keep the original bytes for manual repair.
-                    cache.writeIfNeeded(path, source, Hashing.sha1().hashBytes(source));
+            byte[] previous = Files.isRegularFile(path) ? Files.readAllBytes(path) : null;
+            // Validate the old output for safe replacement, never use it as a translation source.
+            if (previous != null && parseTranslations(previous, "generated") == null) {
+                return preserveOutput(cache, path, previous);
+            }
+            byte[] source = readBundledTranslations();
+            if (source != null) {
+                var manual = parseTranslations(source, "bundled");
+                if (manual == null) {
+                    return preserveOutput(cache, path, previous);
                 }
-                return CompletableFuture.completedFuture(null);
+                manual.entrySet().forEach(entry -> translations.put(entry.getKey(), entry.getValue().getAsString()));
             }
         } catch (IOException failure) {
             return CompletableFuture.failedFuture(failure);
         }
-        catalog.defaults(locale).forEach(translations::putIfAbsent);
         translations.putAll(catalog.translations(locale));
 
         var json = new JsonObject();
@@ -67,23 +69,30 @@ final class MachineLanguageProvider implements DataProvider {
         return "MMCE language " + locale;
     }
 
-    private boolean readTranslations(byte[] source, Map<String, String> translations) {
+    private static CompletableFuture<?> preserveOutput(CachedOutput cache, Path path, byte[] previous) throws IOException {
+        if (previous != null) {
+            // Datagen purges unclaimed files. Keep the original bytes for manual repair.
+            cache.writeIfNeeded(path, previous, Hashing.sha1().hashBytes(previous));
+        }
+        return CompletableFuture.completedFuture(null);
+    }
+
+    private JsonObject parseTranslations(byte[] source, String origin) {
         try {
             var json = JsonIO.parseUtf8(source);
             if (!json.isJsonObject()) {
-                ModularMachine.LOGGER.warn("Skipping language file {}. Expected a JSON object", locale);
-                return false;
+                throw new JsonParseException("Expected a JSON object");
             }
-            json.getAsJsonObject().entrySet().forEach(entry -> {
+            for (var entry : json.getAsJsonObject().entrySet()) {
                 var value = entry.getValue();
-                if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
-                    translations.put(entry.getKey(), value.getAsString());
+                if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+                    throw new JsonParseException("Expected a string for " + entry.getKey());
                 }
-            });
-            return true;
+            }
+            return json.getAsJsonObject();
         } catch (JsonParseException invalid) {
-            ModularMachine.LOGGER.warn("Skipping invalid language JSON for {} ({})", locale, invalid.getMessage());
-            return false;
+            ModularMachine.LOGGER.warn("Skipping invalid {} language JSON for {} ({})", origin, locale, invalid.getMessage());
+            return null;
         }
     }
 

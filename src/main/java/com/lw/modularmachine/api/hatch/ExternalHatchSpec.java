@@ -49,6 +49,12 @@ public record ExternalHatchSpec(
             }
         }
         HatchFeatures.validateLayout("External port " + id, byId);
+        if (channels.size() == 1) {
+            var channel = channels.getFirst();
+            if (channel.hasGauge() && !HatchTier.validStatusName(channel.tier())) {
+                throw new IllegalArgumentException("Invalid resource status tier for external port " + id + ": " + channel.tier());
+            }
+        }
     }
 
     /** Fluent declaration helper. {@link #build()} takes an immutable snapshot. */

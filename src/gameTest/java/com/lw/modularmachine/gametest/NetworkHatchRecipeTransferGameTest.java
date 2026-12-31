@@ -122,6 +122,25 @@ public final class NetworkHatchRecipeTransferGameTest {
             helper.assertTrue(
                     !staleRevision && updated.equals(hatch.snapshot()),
                     "A stale revision replaced the dirt configuration");
+            menu.apply(player, new NetworkHatchPayloads.GhostAction(
+                    menu.containerId, position, UUID.randomUUID(), updated.configRevision(), 0, gravel));
+            helper.assertTrue(updated.equals(hatch.snapshot()), "A ghost filter crossed menu sessions");
+            menu.apply(player, new NetworkHatchPayloads.Action(
+                    menu.containerId, position, status.session(), initial, NetworkHatchPayloads.Operation.CLEAR, 0, 0));
+            helper.assertTrue(updated.equals(hatch.snapshot()), "A stale clear action removed the current filter");
+            var abilities = player.getAbilities();
+            boolean mayBuild = abilities.mayBuild;
+            try {
+                abilities.mayBuild = false;
+                menu.apply(player, new NetworkHatchPayloads.Action(
+                        menu.containerId, position, status.session(), updated.configRevision(), NetworkHatchPayloads.Operation.CLEAR, 0, 0));
+                helper.assertTrue(!menu.status().editable() && updated.equals(hatch.snapshot()),
+                        "A revoked editing permission did not block a current action");
+            } finally {
+                abilities.mayBuild = mayBuild;
+            }
+            menu.broadcastChanges();
+            helper.assertTrue(menu.status().editable(), "Restoring permission did not refresh the menu");
             var namedGravel = new ItemStack(Items.GRAVEL);
             namedGravel.set(DataComponents.CUSTOM_NAME, Component.literal("Old recipe input"));
             var oldQuantity = List.of(new NetworkHatchRecipePlan.Target(gravel, 8));

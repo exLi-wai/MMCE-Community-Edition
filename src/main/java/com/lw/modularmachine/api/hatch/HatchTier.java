@@ -12,9 +12,18 @@ import java.util.Map;
 public record HatchTier(String name, long capacity, long transferLimit) {
 
     public HatchTier {
-        if (name == null || !name.matches("[a-z_]+") || capacity <= 0 || transferLimit < 0) {
+        if (!validName(name) || capacity <= 0 || transferLimit < 0) {
             throw new IllegalArgumentException("Invalid hatch tier");
         }
+    }
+
+    static boolean validName(String name) {
+        return name != null && name.matches("[a-z_]+");
+    }
+
+    /** Only ordinary single-channel gauges send their tier in resource status. */
+    public static boolean validStatusName(String name) {
+        return name != null && name.length() <= 32 && validName(name);
     }
 
     public static final List<HatchTier> ITEMS = List.of(
@@ -55,6 +64,9 @@ public record HatchTier(String name, long capacity, long transferLimit) {
             ResourceType.ENERGY, ENERGY, ResourceType.CHEMICAL, CHEMICALS);
 
     public static void validateLimits(ResourceType resource, long capacity, long transferLimit) {
+        if (resource == ResourceType.ENERGY && (capacity <= 0 || transferLimit <= 0)) {
+            throw new IllegalArgumentException("Expected positive energy limits, capacity=" + capacity + ", transferLimit=" + transferLimit);
+        }
         if (capacity <= 0 || transferLimit < 0) {
             throw new IllegalArgumentException("Port channel capacity must be positive and transfer limit non-negative");
         }

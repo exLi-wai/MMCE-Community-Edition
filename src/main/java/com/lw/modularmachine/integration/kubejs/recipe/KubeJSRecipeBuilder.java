@@ -139,8 +139,7 @@ public final class KubeJSRecipeBuilder {
         private final List<ItemRow> inputs = new ArrayList<>(), outputs = new ArrayList<>();
         private final List<FluidRow> fluidInputs = new ArrayList<>(), fluidOutputs = new ArrayList<>(),
                 fluidPerTickInputs = new ArrayList<>(), fluidPerTickOutputs = new ArrayList<>();
-        private final List<ChemicalRow> chemicalInputs = new ArrayList<>(), chemicalOutputs = new ArrayList<>(),
-                chemicalPerTick = new ArrayList<>(), chemicalPerTickOutputs = new ArrayList<>();
+        private final ChemicalRows<ChemicalRow> chemicalRows = new ChemicalRows<>();
         private final List<RecipeModifier> modifiers = new ArrayList<>();
         private final List<String> tooltips = new ArrayList<>();
         private final List<RecipeDeclaredObservers.Handler> lifecycleHandlers = new ArrayList<>();
@@ -165,7 +164,7 @@ public final class KubeJSRecipeBuilder {
         private RecipeFailureAction failureAction;
         private LastRequirement last = LastRequirement.NONE;
         private ItemRow lastItem;
-        private List<ChemicalRow> lastChemicals;
+        private RowStage lastChemical;
         private FluidRow lastFluid;
         private boolean built;
 
@@ -185,9 +184,7 @@ public final class KubeJSRecipeBuilder {
                 case FLUID_OUTPUT -> lastFluid.edits(true, false);
                 case FLUID_PER_TICK -> lastFluid.edits(false, true);
                 case FLUID_PER_TICK_OUTPUT -> lastFluid.edits(true, true);
-                case CHEMICAL -> lastChemicals.getLast().edits(
-                        lastChemicals == chemicalOutputs || lastChemicals == chemicalPerTickOutputs,
-                        lastChemicals == chemicalPerTick || lastChemicals == chemicalPerTickOutputs);
+                case CHEMICAL -> chemicalRows.at(lastChemical).getLast().edits(lastChemical.output(), lastChemical.perTick());
             };
         }
 
@@ -228,7 +225,7 @@ public final class KubeJSRecipeBuilder {
             clearNativeResourceRow();
             last = LastRequirement.NONE;
             lastItem = null;
-            lastChemicals = null;
+            lastChemical = null;
             lastFluid = null;
             return this;
         }
@@ -269,7 +266,7 @@ public final class KubeJSRecipeBuilder {
                 ingredientArrayCallbacks.add(ingredients.callbacksFor(group));
                 last = LastRequirement.INGREDIENT_ARRAY;
                 lastItem = null;
-                lastChemicals = null;
+                lastChemical = null;
                 lastFluid = null;
 
                 return this;
@@ -604,7 +601,7 @@ public final class KubeJSRecipeBuilder {
             rows.add(lastFluid);
             last = output ? LastRequirement.FLUID_PER_TICK_OUTPUT : LastRequirement.FLUID_PER_TICK;
             lastItem = null;
-            lastChemicals = null;
+            lastChemical = null;
 
             return this;
         }
@@ -651,124 +648,33 @@ public final class KubeJSRecipeBuilder {
         }
 
         @Override
-        public RecipeBuilder addChemicalInput(String chemical, Number amount) {
-            return edit(() -> addChemical(chemicalInputs, chemical, chemicalAmount(amount)), chemical, amount);
-        }
-
-        @Override
-        public RecipeBuilder addChemicalInput(String chemical, String amount) {
-            return edit(() -> addChemical(chemicalInputs, chemical, chemicalAmount(amount)), chemical, amount);
-        }
-
-        @Override
-        public RecipeBuilder addChemicalOutput(String chemical, Number amount) {
-            return edit(() -> addChemical(chemicalOutputs, chemical, chemicalAmount(amount)), chemical, amount);
-        }
-
-        @Override
-        public RecipeBuilder addChemicalOutput(String chemical, String amount) {
-            return edit(() -> addChemical(chemicalOutputs, chemical, chemicalAmount(amount)), chemical, amount);
-        }
-
-        @Override
-        public RecipeBuilder addChemicalPerTickInput(String chemical, Number amount) {
-            return edit(() -> addChemical(chemicalPerTick, chemical, chemicalAmount(amount)), chemical, amount);
-        }
-
-        @Override
-        public RecipeBuilder addChemicalPerTickInput(String chemical, String amount) {
-            return edit(() -> addChemical(chemicalPerTick, chemical, chemicalAmount(amount)), chemical, amount);
-        }
-
-        @Override
-        public RecipeBuilder addChemicalPerTickOutput(String chemical, Number amount) {
-            return edit(() -> addChemical(chemicalPerTickOutputs, chemical, chemicalAmount(amount)), chemical, amount);
-        }
-
-        @Override
-        public RecipeBuilder addChemicalPerTickOutput(String chemical, String amount) {
-            return edit(() -> addChemical(chemicalPerTickOutputs, chemical, chemicalAmount(amount)), chemical, amount);
-        }
-
-        @Override
-        public RecipeBuilder addChemicalInput(ChemicalRequirement chemical) {
-            return edit(() -> addChemical(chemicalInputs, chemical), chemical);
-        }
-
-        @Override
-        public RecipeBuilder addChemicalOutput(ChemicalRequirement chemical) {
-            return edit(() -> addChemical(chemicalOutputs, chemical), chemical);
-        }
-
-        @Override
-        public RecipeBuilder addChemicalPerTickInput(ChemicalRequirement chemical) {
-            return edit(() -> addChemical(chemicalPerTick, chemical), chemical);
-        }
-
-        @Override
-        public RecipeBuilder addChemicalPerTickOutput(ChemicalRequirement chemical) {
-            return edit(() -> addChemical(chemicalPerTickOutputs, chemical), chemical);
-        }
-
-        @Override
-        public RecipeBuilder addChemicalInputs(List<ChemicalRequirement> chemicals) {
-            return edit(() -> addChemicals(chemicalInputs, chemicals), chemicals);
-        }
-
-        @Override
-        public RecipeBuilder addChemicalOutputs(List<ChemicalRequirement> chemicals) {
-            return edit(() -> addChemicals(chemicalOutputs, chemicals), chemicals);
-        }
-
-        @Override
-        public RecipeBuilder addChemicalPerTickInputs(List<ChemicalRequirement> chemicals) {
-            return edit(() -> addChemicals(chemicalPerTick, chemicals), chemicals);
-        }
-
-        @Override
-        public RecipeBuilder addChemicalPerTickOutputs(List<ChemicalRequirement> chemicals) {
-            return edit(() -> addChemicals(chemicalPerTickOutputs, chemicals), chemicals);
-        }
-
-        private RecipeBuilder addChemical(List<ChemicalRow> rows, ChemicalRequirement chemical) {
-            Objects.requireNonNull(chemical, "chemical requirement");
-            addChemical(rows, chemical.chemical().toString(), chemical.amount());
-            var row = rows.getLast();
+        RecipeBuilder appendChemical(RowStage stage, ChemicalRequirement chemical) {
+            appendChemical(stage, chemical.chemical().toString(), chemical.amount());
+            var row = chemicalRows.at(stage).getLast();
             row.selector = chemical.selector();
             row.chance = chemical.chance();
             row.ignoreOutputCheck = chemical.ignoreOutputCheck();
-
             return this;
         }
 
-        private RecipeBuilder addChemicals(List<ChemicalRow> rows, List<ChemicalRequirement> chemicals) {
-            requireMutable();
-            Objects.requireNonNull(chemicals, "chemical requirements");
-            for (var chemical : chemicals) {
-                addChemical(rows, chemical);
-            }
-            clearNativeResourceRow();
-            last = LastRequirement.NONE;
-            lastChemicals = null;
-
-            return this;
-        }
-
-        private RecipeBuilder addChemical(List<ChemicalRow> rows, String chemical, long amount) {
+        @Override
+        RecipeBuilder appendChemical(RowStage stage, String chemical, long amount) {
             requireMutable();
             var row = new ChemicalRow(KubeJSRecipeArguments.identifier(chemical, "chemical"), amount);
-            rows.add(row);
+            chemicalRows.at(stage).add(row);
             last = LastRequirement.CHEMICAL;
-            lastChemicals = rows;
+            lastChemical = stage;
             lastItem = null;
             return this;
         }
 
-        private static long chemicalAmount(Number value) {
+        @Override
+        long chemicalAmount(Number value) {
             return KubeJSRecipeArguments.integer(value, "chemical amount", 1, Long.MAX_VALUE);
         }
 
-        private static long chemicalAmount(String value) {
+        @Override
+        long chemicalAmount(String value) {
             return KubeJSRecipeArguments.integer(value, "chemical amount", 1, Long.MAX_VALUE);
         }
 
@@ -831,7 +737,7 @@ public final class KubeJSRecipeBuilder {
                 return "Trigger time requires a last item, fluid or chemical startup/final row";
             }
             // A supplied chemical requirement may already have the overflow flag, even on a per-tick row.
-            if (tick > 0 && lastChemicals.getLast().ignoreOutputCheck) {
+            if (tick > 0 && chemicalRows.at(lastChemical).getLast().ignoreOutputCheck) {
                 return KubeJSRowEditSupport.COMPLETE_SPACE;
             }
             return "Trigger time applies to startup/final resource IO; per-tick rows already execute every tick";
@@ -878,7 +784,7 @@ public final class KubeJSRecipeBuilder {
 
         public RecipeBuilder setIgnoreOutputCheck(boolean ignored) {
             return edit(() -> {
-                if (ignored && last == LastRequirement.CHEMICAL && lastChemicals == chemicalPerTickOutputs) {
+                if (ignored && last == LastRequirement.CHEMICAL && lastChemical == RowStage.TICK_OUTPUT) {
                     throw new IllegalArgumentException("Per-tick outputs require complete output space");
                 }
                 lastRow().setIgnoreOutputCheck(ignored);
@@ -1349,10 +1255,10 @@ public final class KubeJSRecipeBuilder {
                     fluidPerTickInputs.stream().map(FluidRow::requirement).toList(),
                     fluidPerTickOutputs.stream().map(FluidRow::requirement).toList());
             var chemicals = new ChemicalRecipeData(
-                    chemicalInputs.stream().filter(row -> row.triggerTime == 0).map(ChemicalRow::requirement).toList(),
-                    chemicalOutputs.stream().filter(row -> row.triggerTime == 0).map(ChemicalRow::requirement).toList(),
-                    chemicalPerTick.stream().map(ChemicalRow::requirement).toList(),
-                    chemicalPerTickOutputs.stream().map(ChemicalRow::requirement).toList());
+                    chemicalRows.inputs.stream().filter(row -> row.triggerTime == 0).map(ChemicalRow::requirement).toList(),
+                    chemicalRows.outputs.stream().filter(row -> row.triggerTime == 0).map(ChemicalRow::requirement).toList(),
+                    chemicalRows.perTickInputs.stream().map(ChemicalRow::requirement).toList(),
+                    chemicalRows.perTickOutputs.stream().map(ChemicalRow::requirement).toList());
             return new MachineRecipeDeclaration(
                     machine,
                     priority,
@@ -1453,13 +1359,13 @@ public final class KubeJSRecipeBuilder {
                     }
                 }
             }
-            for (var source : List.of(chemicalInputs, chemicalOutputs)) {
-                for (var row : source) {
+            for (var stage : List.of(RowStage.INPUT, RowStage.OUTPUT)) {
+                for (var row : chemicalRows.at(stage)) {
                     if (row.triggerTime > 0) {
                         rows.add(
                                 new TriggeredResourceData.Row(
                                         "chemical",
-                                        source == chemicalInputs ? RecipeModifier.Io.INPUT : RecipeModifier.Io.OUTPUT,
+                                        stage.output() ? RecipeModifier.Io.OUTPUT : RecipeModifier.Io.INPUT,
                                         row.triggerTime,
                                         row.triggerRepeatable,
                                         row.amount,

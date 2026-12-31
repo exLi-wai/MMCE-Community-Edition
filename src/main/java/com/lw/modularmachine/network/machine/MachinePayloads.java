@@ -4,6 +4,7 @@ import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.api.controller.MachineControllerApi;
+import com.lw.modularmachine.api.hatch.HatchTier;
 import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.upgrade.UpgradeRatio.Display;
 import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
@@ -99,11 +100,19 @@ public final class MachinePayloads {
                                              ChemicalStackData chemical) {
 
         public ResourceHatchStatusPayload {
-            if (version != RESOURCE_PROTOCOL_VERSION || position == null || kind == null || kind.resource() == ResourceType.ITEM || tier == null || !tier.matches("[a-z_]{1,32}") || amount < 0 || capacity <= 0 || amount > capacity && kind.resource() != ResourceType.CHEMICAL && kind.resource() != ResourceType.FLUID || transferLimit < 0 || fluid == null || chemical == null || kind.resource() != ResourceType.FLUID && !fluid.isEmpty() || kind.resource() == ResourceType.FLUID && fluid.getAmount() != amount || kind.resource() != ResourceType.CHEMICAL && !chemical.isEmpty() || kind.resource() == ResourceType.CHEMICAL && chemical.amount() != amount) {
+            // A smaller capacity still permits reporting the balance saved before the change.
+            if (version != RESOURCE_PROTOCOL_VERSION || position == null || kind == null || kind.resource() == ResourceType.ITEM || !HatchTier.validStatusName(tier) || amount < 0 || capacity <= 0 || transferLimit < 0 || amount > capacity && !allowsExcess(kind.resource(), transferLimit) || fluid == null || chemical == null || kind.resource() != ResourceType.FLUID && !fluid.isEmpty() || kind.resource() == ResourceType.FLUID && fluid.getAmount() != amount || kind.resource() != ResourceType.CHEMICAL && !chemical.isEmpty() || kind.resource() == ResourceType.CHEMICAL && chemical.amount() != amount) {
                 throw new IllegalArgumentException("Invalid resource port status payload");
             }
             position = position.immutable();
             fluid = fluid.copy();
+        }
+
+        private static boolean allowsExcess(ResourceType resource, long transferLimit) {
+            if (resource == ResourceType.ENERGY) {
+                return transferLimit > 0;
+            }
+            return resource == ResourceType.FLUID || resource == ResourceType.CHEMICAL;
         }
 
         @Override

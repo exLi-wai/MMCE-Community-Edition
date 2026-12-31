@@ -353,6 +353,12 @@ public final class HatchAutoTransferGameTests {
         future.putInt("schema", 999);
         future.putString("payload", "preserve");
         checkRejectedHatchData(helper, future);
+        var negative = future.copy();
+        negative.putInt("schema", -1);
+        checkRejectedHatchData(helper, negative);
+        var invalidType = future.copy();
+        invalidType.putString("schema", "0");
+        checkRejectedHatchData(helper, invalidType);
         checkRejectedHatchData(helper, StringTag.valueOf("wrong-type"));
         helper.succeed();
     }

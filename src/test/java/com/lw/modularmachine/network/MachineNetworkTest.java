@@ -1,5 +1,11 @@
 package com.lw.modularmachine.network;
 
+import com.lw.modularmachine.machine.network.NetworkHatchRecipePlan.Target;
+import com.lw.modularmachine.machine.network.NetworkHatchResource;
+import com.lw.modularmachine.menu.controller.ParallelControllerMenu;
+import com.lw.modularmachine.menu.hatch.GroupInputMenu;
+import com.lw.modularmachine.menu.network.NetworkHatchMenu;
+import com.lw.modularmachine.menu.network.PatternProviderMenu;
 import com.lw.modularmachine.network.appearance.MachineColorPayloads;
 import com.lw.modularmachine.network.appearance.MachineVisibilityPayloads;
 import com.lw.modularmachine.network.assembly.ProjectionLengthPayloads;
@@ -17,35 +23,61 @@ import com.lw.modularmachine.network.selection.RangedSelectionExportPayloads;
 import com.lw.modularmachine.network.upgrade.UpgradeBusPayloads;
 import com.lw.modularmachine.network.upgrade.UpgradeDescriptionPayloads;
 
+import net.minecraft.SharedConstants;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.neoforged.fml.loading.LoadingModList;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.DecoderException;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static com.lw.modularmachine.network.MachineNetwork.Direction.CLIENTBOUND;
+import static com.lw.modularmachine.network.MachineNetwork.Direction.SERVERBOUND;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.*;
 
 final class MachineNetworkTest {
 
     private static final MachineNetwork.Message<Probe> MESSAGE = MachineNetwork.message(Probe.class,
             ResourceLocation.fromNamespaceAndPath("mmcece", "machine_network_test"));
+
+    @BeforeAll
+    static void bootstrap() {
+        if (LoadingModList.get() == null) {
+            LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
+        }
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        MachinePayloadRegistration.entries();
+    }
 
     @AfterEach
     void clearReceiver() {
@@ -78,6 +110,109 @@ final class MachineNetworkTest {
         assertEntry(entries, "upgrade_tooltip_request", MachineNetwork.Direction.SERVERBOUND);
         assertEntry(entries, "upgrade_tooltip_response", MachineNetwork.Direction.CLIENTBOUND);
         assertEntry(entries, "projection_length", MachineNetwork.Direction.SERVERBOUND);
+    }
+
+    @Test
+    void menuActionsKeepTheirProtocolAndRegistrationOrder() {
+        var entries = MachinePayloadRegistration.entries().subList(22, 33);
+        assertEquals(List.of("parallel_status", "parallel_action", "input_group_status", "input_group_action",
+                "network_port_status", "network_port_action", "network_port_ghost_action", "network_port_recipe_action",
+                "network_port_recipe_result", "pattern_provider_status", "pattern_provider_action"),
+                entries.stream().map(entry -> entry.id().getPath()).toList());
+        for (var entry : entries) {
+            assertFalse(entry.optional());
+            assertEquals(1, entry.protocolVersion());
+        }
+        assertEquals(List.of(CLIENTBOUND, SERVERBOUND, CLIENTBOUND, SERVERBOUND, CLIENTBOUND, SERVERBOUND, SERVERBOUND, SERVERBOUND, CLIENTBOUND, CLIENTBOUND, SERVERBOUND), entries.stream().map(MachineNetwork.Entry::direction).toList());
+    }
+
+    @Test
+    void eachMenuActionQueuesOnceAndUsesTheMenuAtExecutionTime() throws ReflectiveOperationException {
+        var session = UUID.randomUUID();
+        verifyMenuAction(ParallelControllerPayloads.ACTION,
+                new ParallelControllerPayloads.Action(2, BlockPos.ZERO, session, 0, 4, 3),
+                ParallelControllerMenu.class, ParallelControllerMenu::apply);
+        verifyMenuAction(GroupInputPayloads.ACTION,
+                new GroupInputPayloads.Action(2, BlockPos.ZERO, session, 0, 1),
+                GroupInputMenu.class, GroupInputMenu::apply);
+        verifyMenuAction(NetworkHatchPayloads.ACTION,
+                new NetworkHatchPayloads.Action(2, BlockPos.ZERO, session, 0, NetworkHatchPayloads.Operation.CLEAR, 0, 0),
+                NetworkHatchMenu.class, NetworkHatchMenu::apply);
+        verifyMenuAction(NetworkHatchPayloads.GHOST_ACTION,
+                new NetworkHatchPayloads.GhostAction(2, BlockPos.ZERO, session, 0, 0, new NetworkHatchResource.Item(new ItemStack(Items.DIRT))),
+                NetworkHatchMenu.class, NetworkHatchMenu::apply);
+        verifyMenuAction(PatternProviderPayloads.ACTION,
+                new PatternProviderPayloads.Action(2, BlockPos.ZERO, session, 0, 0, 1, PatternProviderPayloads.Operation.SELECT_SLOT, 0),
+                PatternProviderMenu.class, PatternProviderMenu::apply);
+    }
+
+    @FunctionalInterface
+    private interface Apply<M, P> {
+
+        void invoke(M menu, ServerPlayer player, P payload);
+    }
+
+    private static <M extends AbstractContainerMenu, P> void verifyMenuAction(MachineNetwork.Message<P> message,
+                                                                              P payload, Class<M> type, Apply<M, P> apply) throws ReflectiveOperationException {
+        var player = mock(ServerPlayer.class);
+        var menu = mock(type);
+        var other = mock(AbstractContainerMenu.class);
+        player.containerMenu = menu;
+        var queued = enqueue(message, payload, player);
+        player.containerMenu = other;
+        queued.run();
+        var client = mock(Player.class);
+        client.containerMenu = menu;
+        enqueue(message, payload, client).run();
+        verifyNoInteractions(menu, other);
+        player.containerMenu = menu;
+        var current = enqueue(message, payload, player);
+        verifyNoInteractions(menu);
+        current.run();
+        apply.invoke(verify(menu), player, payload);
+        verifyNoMoreInteractions(menu);
+    }
+
+    private static <P> Runnable enqueue(MachineNetwork.Message<P> message, P payload, Player player)
+                                                                                                     throws ReflectiveOperationException {
+        var envelope = MachineNetwork.class.getDeclaredMethod("envelope", MachineNetwork.Message.class, Object.class);
+        envelope.setAccessible(true);
+        var packet = envelope.invoke(null, message, payload);
+        var dispatch = MachineNetwork.class.getDeclaredMethod("dispatch", packet.getClass(), MachineNetwork.Direction.class, IPayloadContext.class);
+        dispatch.setAccessible(true);
+        var context = mock(IPayloadContext.class);
+        when(context.player()).thenReturn(player);
+        dispatch.invoke(null, packet, MachineNetwork.Direction.SERVERBOUND, context);
+        var work = ArgumentCaptor.forClass(Runnable.class);
+        verify(context).enqueueWork(work.capture());
+        verify(context, never()).player();
+        return () -> {
+            work.getValue().run();
+            verify(context).enqueueWork(any(Runnable.class));
+        };
+    }
+
+    @Test
+    void switchedMenuStillGetsOneNegativeTransferReceiptOnlyForNonzeroIds() throws ReflectiveOperationException {
+        var player = mock(ServerPlayer.class);
+        var menu = mock(NetworkHatchMenu.class);
+        var session = UUID.randomUUID();
+        var targets = List.of(new Target(new NetworkHatchResource.Item(new ItemStack(Items.DIRT)), 1));
+        for (int id : List.of(7, 0)) {
+            player.containerMenu = menu;
+            var payload = new NetworkHatchPayloads.RecipeAction(2, BlockPos.ZERO, session, 0, ResourceLocation.parse("test:recipe"), id, targets);
+            var queued = enqueue(NetworkHatchPayloads.RECIPE_ACTION, payload, player);
+            player.containerMenu = mock(GroupInputMenu.class);
+            try (var network = mockStatic(MachineNetwork.class)) {
+                queued.run();
+                if (id != 0) {
+                    network.verify(() -> MachineNetwork.sendToPlayer(player, NetworkHatchPayloads.RECIPE_RESULT,
+                            new NetworkHatchPayloads.RecipeResult(session, id, false)));
+                }
+                network.verifyNoMoreInteractions();
+            }
+        }
+        verifyNoInteractions(menu);
     }
 
     @Test

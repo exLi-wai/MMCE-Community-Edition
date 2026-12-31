@@ -259,9 +259,7 @@ public final class PaidRunRestartGameTests {
     }
 
     private static void confirm(GameTestHelper helper, MachineControllerBlockEntity controller) {
-        for (int i = 0; i < 200 && !controller.canCommitProduction(); i++) {
-            StructureService.advance(helper.getLevel(), 512, 64, 50_000_000L);
-        }
+        ProductionStructureFixture.advanceUntilReady(helper, controller);
         helper.assertTrue(controller.canCommitProduction(), "Restart fixture structure did not confirm");
         helper.assertTrue(MachineRecipeService.catalogFor(controller).isPresent(), "Restart recipe catalog unavailable");
     }

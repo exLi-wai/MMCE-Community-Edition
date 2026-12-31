@@ -164,37 +164,128 @@ public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipe
         }, resourceId, declaration);
     }
 
-    public abstract B addChemicalInput(String chemical, Number amount);
+    enum RowStage {
 
-    public abstract B addChemicalInput(String chemical, String amount);
+        INPUT,
+        OUTPUT,
+        TICK_INPUT,
+        TICK_OUTPUT;
 
-    public abstract B addChemicalInput(ChemicalRequirement chemical);
+        boolean output() {
+            return this == OUTPUT || this == TICK_OUTPUT;
+        }
 
-    public abstract B addChemicalInputs(List<ChemicalRequirement> chemicals);
+        boolean perTick() {
+            return this == TICK_INPUT || this == TICK_OUTPUT;
+        }
 
-    public abstract B addChemicalOutput(String chemical, Number amount);
+        static RowStage input(boolean perTick) {
+            return perTick ? TICK_INPUT : INPUT;
+        }
 
-    public abstract B addChemicalOutput(String chemical, String amount);
+        static RowStage output(boolean perTick) {
+            return perTick ? TICK_OUTPUT : OUTPUT;
+        }
+    }
 
-    public abstract B addChemicalOutput(ChemicalRequirement chemical);
+    // Each builder owns its rows. Ordinary rows are editable, adapter rows are replaced.
+    static final class ChemicalRows<R> {
 
-    public abstract B addChemicalOutputs(List<ChemicalRequirement> chemicals);
+        final List<R> inputs = new ArrayList<>();
+        final List<R> outputs = new ArrayList<>();
+        final List<R> perTickInputs = new ArrayList<>();
+        final List<R> perTickOutputs = new ArrayList<>();
 
-    public abstract B addChemicalPerTickInput(String chemical, Number amount);
+        List<R> at(RowStage stage) {
+            return switch (stage) {
+                case INPUT -> inputs;
+                case OUTPUT -> outputs;
+                case TICK_INPUT -> perTickInputs;
+                case TICK_OUTPUT -> perTickOutputs;
+            };
+        }
+    }
 
-    public abstract B addChemicalPerTickInput(String chemical, String amount);
+    abstract long chemicalAmount(Number amount);
 
-    public abstract B addChemicalPerTickInput(ChemicalRequirement chemical);
+    abstract long chemicalAmount(String amount);
 
-    public abstract B addChemicalPerTickInputs(List<ChemicalRequirement> chemicals);
+    abstract B appendChemical(RowStage stage, String chemical, long amount);
 
-    public abstract B addChemicalPerTickOutput(String chemical, Number amount);
+    abstract B appendChemical(RowStage stage, ChemicalRequirement chemical);
 
-    public abstract B addChemicalPerTickOutput(String chemical, String amount);
+    private B appendChemicals(RowStage stage, List<ChemicalRequirement> chemicals) {
+        return edit(() -> {
+            for (var chemical : chemicals) {
+                appendChemical(stage, chemical);
+            }
+            return clearLastResourceRow();
+        }, chemicals);
+    }
 
-    public abstract B addChemicalPerTickOutput(ChemicalRequirement chemical);
+    public B addChemicalInput(String chemical, Number amount) {
+        return edit(() -> appendChemical(RowStage.INPUT, chemical, chemicalAmount(amount)), chemical, amount);
+    }
 
-    public abstract B addChemicalPerTickOutputs(List<ChemicalRequirement> chemicals);
+    public B addChemicalInput(String chemical, String amount) {
+        return edit(() -> appendChemical(RowStage.INPUT, chemical, chemicalAmount(amount)), chemical, amount);
+    }
+
+    public B addChemicalInput(ChemicalRequirement chemical) {
+        return edit(() -> appendChemical(RowStage.INPUT, chemical), chemical);
+    }
+
+    public B addChemicalInputs(List<ChemicalRequirement> chemicals) {
+        return appendChemicals(RowStage.INPUT, chemicals);
+    }
+
+    public B addChemicalOutput(String chemical, Number amount) {
+        return edit(() -> appendChemical(RowStage.OUTPUT, chemical, chemicalAmount(amount)), chemical, amount);
+    }
+
+    public B addChemicalOutput(String chemical, String amount) {
+        return edit(() -> appendChemical(RowStage.OUTPUT, chemical, chemicalAmount(amount)), chemical, amount);
+    }
+
+    public B addChemicalOutput(ChemicalRequirement chemical) {
+        return edit(() -> appendChemical(RowStage.OUTPUT, chemical), chemical);
+    }
+
+    public B addChemicalOutputs(List<ChemicalRequirement> chemicals) {
+        return appendChemicals(RowStage.OUTPUT, chemicals);
+    }
+
+    public B addChemicalPerTickInput(String chemical, Number amount) {
+        return edit(() -> appendChemical(RowStage.TICK_INPUT, chemical, chemicalAmount(amount)), chemical, amount);
+    }
+
+    public B addChemicalPerTickInput(String chemical, String amount) {
+        return edit(() -> appendChemical(RowStage.TICK_INPUT, chemical, chemicalAmount(amount)), chemical, amount);
+    }
+
+    public B addChemicalPerTickInput(ChemicalRequirement chemical) {
+        return edit(() -> appendChemical(RowStage.TICK_INPUT, chemical), chemical);
+    }
+
+    public B addChemicalPerTickInputs(List<ChemicalRequirement> chemicals) {
+        return appendChemicals(RowStage.TICK_INPUT, chemicals);
+    }
+
+    public B addChemicalPerTickOutput(String chemical, Number amount) {
+        return edit(() -> appendChemical(RowStage.TICK_OUTPUT, chemical, chemicalAmount(amount)), chemical, amount);
+    }
+
+    public B addChemicalPerTickOutput(String chemical, String amount) {
+        return edit(() -> appendChemical(RowStage.TICK_OUTPUT, chemical, chemicalAmount(amount)), chemical, amount);
+    }
+
+    public B addChemicalPerTickOutput(ChemicalRequirement chemical) {
+        return edit(() -> appendChemical(RowStage.TICK_OUTPUT, chemical), chemical);
+    }
+
+    public B addChemicalPerTickOutputs(List<ChemicalRequirement> chemicals) {
+        return appendChemicals(RowStage.TICK_OUTPUT, chemicals);
+    }
 
     public B addLaserInput(Number amount) {
         return edit(() -> laser(KubeJSRecipeArguments.integer(amount, "laser", 1, Long.MAX_VALUE)), amount);
@@ -233,7 +324,7 @@ public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipe
     }
 
     public B addManaInput(Number amount, boolean perTick) {
-        return edit(() -> scalar(RecipeResourceDefinitions.MANA, amount, false, perTick), amount);
+        return edit(() -> scalar(RecipeResourceDefinitions.MANA, amount, RowStage.input(perTick)), amount);
     }
 
     public B addManaOutput(Number amount) {
@@ -241,42 +332,37 @@ public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipe
     }
 
     public B addManaOutput(Number amount, boolean perTick) {
-        return edit(() -> scalar(RecipeResourceDefinitions.MANA, amount, true, perTick), amount);
+        return edit(() -> scalar(RecipeResourceDefinitions.MANA, amount, RowStage.output(perTick)), amount);
     }
 
     public B addAuraInput(Number amount) {
-        return edit(() -> scalar(RecipeResourceDefinitions.AURA, amount, false, false), amount);
+        return edit(() -> scalar(RecipeResourceDefinitions.AURA, amount, RowStage.INPUT), amount);
     }
 
-    private B scalar(RecipeResourceType<BufferedAmountRecipeData> type, Number amount, boolean output, boolean perTick) {
-        return scalarUnits(
-                type,
-                KubeJSRecipeArguments.integer(amount, type.id().toString(), 1, Long.MAX_VALUE),
-                output,
-                perTick);
+    private B scalar(RecipeResourceType<BufferedAmountRecipeData> type, Number amount, RowStage stage) {
+        return scalarUnits(type, KubeJSRecipeArguments.integer(amount, type.id().toString(), 1, Long.MAX_VALUE), stage);
     }
 
-    private B scalarUnits(RecipeResourceType<BufferedAmountRecipeData> type, long amount, boolean output, boolean perTick) {
+    private B scalarUnits(RecipeResourceType<BufferedAmountRecipeData> type, long amount, RowStage stage) {
         requireMutable();
         var previous = bufferedDeclaration(type);
         var value = new BufferedAmountRecipeData.Amount(amount, "");
-        var data = scalarRows(previous, output, perTick, rows -> append(rows, value));
-        return taggedResource(
-                type,
-                data,
-                (current, selector) -> scalarRows(
-                        current,
-                        output,
-                        perTick,
-                        rows -> replaceLast(rows, row -> row.withSelector(selector))));
+        var data = scalarRows(previous, stage, rows -> append(rows, value));
+        return taggedResource(type, data, (current, selector) -> scalarRows(current, stage, rows -> replaceLast(rows, row -> row.withSelector(selector))));
     }
 
-    private static BufferedAmountRecipeData scalarRows(BufferedAmountRecipeData data, boolean output, boolean perTick, UnaryOperator<List<BufferedAmountRecipeData.Amount>> edit) {
-        return new BufferedAmountRecipeData(
-                !output && !perTick ? edit.apply(data.inputs()) : data.inputs(),
-                output && !perTick ? edit.apply(data.outputs()) : data.outputs(),
-                !output && perTick ? edit.apply(data.perTickInputs()) : data.perTickInputs(),
-                output && perTick ? edit.apply(data.perTickOutputs()) : data.perTickOutputs());
+    private static BufferedAmountRecipeData scalarRows(BufferedAmountRecipeData data, RowStage stage, UnaryOperator<List<BufferedAmountRecipeData.Amount>> edit) {
+        var inputs = data.inputs();
+        var outputs = data.outputs();
+        var tickInputs = data.perTickInputs();
+        var tickOutputs = data.perTickOutputs();
+        switch (stage) {
+            case INPUT -> inputs = edit.apply(inputs);
+            case OUTPUT -> outputs = edit.apply(outputs);
+            case TICK_INPUT -> tickInputs = edit.apply(tickInputs);
+            case TICK_OUTPUT -> tickOutputs = edit.apply(tickOutputs);
+        }
+        return new BufferedAmountRecipeData(inputs, outputs, tickInputs, tickOutputs);
     }
 
     public B addAuraOutput(String type, Number amount, Number maximum) {
@@ -439,7 +525,7 @@ public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipe
     }
 
     public B addLifeEssenceInput(Number amount, boolean perTick) {
-        return edit(() -> scalar(RecipeResourceDefinitions.LIFE_ESSENCE, amount, false, perTick), amount);
+        return edit(() -> scalar(RecipeResourceDefinitions.LIFE_ESSENCE, amount, RowStage.input(perTick)), amount);
     }
 
     public B addLifeEssenceOutput(Number amount) {
@@ -447,7 +533,7 @@ public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipe
     }
 
     public B addLifeEssenceOutput(Number amount, boolean perTick) {
-        return edit(() -> scalar(RecipeResourceDefinitions.LIFE_ESSENCE, amount, true, perTick), amount);
+        return edit(() -> scalar(RecipeResourceDefinitions.LIFE_ESSENCE, amount, RowStage.output(perTick)), amount);
     }
 
     public B addAspectInput(String aspect, Number amount) {
@@ -537,11 +623,11 @@ public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipe
     }
 
     public B addHeatInput(Number amount) {
-        return edit(() -> scalarUnits(RecipeResourceDefinitions.HEAT, milliheat(amount), false, false), amount);
+        return edit(() -> scalarUnits(RecipeResourceDefinitions.HEAT, milliheat(amount), RowStage.INPUT), amount);
     }
 
     public B addHeatOutput(Number amount) {
-        return edit(() -> scalarUnits(RecipeResourceDefinitions.HEAT, milliheat(amount), true, false), amount);
+        return edit(() -> scalarUnits(RecipeResourceDefinitions.HEAT, milliheat(amount), RowStage.OUTPUT), amount);
     }
 
     private static long milliheat(Number amount) {

@@ -15,7 +15,6 @@ import com.lw.modularmachine.integration.kubejs.gui.KubeJSGuiState;
 import com.lw.modularmachine.menu.module.UiBindingSource;
 
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.fml.loading.FMLPaths;
 
 import dev.latvian.mods.kubejs.plugin.ClassFilter;
 import dev.latvian.mods.kubejs.plugin.KubeJSPlugin;
@@ -48,15 +47,7 @@ class KubeJSGuiBoundaryTest {
 
     @BeforeAll
     static void scriptPaths(@TempDir Path directory) throws Exception {
-        var path = FMLPaths.class.getDeclaredField("absolutePath");
-        path.setAccessible(true);
-        var previous = FMLPaths.GAMEDIR.get();
-        try {
-            path.set(FMLPaths.GAMEDIR, directory);
-            ScriptType.values();
-        } finally {
-            path.set(FMLPaths.GAMEDIR, previous);
-        }
+        KubeJSTestBootstrap.scriptTypes(directory);
     }
 
     @Test

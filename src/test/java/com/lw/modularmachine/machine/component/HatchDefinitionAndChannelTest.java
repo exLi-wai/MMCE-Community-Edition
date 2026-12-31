@@ -11,6 +11,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntTag;
+import net.minecraft.nbt.LongTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -494,6 +497,60 @@ class HatchDefinitionAndChannelTest {
         assertTrue(host.resources("items").schemaSupported());
         assertTrue(host.resources("fluids").schemaSupported());
         assertEquals(-1, host.inputGroup().number());
+    }
+
+    @Test
+    void invalidItemSchemaStaysOpaqueUntilAValidReloadAndDoesNotDisableFluid() {
+        var host = new MultiHost(DUAL);
+        var valid = dualData();
+        for (Tag invalid : List.of(StringTag.valueOf("1"), LongTag.valueOf(1), IntTag.valueOf(-1), IntTag.valueOf(2))) {
+            var saved = valid.copy();
+            var items = saved.getCompound("mmcece_items");
+            items.put("schema", invalid);
+            items.putString("extra", "preserve");
+            var original = saved.copy();
+            host.loadWithComponents(saved, registries);
+            assertFalse(host.resources("items").schemaSupported(), invalid.toString());
+            assertEquals(0, host.resources("items").itemCapability().getSlots());
+            assertTrue(host.resources("fluids").schemaSupported());
+            assertEquals(250, host.resources("fluids").fluidTank().getFluidAmount());
+            items.remove("schema");
+            assertEquals(original, host.saveWithoutMetadata(registries));
+            host.loadWithComponents(valid, registries);
+            assertTrue(host.resources("items").schemaSupported());
+            assertEquals(3, host.resources("items").itemCapability().getStackInSlot(0).getCount());
+            assertEquals(valid, host.saveWithoutMetadata(registries));
+        }
+    }
+
+    @Test
+    void missingAndExplicitZeroSchemaKeepExistingContentsAndUseCurrentVersionOnSave() {
+        var host = new SingleHost(ITEMS);
+        var saved = new CompoundTag();
+        var items = itemData(12);
+        items.remove("schema");
+        saved.put("mmcece", items);
+        host.loadWithComponents(saved, registries);
+        assertTrue(host.resources().schemaSupported());
+        assertEquals(12, host.resources().inventory().getStackInSlot(0).getCount());
+        assertEquals(itemData(12), host.saveWithoutMetadata(registries).getCompound("mmcece"));
+
+        var zero = itemData(19);
+        zero.putInt("schema", 0);
+        saved.put("mmcece", zero);
+        host.loadWithComponents(saved, registries);
+        assertTrue(host.resources().schemaSupported());
+        assertEquals(19, host.resources().inventory().getStackInSlot(0).getCount());
+        assertEquals(itemData(19), host.saveWithoutMetadata(registries).getCompound("mmcece"));
+
+        var energy = new SingleHost(new HatchSpec(HatchKind.ENERGY_INPUT, HatchTier.ENERGY.getFirst(), false));
+        var integer = energy.saveWithoutMetadata(registries);
+        integer.getCompound("mmcece").putInt("schema", 1);
+        integer.getCompound("mmcece").putLong("energy", 37);
+        energy.loadWithComponents(integer, registries);
+        assertTrue(energy.resources().schemaSupported());
+        assertEquals(37, energy.resources().energy().committedAmount());
+        assertEquals(2, energy.saveWithoutMetadata(registries).getCompound("mmcece").getInt("schema"));
     }
 
     @Test

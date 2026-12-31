@@ -1032,7 +1032,13 @@ public final class RecipeStartPlan {
         if (!catalog.isCurrent() || !inputPreparationCurrent() || !preparationCurrent() || !selectionCurrent()) {
             return Optional.empty();
         }
-        var fresh = source.refreshForResourcePreparation();
+        Optional<RecipeExecutionTicket> fresh;
+        if (inputPreparedDefinition == null && catalog.definition(recipe.id()) == null) {
+            // Candidate-only plans have no native preparation to recheck selected resource witnesses.
+            fresh = source.currentForCommit();
+        } else {
+            fresh = source.refreshForResourcePreparation();
+        }
         if (fresh.isPresent() && !selectionCurrent()) {
             return Optional.empty();
         }

@@ -1,17 +1,15 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.orientation.MachineOrientation;
-import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
+import com.lw.modularmachine.gametest.ProductionStructureFixture;
 import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.network.NetworkHatchResource;
 import com.lw.modularmachine.machine.network.pattern.PatternDefinition;
 import com.lw.modularmachine.machine.network.pattern.PatternRecipeDefinition;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredHatch;
-import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
 
@@ -20,7 +18,6 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.material.Fluids;
@@ -34,6 +31,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
+import static com.lw.modularmachine.gametest.ProductionStructureFixture.hatch;
 import static com.lw.modularmachine.machine.component.HatchMenuFixtures.resizeFluidTank;
 
 /**
@@ -43,10 +41,6 @@ import static com.lw.modularmachine.machine.component.HatchMenuFixtures.resizeFl
 @GameTestHolder("mmcece_preparation_context")
 @PrefixGameTestTemplate(false)
 public final class RecipePreparationContextGameTests {
-
-    private static final int[][] OFFSETS = { { -1, 0, 1 }, { 1, 0, 1 }, { 0, 1, 1 }, { 0, -1, 1 }, { -1, 1, 1 }, { 1, -1, 1 } };
-    private static final String[] HATCHES = { "item_input_bus_normal", "item_output_bus_normal", "fluid_input_hatch_normal",
-            "fluid_output_hatch_normal", "energy_input_hatch_normal", "energy_output_hatch_normal" };
 
     @GameTest(templateNamespace = "mmcece", template = "empty16", timeoutTicks = 80)
     public static void resource_keys_amounts_and_capacity_keep_context_but_require_fresh_scoped_authority(GameTestHelper helper) {
@@ -177,21 +171,8 @@ public final class RecipePreparationContextGameTests {
 
     private static MachineControllerBlockEntity build(GameTestHelper helper) {
         var origin = helper.absolutePos(new BlockPos(7, 5, 7));
-        helper.getLevel().setBlockAndUpdate(
-                origin,
-                MachineControllerBlock
-                        .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
-        for (int index = 0; index < OFFSETS.length; index++) {
-            var offset = OFFSETS[index];
-            helper.getLevel().setBlockAndUpdate(
-                    origin.offset(offset[0], offset[1], offset[2]),
-                    MachineRegistries.HATCHES.get(HATCHES[index]).get().defaultBlockState());
-        }
-        var controller = (MachineControllerBlockEntity) helper.getLevel().getBlockEntity(origin);
-        controller.bindMachine(ResourceLocation.fromNamespaceAndPath("mmcece", "test_recipe_resources"));
-        for (int attempt = 0; attempt < 200 && !controller.canCommitProduction(); attempt++) {
-            StructureService.advance(helper.getLevel(), 512, 64, 50_000_000L);
-        }
+        var controller = ProductionStructureFixture.placeRecipeResources(helper, origin, MachineOrientation.IDENTITY);
+        ProductionStructureFixture.advanceUntilReady(helper, controller);
         helper.assertTrue(controller.canCommitProduction(), "Cannot confirm resource contract fixture");
         return controller;
     }
@@ -199,16 +180,6 @@ public final class RecipePreparationContextGameTests {
     private static Set<RequiredHatch> roles(RecipeExecutionTicket ticket) {
         return ticket.hatches().stream().map(hatch -> new RequiredHatch(hatch.kind(), hatch.selector()))
                 .collect(Collectors.toSet());
-    }
-
-    private static MachineHatchBlockEntity hatch(GameTestHelper helper, MachineControllerBlockEntity controller, String part) {
-        var pattern = controller.registration().pattern;
-        for (int index = 0; index < pattern.definition.parts().size(); index++) {
-            if (pattern.definition.parts().get(index).id().equals(part)) {
-                return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(pattern.position(index));
-            }
-        }
-        throw new IllegalArgumentException(part);
     }
 
     private RecipePreparationContextGameTests() {}

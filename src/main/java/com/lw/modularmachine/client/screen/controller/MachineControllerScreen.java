@@ -2,7 +2,6 @@ package com.lw.modularmachine.client.screen.controller;
 
 import com.lw.modularmachine.api.client.controller.ControllerClientEvents;
 import com.lw.modularmachine.client.controller.ControllerClientPublisher;
-import com.lw.modularmachine.client.controller.MachineControllerStatusClient;
 import com.lw.modularmachine.client.ui.ControllerUiAssembler;
 import com.lw.modularmachine.client.ui.UiBounds;
 import com.lw.modularmachine.client.ui.template.UiControls.Action;
@@ -24,7 +23,6 @@ public final class MachineControllerScreen extends ControllerScreen<MachineContr
 
     public MachineControllerScreen(MachineControllerMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title, ControllerUiAssembler.Layout.MACHINE, Set.of("status"));
-        MachineControllerStatusClient.attach(this);
     }
 
     @Override

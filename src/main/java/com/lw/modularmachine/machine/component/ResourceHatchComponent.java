@@ -164,8 +164,8 @@ public class ResourceHatchComponent implements BlockEntityComponent, HatchChanne
 
         @Override
         public PreparedLoad prepareHeader(CompoundTag tag, CompoundTag data) {
-            int savedSchema = data.getInt("schema");
-            if (savedSchema > schema() || data.contains("energy_fraction") && (kind().resource() != ResourceType.ENERGY || savedSchema != 2)) {
+            int savedSchema = readInt(data, "schema", 0);
+            if (savedSchema < 0 || savedSchema > schema() || data.contains("energy_fraction") && (kind().resource() != ResourceType.ENERGY || savedSchema != 2)) {
                 throw new IllegalArgumentException("Unsupported resource port schema");
             }
             boolean previouslySupported = schemaSupported();

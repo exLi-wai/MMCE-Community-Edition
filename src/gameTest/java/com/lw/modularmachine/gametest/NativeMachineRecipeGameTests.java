@@ -247,9 +247,9 @@ public final class NativeMachineRecipeGameTests {
                     }
                     try {
                         var origin = helper.absolutePos(new BlockPos(9, 5, 9));
-                        var controller = RecipeResourceTicketGameTests.build(helper, origin, MachineOrientation.IDENTITY);
-                        var input = RecipeResourceTicketGameTests.hatch(helper, controller, "item_in");
-                        var output = RecipeResourceTicketGameTests.hatch(helper, controller, "item_out");
+                        var controller = ProductionStructureFixture.buildRecipeResources(helper, origin, MachineOrientation.IDENTITY);
+                        var input = ProductionStructureFixture.hatch(helper, controller, "item_in");
+                        var output = ProductionStructureFixture.hatch(helper, controller, "item_out");
                         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
                         for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
                             output.resources().inventory().setStackInSlot(slot, new ItemStack(Items.DIAMOND, 63));
@@ -284,9 +284,7 @@ public final class NativeMachineRecipeGameTests {
                                         .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST));
                         var legacy = (MachineControllerBlockEntity) helper.getLevel().getBlockEntity(legacyOrigin);
                         legacy.bindMachine(id("test_recipe_reentrant"));
-                        for (int i = 0; i < 200 && !legacy.canCommitProduction(); i++) {
-                            StructureService.advance(helper.getLevel(), 512, 64, 50_000_000L);
-                        }
+                        ProductionStructureFixture.advanceUntilReady(helper, legacy);
                         ((MachineHatchBlockEntity) helper.getLevel().getBlockEntity(inPos)).resources().inventory()
                                 .setStackInSlot(0, new ItemStack(Items.DIRT, 1));
                         var legacyPlan = RecipeSearch.begin(legacy).orElseThrow().advance(10_000).plan().orElseThrow();
@@ -323,8 +321,8 @@ public final class NativeMachineRecipeGameTests {
                                         return;
                                     }
                                     try {
-                                        var restored = RecipeResourceTicketGameTests.build(helper, origin, MachineOrientation.IDENTITY);
-                                        RecipeResourceTicketGameTests.hatch(helper, restored, "item_in").resources().inventory()
+                                        var restored = ProductionStructureFixture.buildRecipeResources(helper, origin, MachineOrientation.IDENTITY);
+                                        ProductionStructureFixture.hatch(helper, restored, "item_in").resources().inventory()
                                                 .setStackInSlot(0, new ItemStack(Items.DIRT, 2));
                                         var next = MachineRecipeService.catalogFor(restored).orElseThrow();
                                         helper.assertTrue(
@@ -355,9 +353,9 @@ public final class NativeMachineRecipeGameTests {
         var recipeId = id("mmcece/test_native_a");
         var recipe = MachineRecipeService.definition(server, recipeId).orElseThrow();
         var origin = helper.absolutePos(new BlockPos(7, 5, 7));
-        var controller = RecipeResourceTicketGameTests.build(helper, origin, MachineOrientation.IDENTITY);
-        var input = RecipeResourceTicketGameTests.hatch(helper, controller, "item_in");
-        var output = RecipeResourceTicketGameTests.hatch(helper, controller, "item_out");
+        var controller = ProductionStructureFixture.buildRecipeResources(helper, origin, MachineOrientation.IDENTITY);
+        var input = ProductionStructureFixture.hatch(helper, controller, "item_in");
+        var output = ProductionStructureFixture.hatch(helper, controller, "item_out");
         level.setBlockAndUpdate(
                 origin,
                 MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState()
@@ -431,7 +429,7 @@ public final class NativeMachineRecipeGameTests {
         var originalPacks = List.copyOf(repository.getSelectedIds());
         var selected = new ArrayList<>(originalPacks);
         var origin = helper.absolutePos(new BlockPos(9, 5, 9));
-        var controller = RecipeResourceTicketGameTests.build(helper, origin, MachineOrientation.IDENTITY);
+        var controller = ProductionStructureFixture.buildRecipeResources(helper, origin, MachineOrientation.IDENTITY);
         var original = MachineRecipeService.catalogFor(controller).orElseThrow();
         var edited = id("mmcece/test_incremental_edit");
         var deleted = id("mmcece/test_incremental_delete");
@@ -440,7 +438,7 @@ public final class NativeMachineRecipeGameTests {
             server.reloadResources(selected).join();
 
             var afterAdd = MachineRecipeService
-                    .catalogFor(RecipeResourceTicketGameTests.build(helper, origin, MachineOrientation.IDENTITY)).orElseThrow();
+                    .catalogFor(ProductionStructureFixture.buildRecipeResources(helper, origin, MachineOrientation.IDENTITY)).orElseThrow();
             helper.assertTrue(
                     original != afterAdd && !original.isCurrent() && original.recipes() == afterAdd.recipes(),
                     "Adding unrelated recipes did not retain the immutable index under a fresh catalog");
@@ -452,7 +450,7 @@ public final class NativeMachineRecipeGameTests {
             server.reloadResources(selected).join();
 
             var afterChanges = MachineRecipeService
-                    .catalogFor(RecipeResourceTicketGameTests.build(helper, origin, MachineOrientation.IDENTITY)).orElseThrow();
+                    .catalogFor(ProductionStructureFixture.buildRecipeResources(helper, origin, MachineOrientation.IDENTITY)).orElseThrow();
             helper.assertTrue(
                     afterAdd != afterChanges && !afterAdd.isCurrent() && original.recipes() == afterChanges.recipes(),
                     "Editing and deleting unrelated recipes did not retain the immutable index under a fresh catalog");

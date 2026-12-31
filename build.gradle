@@ -17,7 +17,10 @@ sourceSets.main.resources {
     srcDir('src/generated/resources')
 
     exclude("**/*.bbmodel")
-    exclude("src/generated/**/.cache")
+    exclude('.cache/**')
+    // Publish the checked-in translations. Datagen writes review copies of these same locales.
+    def generatedLang = file('src/generated/resources/assets/mmcece/lang')
+    exclude { entry -> entry.name.endsWith('.json') && entry.file.parentFile == generatedLang }
 }
 
 repositories {
@@ -206,6 +209,8 @@ dependencies {
     localRuntime "curse.maven:modonomicon-538392:${modonomicon_file_id}"
     localRuntime "curse.maven:observerlib-316833:${observerlib_file_id}"
     localRuntime "curse.maven:thaumaturge-1628024:${thaumaturge_file_id}"
+    // Thaumaturge requires Curios even when the core GameTest profile excludes Botania.
+    localRuntime "top.theillusivec4.curios:curios-neoforge:${curios_version}"
     localRuntime "curse.maven:Lithostitched-936015:${Lithostitched_file_id}"
     localRuntime("vazkii.botania:botania-neoforge-1.21.1:${botania_version}") {exclude group: 'mezz.jei'}
     localRuntime "curse.maven:mek-268560:${mek_file_id}"
@@ -239,6 +244,11 @@ tasks.named('processResources', ProcessResources).configure {
 }
 
 neoForge.ideSyncTask tasks.named('processResources')
+
+tasks.named('jar', Jar).configure {
+    // Previous builds may have copied datagen metadata into the resources output.
+    exclude('.cache/**')
+}
 
 publishing {
     publications {

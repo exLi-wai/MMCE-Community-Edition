@@ -235,8 +235,12 @@ public final class EnergyStorageComponent extends StorageComponent implements IE
 
     @Override
     PreparedLoad prepareContents(CompoundTag data, HolderLookup.Provider registries) {
-        if (data.contains("energy") && !data.contains("energy", Tag.TAG_ANY_NUMERIC)) {
+        if ((data.contains("energy") || data.contains("energy_fraction")) && !data.contains("energy", Tag.TAG_LONG)) {
             throw new IllegalArgumentException("Invalid saved energy amount");
+        }
+        long whole = data.getLong("energy");
+        if (whole < 0) {
+            throw new IllegalArgumentException("Negative saved energy amount");
         }
         EnergyAmount fraction = EnergyAmount.ZERO;
         if (data.contains("energy_fraction")) {
@@ -254,7 +258,6 @@ public final class EnergyStorageComponent extends StorageComponent implements IE
                 throw new IllegalArgumentException("Energy fraction is not below one FE");
             }
         }
-        long whole = data.getLong("energy");
         var remainder = fraction;
         return new PreparedLoad(() -> {
             storage.loadPreservingExcess(whole);

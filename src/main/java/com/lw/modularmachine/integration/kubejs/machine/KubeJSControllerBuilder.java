@@ -22,23 +22,23 @@ public final class KubeJSControllerBuilder {
     private final boolean factory;
     private final EnumMap<ControllerAppearanceState, Appearance> states = new EnumMap<>(ControllerAppearanceState.class);
     private String id;
-    private String name = "";
+    private String name;
     private boolean built;
     private Appearance base;
 
     private KubeJSControllerBuilder(String machine, boolean factory) {
         this.machine = KubeJSMachineBuilder.identifier(machine);
         this.factory = factory;
-        id = (factory ? "factory/" : "ordinary/") + this.machine.getNamespace() + "/" + this.machine.getPath();
-        base = new Appearance(
-                location("mmcece:block/blockcasing_plain"),
-                location("mmcece:block/overlay/controllers/" + (factory ? "overlay_factory_controller" : "overlay_controller")),
-                null);
+        var seed = Entry.defaults(this.machine, factory);
+        id = seed.id();
+        name = seed.name();
+        base = seed.baseAppearance();
     }
 
     private static void startup(Context context) {
-        if (!(context instanceof KubeJSContext kube) || kube.getType() != ScriptType.STARTUP)
+        if (!(context instanceof KubeJSContext kube) || kube.getType() != ScriptType.STARTUP) {
             throw new IllegalStateException("ControllerBuilder requires startup_scripts");
+        }
     }
 
     public static void setRoles(Context context, String machine, boolean hasFactory, boolean factoryOnly) {
@@ -52,42 +52,48 @@ public final class KubeJSControllerBuilder {
     }
 
     private void editable() {
-        if (built || Thread.currentThread() != owner)
+        if (built || Thread.currentThread() != owner) {
             throw new IllegalStateException("Controller builder closed or used outside its creating thread");
+        }
     }
 
     public KubeJSControllerBuilder setId(String value) {
         editable();
-        if (!value.matches("[a-z0-9_]{1,64}"))
+        if (!value.matches("[a-z0-9_]{1,64}")) {
             throw new IllegalArgumentException("Invalid dedicated controller ID");
+        }
         id = value;
         return this;
     }
 
     public KubeJSControllerBuilder setName(String value) {
         editable();
-        if (value.length() > 128)
+        if (value.length() > 128) {
             throw new IllegalArgumentException("Controller name exceeds 128 characters");
+        }
         name = value;
         return this;
     }
 
     private static ResourceLocation location(String value) {
-        if (value == null || value.isEmpty())
+        if (value == null || value.isEmpty()) {
             return null;
+        }
         var result = ResourceLocation.parse(value);
-        if (result.getPath().isEmpty())
+        if (result.getPath().isEmpty()) {
             throw new IllegalArgumentException("Missing controller resource path");
+        }
         return result;
     }
 
     public KubeJSControllerBuilder setAppearance(String state, String casing, String overlay, String model) {
         editable();
         var value = new Appearance(location(casing), location(overlay), location(model));
-        if (state.equals("base"))
+        if (state.equals("base")) {
             base = resolve(value);
-        else
+        } else {
             states.put(ControllerAppearanceState.valueOf(state.toUpperCase(Locale.ROOT)), value);
+        }
         return this;
     }
 
@@ -102,8 +108,7 @@ public final class KubeJSControllerBuilder {
         startup(context);
         editable();
         states.replaceAll((state, value) -> resolve(value));
-        ControllerStartup
-                .register(new Entry(id, machine, factory, name, base.casing(), base.overlay(), base.model(), states));
+        ControllerStartup.register(new Entry(id, machine, factory, name, base.casing(), base.overlay(), base.model(), states));
         built = true;
     }
 }

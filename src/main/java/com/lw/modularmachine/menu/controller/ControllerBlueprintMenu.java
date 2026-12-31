@@ -2,10 +2,13 @@ package com.lw.modularmachine.menu.controller;
 
 import com.lw.modularmachine.item.MachineBlueprintItem;
 import com.lw.modularmachine.machine.controller.ControllerBlueprintInventory;
+import com.lw.modularmachine.machine.controller.script.ControllerScriptStateOwner;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.menu.PlayerInventorySlots.Position;
+import com.lw.modularmachine.network.machine.ControllerGuiDataPayloads;
 
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -19,19 +22,35 @@ import java.util.Map;
 /** Shared legacy slot order: 27 inventory, nine hotbar, then the blueprint. */
 public abstract class ControllerBlueprintMenu extends AbstractContainerMenu implements ControllerMenu {
 
+    protected final Player viewer;
+    private final ControllerGuiDataSync guiData;
     private final ResourceLocation templateId;
 
     private final ControllerBlueprintInventory blueprints;
     private final PlayerInventorySlots.Layout layout = new PlayerInventorySlots.Layout();
     private final boolean clientSide;
 
-    protected ControllerBlueprintMenu(MenuType<?> type, int id, Inventory inventory, ControllerBlueprintInventory blueprints, int playerX, int blueprintX, ResourceLocation templateId) {
+    protected ControllerBlueprintMenu(MenuType<?> type, int id, Inventory inventory, ControllerScriptStateOwner owner, ControllerBlueprintInventory blueprints, int playerX, int blueprintX, ResourceLocation templateId) {
         super(type, id);
+        viewer = inventory.player;
+        guiData = new ControllerGuiDataSync(id, owner);
         this.templateId = templateId;
         this.blueprints = blueprints;
-        clientSide = inventory.player.level().isClientSide;
+        clientSide = viewer.level().isClientSide;
         PlayerInventorySlots.add(inventory, this::addSlot, playerX, 131, 189);
         addSlot(blueprintSlot(new Position(blueprintX, 8)));
+    }
+
+    public final String guiCustomData() {
+        return guiData.customData();
+    }
+
+    public final void acceptGuiData(ControllerGuiDataPayloads.Update update) {
+        guiData.accept(update);
+    }
+
+    protected final void sendGuiData(ServerPlayer player) {
+        guiData.sendIfChanged(player);
     }
 
     @Override
